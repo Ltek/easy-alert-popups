@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -51,11 +52,14 @@ async def test_subscribe_says_hello_and_show_reaches_it(hass: HomeAssistant, has
     assert hello["type"] == "hello" and hello["enabled"] is True
     res = await hass.services.async_call(DOMAIN, "show", {"view": "eac-popups/doorbell", "title": "Door"},
                                          blocking=True, return_response=True)
-    assert res == {"screens": 1}
+    assert res["screens"] == 1 and res["id"]
     ev = (await client.receive_json())["event"]
-    assert ev == {"type": "show", "view": "eac-popups/doorbell", "title": "Door"}
+    assert ev == {"type": "show", "popup_id": res["id"], "view": "eac-popups/doorbell", "title": "Door",
+                  "snooze": {"key": "view:eac-popups/doorbell", "minutes": 30}}
     await hass.services.async_call(DOMAIN, "close", {}, blocking=True)
     assert (await client.receive_json())["event"] == {"type": "close"}
+    await hass.services.async_call(DOMAIN, "close", {"id": "door"}, blocking=True)
+    assert (await client.receive_json())["event"] == {"type": "close", "popup_id": "door"}
 
 
 async def test_non_admin_login_gets_popups(hass: HomeAssistant, hass_ws_client, hass_admin_user, hass_read_only_access_token) -> None:
@@ -143,59 +147,82 @@ async def test_card_and_loader_registered(hass: HomeAssistant, monkeypatch) -> N
     from custom_components.easy_alert_popups import frontend_setup  # noqa: PLC0415
 
     added: list[str] = []
+    views: list[str] = []
     monkeypatch.setattr(frontend, "add_extra_js_url", lambda h, url, es5=False: added.append(url))
     monkeypatch.setattr(frontend, "remove_extra_js_url", lambda h, url, es5=False: added.remove(url))
-    hass.http = type("H", (), {"async_register_static_paths": staticmethod(lambda paths: _done())})()
     await _setup(hass)
+    hass.data[f"{DOMAIN}_frontend"].pop("views", None)
+    hass.http = type("H", (), {"register_view": staticmethod(lambda v: views.append(v.url))})()
+    await frontend_setup.async_register_frontend(hass)
+    assert set(views) == {"/easy_alert_popups/easy-alert-card.js", "/easy_alert_popups/easy-alert-card-editor.js",
+                          "/easy_alert_popups/easy-alert-popups-loader.js"}, "the editor is served too"
     loader = [u for u in added if "easy-alert-popups-loader.js" in u]
     assert len(loader) == 1, added
-    assert "card=/easy_alert_popups/easy-alert-card.js%3Fv%3D" in loader[0], loader[0]
-    # set up again (a reload): still one loader
+    assert "card=%2F" in loader[0] or "card=/" in loader[0], loader[0]
     await frontend_setup.async_register_frontend(hass)
-    assert len([u for u in added if "loader" in u]) == 1
+    assert len([u for u in added if "loader" in u]) == 1, "a reload keeps one loader"
+    assert (Path(hass.config.path("www")) / "easy_alert_popups" / "easy-alert-card-editor.js").is_file(), "copied to www"
 
 
-async def _done() -> None:
-    return None
+class _Res:
+    """A Dashboard resource list without storage."""
+
+    def __init__(self):
+        self.items: list[dict] = []
+        self.loaded = True
+        self.n = 0
+
+    def async_items(self):
+        return list(self.items)
+
+    async def async_create_item(self, data):
+        self.n += 1
+        self.items.append({"id": str(self.n), "type": data["res_type"], "url": data["url"]})
+
+    async def async_update_item(self, item_id, data):
+        for i in self.items:
+            if i["id"] == item_id:
+                i.update(url=data["url"], type=data["res_type"])
+
+    async def async_delete_item(self, item_id):
+        self.items = [i for i in self.items if i["id"] != item_id]
 
 
-async def test_resource_kept_single(hass: HomeAssistant) -> None:
-    """The card becomes one Dashboard resource; a separately installed card is used instead (ours removed)."""
-    from custom_components.easy_alert_popups.frontend_setup import _ensure_resource  # noqa: PLC0415
-    from homeassistant.components.lovelace.resources import ResourceStorageCollection  # noqa: PLC0415
-
-    class Res(ResourceStorageCollection):
-        def __init__(self):  # no storage: a list
-            self.items: list[dict] = []
-            self.loaded = True
-            self.n = 0
-
-        def async_items(self):
-            return list(self.items)
-
-        async def async_create_item(self, data):
-            self.n += 1
-            self.items.append({"id": str(self.n), "type": data["res_type"], "url": data["url"]})
-
-        async def async_update_item(self, item_id, data):
-            for i in self.items:
-                if i["id"] == item_id:
-                    i.update(url=data["url"], type=data["res_type"])
-
-        async def async_delete_item(self, item_id):
-            self.items = [i for i in self.items if i["id"] != item_id]
-
-    res = Res()
+async def test_newer_card_wins(hass: HomeAssistant, monkeypatch) -> None:
+    """One Dashboard resource; a separately installed card is used when it's the same or newer, and when it's older
+    ours wins (its resource taken out) with a Repairs notice."""
+    from homeassistant.components.lovelace import resources  # noqa: PLC0415
     from homeassistant.components.lovelace.const import LOVELACE_DATA  # noqa: PLC0415
+    from homeassistant.helpers import issue_registry as ir  # noqa: PLC0415
 
+    from custom_components.easy_alert_popups.frontend_setup import _ensure_resource  # noqa: PLC0415
+
+    monkeypatch.setattr(resources, "ResourceStorageCollection", _Res)
+    from custom_components.easy_alert_popups import frontend_setup  # noqa: PLC0415
+
+    res = _Res()
     hass.data[LOVELACE_DATA] = type("L", (), {"resources": res})()
-    assert await _ensure_resource(hass, "/easy_alert_popups/easy-alert-card.js?v=1") is False
-    assert [i["url"] for i in res.items] == ["/easy_alert_popups/easy-alert-card.js?v=1"]
-    assert await _ensure_resource(hass, "/easy_alert_popups/easy-alert-card.js?v=2") is False
-    assert [i["url"] for i in res.items] == ["/easy_alert_popups/easy-alert-card.js?v=2"], "updated, not added"
+    ours = "/easy_alert_popups/easy-alert-card.js"
+    assert await _ensure_resource(hass, f"{ours}?v=1", "2026.11.30.68") is False
+    assert [i["url"] for i in res.items] == [f"{ours}?v=1"]
+    assert await _ensure_resource(hass, f"{ours}?v=2", "2026.11.30.68") is False
+    assert [i["url"] for i in res.items] == [f"{ours}?v=2"], "updated, not added"
+    # a separate card, newer: it's used, ours goes
+    community = Path(hass.config.path("www/community/easy-alert-card"))
+    community.mkdir(parents=True, exist_ok=True)
+    (community / "easy-alert-card.js").write_text("// Easy Alert Card\n// Version: v2026.12.01.70\n")
+    frontend_setup._CACHE.clear()
     res.items.append({"id": "hacs", "type": "module", "url": "/hacsfiles/easy-alert-card/easy-alert-card.js?hacstag=1"})
-    assert await _ensure_resource(hass, "/easy_alert_popups/easy-alert-card.js?v=3") is True
-    assert [i["id"] for i in res.items] == ["hacs"], "the separate card is used; ours removed"
+    assert await _ensure_resource(hass, f"{ours}?v=3", "2026.11.30.68") is True
+    assert [i["id"] for i in res.items] == ["hacs"]
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "stale_card") is None
+    # older: ours wins, theirs goes, Repairs says so
+    (community / "easy-alert-card.js").write_text("// Easy Alert Card\n// Version: v2026.11.29.60\n")
+    frontend_setup._CACHE.clear()
+    assert await _ensure_resource(hass, f"{ours}?v=4", "2026.11.30.68") is False
+    assert [i["url"] for i in res.items] == [f"{ours}?v=4"]
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "stale_card")
+    assert issue and issue.translation_placeholders["theirs"] == "2026.11.29.60"
 
 
 def test_frontend_files_bundled() -> None:
@@ -207,3 +234,94 @@ def test_frontend_files_bundled() -> None:
         assert (fe / name).is_file(), f"{name} missing from frontend/"
     card = (fe / "easy-alert-card.js").read_text(encoding="utf-8")
     assert "./easy-alert-card-editor.js" in card, "the card still loads its editor from the file next to it"
+
+
+async def test_why_none_and_device_labels(hass: HomeAssistant, hass_ws_client) -> None:
+    """A name set in Settings is a devices: target; a send that reaches nobody says why."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    r = await hass.services.async_call(DOMAIN, "show", {"message": "x", "users": ["Kitchen"]}, blocking=True, return_response=True)
+    assert r["screens"] == 0 and "No screen has Home Assistant open" in r["reason"]
+    client, hello = await _ws(hass, hass_ws_client, device_id="d-tab", device_name="Kiosk Satellite Android")
+    admin = await hass_ws_client(hass)
+    await admin.send_json_auto_id({"type": f"{DOMAIN}/device_label", "device_id": "d-tab", "label": "kitchen-tablet"})
+    assert (await admin.receive_json())["success"]
+    r = await hass.services.async_call(DOMAIN, "show", {"message": "x", "devices": ["kitchen-tablet"]}, blocking=True, return_response=True)
+    assert r["screens"] == 1
+    r = await hass.services.async_call(DOMAIN, "show", {"message": "x", "devices": ["hall-tablet"]}, blocking=True, return_response=True)
+    assert r["screens"] == 0 and "no device by this name" in r["reason"]
+    await client.close()
+    await hass.async_block_till_done()
+    r = await hass.services.async_call(DOMAIN, "show", {"message": "x", "devices": ["kitchen-tablet"]}, blocking=True, return_response=True)
+    assert r["screens"] == 0
+    assert hub.devices["d-tab"]["label"] == "kitchen-tablet"
+
+
+async def test_options_flow_names_devices(hass: HomeAssistant, hass_ws_client) -> None:
+    entry = await _setup(hass)
+    await _ws(hass, hass_ws_client, device_id="d-tab", device_name="Kiosk Satellite Android")
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    assert r["type"] == "form"
+    field = next(str(k) for k in r["data_schema"].schema if "Kiosk Satellite Android" in str(k))
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {field: "kitchen-tablet"})
+    assert r["type"] == "create_entry"
+    assert hass.data[DOMAIN].devices["d-tab"]["label"] == "kitchen-tablet"
+
+
+async def test_snooze_closed_event_close_all(hass: HomeAssistant, hass_ws_client) -> None:
+    await _setup(hass)
+    a, _ = await _ws(hass, hass_ws_client, device_id="d1", device_name="one")
+    b, _ = await _ws(hass, hass_ws_client, device_id="d2", device_name="two")
+    from homeassistant.core import callback  # noqa: PLC0415
+
+    events = []
+    hass.bus.async_listen("easy_alert_popups_closed", callback(lambda e: events.append(e.data)))
+    r = await hass.services.async_call(DOMAIN, "show", {"view": "eac-popups/doorbell", "id": "door", "close_all": True,
+                                                         "priority": "warning"}, blocking=True, return_response=True)
+    assert r == {"screens": 2, "id": "door"}
+    ev = (await a.receive_json())["event"]
+    assert ev["priority"] == "warning" and ev["popup_id"] == "door" and ev["snooze"] == {"key": "id:door", "minutes": 30}
+    await b.receive_json()
+    # closed on screen a by its ✕: the event fires and b is closed too
+    await a.send_json_auto_id({"type": f"{DOMAIN}/closed", "popup_id": "door", "how": "button", "device_id": "d1"})
+    got_a = [await a.receive_json(), await a.receive_json()]   # the close (close_all) and the result, either order
+    assert any(m.get("type") == "result" and m["success"] for m in got_a)
+    await hass.async_block_till_done()
+    assert events[-1]["how"] == "button" and events[-1]["view"] == "eac-popups/doorbell" and events[-1]["device"] == "one"
+    assert (await b.receive_json())["event"] == {"type": "close", "popup_id": "door"}, "closed on the other screen too"
+    # snooze from screen b: muted for everyone, the action says so
+    await b.send_json_auto_id({"type": f"{DOMAIN}/snooze", "key": "id:door", "minutes": 30, "popup_id": "door", "device_id": "d2"})
+    got_b = [await b.receive_json(), await b.receive_json()]
+    assert any(m.get("type") == "result" and m["success"] for m in got_b)
+    await hass.async_block_till_done()
+    assert events[-1]["how"] == "snooze"
+    r = await hass.services.async_call(DOMAIN, "show", {"view": "eac-popups/doorbell", "id": "door"}, blocking=True, return_response=True)
+    assert r["screens"] == 0 and "snoozed_until" in r
+    r = await hass.services.async_call(DOMAIN, "show", {"view": "eac-popups/other"}, blocking=True, return_response=True)
+    assert r["screens"] == 2, "another popup isn't muted"
+
+
+async def test_shapes_shared(hass: HomeAssistant, hass_ws_client) -> None:
+    await _setup(hass)
+    a, _ = await _ws(hass, hass_ws_client, device_id="d1")
+    await a.send_json_auto_id({"type": f"{DOMAIN}/shape", "entity_id": "camera.front", "ratio": 1.0})
+    msgs = [await a.receive_json(), await a.receive_json()]
+    assert any((m.get("event") or {}).get("type") == "shapes" for m in msgs)
+    b, hello = await _ws(hass, hass_ws_client, device_id="d2")
+    assert hello["shapes"] == {"camera.front": 1.0}, "a new page gets the shapes learned on another device"
+
+
+async def test_phones(hass: HomeAssistant) -> None:
+    await _setup(hass)
+    calls = []
+
+    async def fake(call):
+        calls.append(call.data)
+
+    hass.services.async_register("notify", "mobile_app_s23", fake)
+    r = await hass.services.async_call(DOMAIN, "show", {"title": "Front door", "phones": ["mobile_app_s23", "notify.nope"],
+                                                         "card": {"type": "picture-entity", "entity": "camera.front_door"}},
+                                       blocking=True, return_response=True)
+    await hass.async_block_till_done()
+    assert r["phones"] == ["mobile_app_s23"]
+    assert calls[0]["title"] == "Front door" and calls[0]["data"]["image"] == "/api/camera_proxy/camera.front_door"

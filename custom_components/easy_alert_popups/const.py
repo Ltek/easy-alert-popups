@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 DOMAIN: Final = "easy_alert_popups"
-VERSION: Final = "2026.11.30.3"
+VERSION: Final = "2026.11.30.4"
 
 # The bundled card and the small loader on every page
 CARD_FILE: Final = "easy-alert-card.js"
@@ -23,3 +23,17 @@ STORE_KEY: Final = f"{DOMAIN}.devices"
 STORE_VERSION: Final = 1
 DEVICE_KEEP_DAYS: Final = 90
 MAX_DEVICES: Final = 200
+MAX_SHAPES: Final = 300
+
+# More websocket commands (any login: a page reports back)
+WS_CLOSED: Final = f"{DOMAIN}/closed"
+WS_SHAPE: Final = f"{DOMAIN}/shape"
+WS_SNOOZE: Final = f"{DOMAIN}/snooze"
+
+# Fired when a popup is closed on a screen
+EVENT_CLOSED: Final = f"{DOMAIN}_closed"
+
+# The separately installed Easy Alert Card, if any (HACS): its version is compared with the bundled one
+WWW_DIR: Final = DOMAIN   # <config>/www/easy_alert_popups: a copy served at /local from HA's start
+LOCAL_URL_BASE: Final = f"/local/{WWW_DIR}"
+ISSUE_STALE_CARD: Final = "stale_card"

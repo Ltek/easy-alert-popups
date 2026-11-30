@@ -74,6 +74,30 @@
         "devices": {
           "name": "Devices",
           "description": "Only these devices (the name set in Easy Alert Card's editor, Overlay → This device's name). A screen gets it when its user or its device is named."
+        },
+        "priority": {
+          "name": "Priority",
+          "description": "critical, warning, info (default) or low. A newer popup replaces the open one unless the open one is higher; a lower one waits until that one closes. Also a banner's badge."
+        },
+        "id": {
+          "name": "ID",
+          "description": "A name for this popup, e.g. doorbell: the Snooze button mutes this id, and close can close just it. Without it, the view (or the cards) is used."
+        },
+        "close_all": {
+          "name": "Close everywhere",
+          "description": "When someone closes it on one screen, close it on every screen."
+        },
+        "snooze": {
+          "name": "Snooze button",
+          "description": "Minutes the popup's Snooze button mutes it for (on every screen): 30 by default; 0 = no button."
+        },
+        "phones": {
+          "name": "Phones",
+          "description": "Also send a lock-screen notification to these phones (notify actions, e.g. mobile_app_s23), with a camera snapshot; tapping it opens the view."
+        },
+        "phone_image": {
+          "name": "Phone picture",
+          "description": "The camera for the phones' picture. Default: the first camera in the view or cards."
         }
       }
     },
@@ -88,8 +112,29 @@
         "devices": {
           "name": "Devices",
           "description": "Only these devices (the name set in Easy Alert Card's editor, Overlay → This device's name). A screen gets it when its user or its device is named."
+        },
+        "id": {
+          "name": "ID",
+          "description": "Only close this popup (its id from show). Empty: whatever popup is open."
         }
       }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Name your devices",
+        "description": "Every device that has opened Home Assistant with Easy Alert Popups ({count} listed, newest first). Give one a name to send popups to it alone with devices: [the name], for example kitchen-tablet. Empty = the name it gives itself (shown first in each line).",
+        "data": {
+          "forget_old": "Forget devices not seen for 30 days"
+        }
+      }
+    }
+  },
+  "issues": {
+    "stale_card": {
+      "title": "Easy Alert Card is installed twice, and the separate copy is older",
+      "description": "A separately installed Easy Alert Card ({theirs}, at {path}) is older than the one Easy Alert Popups includes ({ours}), so Easy Alert Popups uses its own copy and took the older one off your dashboard resources. Remove Easy Alert Card in HACS (Easy Alert Popups provides it), or update it. Then restart Home Assistant."
     }
   }
 }

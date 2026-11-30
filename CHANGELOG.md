@@ -1,5 +1,18 @@
 # Changelog
 
+## v2026.11.30.4
+
+- **Name devices in Settings:** Settings → Devices & services → Easy Alert Popups → Configure lists every device that has connected; name one there and `devices:` reaches it. Kiosk tablets need nothing on the tablet.
+- **The newer card wins, and stays up to date like Plex Center:** the card and editor are served with no-cache and an ETag, copied to `/local` for HA's start, and the resource URL carries the build; after a HACS update without a restart the next page refreshes it, and an older page reloads once. A separately installed Easy Alert Card is used only when it's the same or newer; when it's older the bundled one is used and Settings → Repairs says so.
+- **Says why a popup reached no screen:** the action's response has a `reason` (nobody open, that login not open now and when it was last seen, no device by that name).
+- **`phones:`** sends a lock-screen notification with a camera snapshot to the phones listed; tapping it opens the view (`phone_image` picks the camera).
+- **`easy_alert_popups_closed` event** (`popup_id`, `view`, `how`, `user`, `device`) and **`close_all`**: closed on one screen, closed on all.
+- **`priority`** (`critical`, `warning`, `info`, `low`): a lower popup doesn't replace a higher one; it waits.
+- **Snooze button** in the popup (`snooze`, 30 min by default): mutes that popup on every screen; `show` then answers `snoozed_until`.
+- **`id`** names a popup, for snooze and for `close` of just that popup.
+- **Camera shapes shared:** learned on one device, used by all.
+- Bundles Easy Alert Card **v2026.11.30.70**.
+
 ## v2026.11.30.3
 
 - **Fixed: Easy Alert Card's visual editor didn't open** when the card came from this integration. The card loads its editor from a second file, `easy-alert-card-editor.js`, which wasn't bundled. Both files ship now, at the same version.

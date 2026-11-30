@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import logging
+import time
 from typing import Any
+import uuid
 
 import voluptuous as vol
 
@@ -12,6 +17,10 @@ from homeassistant.helpers import config_validation as cv
 
 from .const import DOMAIN
 from .hub import Hub
+
+_LOGGER = logging.getLogger(__name__)
+_PRIORITIES = ["critical", "warning", "info", "low"]
+_POPUPS_KEPT = 50  # recent popup ids, for close_all and the closed event's view
 
 
 def _str_list(value: Any) -> list[str]:
@@ -37,19 +46,25 @@ SHOW_SCHEMA = vol.Schema(
         vol.Optional("theme"): cv.string,
         vol.Optional("icon"): cv.string,
         vol.Optional("badge"): vol.Any(cv.string, bool),
+        vol.Optional("priority"): vol.All(cv.string, vol.Lower, vol.In(_PRIORITIES)),
         vol.Optional("duration"): vol.All(vol.Coerce(float), vol.Range(min=0, max=86400)),
         vol.Optional("position"): vol.In(["top", "center", "bottom"]),
         vol.Optional("width"): _SIZE,
         vol.Optional("height"): _SIZE,
         vol.Optional("dismissible"): cv.boolean,
         vol.Optional("wake"): cv.boolean,
+        vol.Optional("id"): vol.All(cv.string, vol.Length(max=64)),
+        vol.Optional("close_all"): cv.boolean,
+        vol.Optional("snooze"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1440)),
+        vol.Optional("phones"): _str_list,
+        vol.Optional("phone_image"): cv.entity_id,
         **_TARGETS,
     }
 )
-CLOSE_SCHEMA = vol.Schema(_TARGETS)
+CLOSE_SCHEMA = vol.Schema({vol.Optional("id"): vol.All(cv.string, vol.Length(max=64)), **_TARGETS})
 
-_SHOW_FIELDS = ("view", "card", "title", "message", "theme", "icon", "badge", "duration", "position", "width",
-                "height", "dismissible", "wake")
+_SHOW_FIELDS = ("view", "card", "title", "message", "theme", "icon", "badge", "priority", "duration", "position",
+                "width", "height", "dismissible", "wake")
 
 
 def _hub(hass: HomeAssistant) -> Hub:
@@ -59,21 +74,120 @@ def _hub(hass: HomeAssistant) -> Hub:
     return hub
 
 
+def snooze_key(d: dict[str, Any]) -> str:
+    """What a Snooze button mutes: the popup's id, else its view, else its cards."""
+    if d.get("id"):
+        return f"id:{d['id']}"
+    if d.get("view"):
+        return f"view:{d['view']}"
+    if d.get("card"):
+        return "card:" + hashlib.sha1(json.dumps(d["card"], sort_keys=True).encode()).hexdigest()[:12]  # noqa: S324
+    return ""
+
+
+def _cameras(node: Any, out: list[str]) -> list[str]:
+    if isinstance(node, list):
+        for n in node:
+            _cameras(n, out)
+    elif isinstance(node, dict):
+        for k in ("camera_image", "entity"):
+            v = node.get(k)
+            if isinstance(v, str) and v.startswith("camera.") and v not in out:
+                out.append(v)
+        for k in ("cards", "card", "sections"):
+            if k in node:
+                _cameras(node[k], out)
+    return out
+
+
+async def _view_cameras(hass: HomeAssistant, ref: str) -> list[str]:
+    """The cameras on a dashboard view (for the phone notification's picture)."""
+    try:
+        from homeassistant.components.lovelace.const import LOVELACE_DATA  # noqa: PLC0415
+
+        dash, _, vref = ref.strip("/").partition("/")
+        ll = hass.data.get(LOVELACE_DATA)
+        d = ll.dashboards.get(None if dash == "lovelace" else dash) if ll else None
+        conf = await d.async_load(False) if d else None
+        views = (conf or {}).get("views") or []
+        view = next((v for v in views if v.get("path") == vref), None)
+        if view is None and vref.isdigit() and int(vref) < len(views):
+            view = views[int(vref)]
+        return _cameras(view or {}, [])
+    except Exception as err:  # noqa: BLE001 - only the picture is lost
+        _LOGGER.debug("Easy Alert Popups: view %s not read: %s", ref, err)
+        return []
+
+
+async def _notify_phones(hass: HomeAssistant, d: dict[str, Any], phones: list[str]) -> list[str]:
+    """Send a lock-screen notification to each phone; returns the ones sent."""
+    image = d.get("phone_image")
+    if not image:
+        cams = _cameras(d["card"], []) if d.get("card") else await _view_cameras(hass, d["view"]) if d.get("view") else []
+        image = cams[0] if cams else None
+    title = d.get("title") or ("Popup" if d.get("view") or d.get("card") else "Alert")
+    data: dict[str, Any] = {"ttl": 0, "priority": "high", "tag": f"easy_alert_popups_{d.get('id') or 'popup'}"}
+    if image:
+        data["image"] = f"/api/camera_proxy/{image}"
+    if d.get("view"):
+        data["clickAction"] = "/" + d["view"].strip("/")
+        data["url"] = data["clickAction"]  # iOS
+    sent = []
+    for p in phones:
+        service = p.split(".", 1)[1] if p.startswith("notify.") else p
+        if not hass.services.has_service("notify", service):
+            _LOGGER.warning("Easy Alert Popups: phone %s: no action notify.%s", p, service)
+            continue
+        try:
+            await hass.services.async_call("notify", service, {"title": title, "message": d.get("message") or title,
+                                                               "data": data}, blocking=False)
+            sent.append(service)
+        except Exception as err:  # noqa: BLE001 - the other phones and the screens still get it
+            _LOGGER.warning("Easy Alert Popups: phone %s: %s", p, err)
+    return sent
+
+
 @callback
 def async_register(hass: HomeAssistant) -> None:
     async def show(call: ServiceCall) -> ServiceResponse:
-        d = call.data
+        d = dict(call.data)
+        hub = _hub(hass)
         if not (d.get("view") or d.get("card") or d.get("message")):
             raise ServiceValidationError("Give a view, a card or a message to show.")
         if d.get("card") is not None and not d["card"].get("type"):
             raise ServiceValidationError("The card needs a type, e.g. type: picture-entity.")
-        message = {"type": "show", **{k: d[k] for k in _SHOW_FIELDS if k in d}}
-        sent = _hub(hass).send(message, d.get("users", []), d.get("devices", []))
-        return {"screens": sent}
+        key = snooze_key(d)
+        until = hub.snoozed_until(key) if key else 0
+        if until:
+            return {"screens": 0, "snoozed_until": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(until)),
+                    "reason": "Snoozed from the popup's Snooze button."}
+        pid = d.get("id") or uuid.uuid4().hex[:12]
+        popup = bool(d.get("view") or d.get("card"))
+        message = {"type": "show", "popup_id": pid, **{k: d[k] for k in _SHOW_FIELDS if k in d}}
+        if popup and key and d.get("snooze", 30) > 0:
+            message["snooze"] = {"key": key, "minutes": d.get("snooze", 30)}
+        hub.popups[pid] = {"close_all": bool(d.get("close_all")), "view": d.get("view")}
+        while len(hub.popups) > _POPUPS_KEPT:
+            hub.popups.pop(next(iter(hub.popups)))
+        users, devices = d.get("users", []), d.get("devices", [])
+        sent = hub.send(message, users, devices)
+        res: dict[str, Any] = {"screens": sent, "id": pid}
+        if d.get("phones"):
+            res["phones"] = await _notify_phones(hass, {**d, "id": pid}, d["phones"])
+        if not sent:
+            res["reason"] = hub.why_none(users, devices)
+        return res
 
     async def close(call: ServiceCall) -> ServiceResponse:
-        sent = _hub(hass).send({"type": "close"}, call.data.get("users", []), call.data.get("devices", []))
-        return {"screens": sent}
+        users, devices = call.data.get("users", []), call.data.get("devices", [])
+        msg: dict[str, Any] = {"type": "close"}
+        if call.data.get("id"):
+            msg["popup_id"] = call.data["id"]
+        sent = _hub(hass).send(msg, users, devices)
+        res: dict[str, Any] = {"screens": sent}
+        if not sent:
+            res["reason"] = _hub(hass).why_none(users, devices)
+        return res
 
     hass.services.async_register(DOMAIN, "show", show, schema=SHOW_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "close", close, schema=CLOSE_SCHEMA, supports_response=SupportsResponse.OPTIONAL)

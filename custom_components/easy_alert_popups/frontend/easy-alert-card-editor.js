@@ -3,15 +3,21 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.67
+// Version: v2026.11.30.70
+// Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
-  customElements.get("ha-panel-lovelace") || customElements.get("hui-view")
+  customElements.get("ha-panel-lovelace") || customElements.get("hui-view") || customElements.get("ha-card")
 );
 const html = LitElement.prototype.html;
-const css = LitElement.prototype.css;
+// Not every page's element carries css (pages outside a dashboard, some builds): the same small stand-in as the card
+const css = LitElement.prototype.css ?? ((strings, ...values) => {
+  let cssText = strings[0];
+  values.forEach((v, i) => { cssText += (v?.cssText ?? v ?? "") + strings[i + 1]; });
+  return { cssText, _$cssResult$: true };
+});
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.11.30.67";
+const CARD_VERSION = "2026.11.30.70";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2169,6 +2175,13 @@ const ET = {
     auto_dismiss_after: "Auto-hide after (seconds)",
     auto_dismiss_after_help: "Alert auto-hides after N seconds. Leave empty to keep it always visible.",
     show_badge: "Show badge",
+    priority: "Priority",
+    priority_auto: "Auto ({x}, from the theme)",
+    priority_critical: "Critical",
+    priority_warning: "Warning",
+    priority_info: "Info",
+    priority_low: "Low",
+    priority_help: "Separate from the theme, which sets only the look. Priority sets the badge, the sound, how long a notification stays eligible for the overlay, and which popup gives way: a higher one isn't replaced by a lower one.",
     badge_label: "Custom badge label",
     badge_label_help: "Leave empty to use the theme default label",
     delete: "Delete",
@@ -8871,7 +8884,23 @@ class EasyAlertCardEditor extends LitElement {
                       this._isTimerLike(alert.entity) || (alert.entity_filter || "").startsWith("timer.")
                     )}
                   </div>
+                  <div class="theme-priority-priority">
+                    <div class="native-select-wrap">
+                      <label class="native-select-label">${this._t("priority")}</label>
+                      <select class="native-select" @change="${(e) => this._updateAlert(index, { priority: e.target.value || undefined })}">
+                        ${(() => {
+                          const p = typeof alert.priority === "string" ? alert.priority.toLowerCase() : "";
+                          const auto = _tmeta(alert.theme || this._pickDefaultTheme(alert.entity)).category || "info";
+                          const autoName = this._t({ critical: "priority_critical", warning: "priority_warning", info: "priority_info", ok: "priority_low" }[auto] || "priority_info");
+                          return html`
+                            <option value="" ?selected="${!["critical", "warning", "info", "low"].includes(p)}">${this._t("priority_auto").replace("{x}", autoName)}</option>
+                            ${["critical", "warning", "info", "low"].map((v) => html`<option value="${v}" ?selected="${p === v}">${this._t(`priority_${v}`)}</option>`)}`;
+                        })()}
+                      </select>
+                    </div>
+                  </div>
                 </div>
+                <div class="helper-text">${this._t("priority_help")}</div>
                 ${this._isTimerLike(alert.entity) ? html`
                   <div class="helper-text">${this._t("timer_placeholder_hint")}</div>
                 ` : ""}
@@ -10946,8 +10975,9 @@ class EasyAlertCardEditor extends LitElement {
    */
   /** Importance of an alert by its theme's category: critical first, then warning, info, … */
   _importance(alert) {
-    const rank = { critical: 0, warning: 1, timer: 2, info: 3, style: 4, ok: 5 };
-    return rank[_tmeta(alert?.theme).category] ?? 3;
+    const rank = { critical: 0, warning: 1, timer: 2, info: 3, style: 4, ok: 5, low: 5 };
+    const p = typeof alert?.priority === "string" ? alert.priority.toLowerCase() : "";
+    return rank[["critical", "warning", "info", "low"].includes(p) ? p : _tmeta(alert?.theme).category] ?? 3;
   }
 
   /**

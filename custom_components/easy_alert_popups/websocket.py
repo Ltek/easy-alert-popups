@@ -1,4 +1,4 @@
-"""The channel every open page subscribes to (any login, admin or not)."""
+"""The channel every open page subscribes to (any login, admin or not), and what pages report back."""
 
 from __future__ import annotations
 
@@ -9,14 +9,20 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
-from .const import DOMAIN, VERSION, WS_DEVICES, WS_SUBSCRIBE
+from .const import DOMAIN, EVENT_CLOSED, VERSION, WS_CLOSED, WS_DEVICES, WS_SHAPE, WS_SNOOZE, WS_SUBSCRIBE
 from .hub import Hub, Screen
+
+_HOW = ["button", "tap_outside", "escape", "timer", "replaced", "action", "snooze", "other"]
 
 
 @callback
 def async_register(hass: HomeAssistant) -> None:
-    websocket_api.async_register_command(hass, ws_subscribe)
-    websocket_api.async_register_command(hass, ws_devices)
+    for cmd in (ws_subscribe, ws_devices, ws_device_label, ws_closed, ws_shape, ws_snooze):
+        websocket_api.async_register_command(hass, cmd)
+
+
+def _hub(hass: HomeAssistant) -> Hub:
+    return hass.data[DOMAIN]
 
 
 @websocket_api.websocket_command(
@@ -24,12 +30,14 @@ def async_register(hass: HomeAssistant) -> None:
         vol.Required("type"): WS_SUBSCRIBE,
         vol.Optional("device_id", default=""): vol.All(str, vol.Length(max=64)),
         vol.Optional("device_name", default=""): vol.All(str, vol.Length(max=64)),
+        vol.Optional("card_version", default=""): vol.All(str, vol.Length(max=32)),
     }
 )
 @callback
 def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Start receiving popups for this page. The first message says whether the integration is on."""
-    hub: Hub = hass.data[DOMAIN]
+    """Start receiving popups for this page. The first message says whether the integration is on, the card
+    version it ships (an older page reloads once to get it), and the camera shapes learned so far."""
+    hub = _hub(hass)
     user = connection.user
     msg_id = msg["id"]
 
@@ -38,10 +46,16 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
         connection.send_message(websocket_api.event_message(msg_id, message))
 
     remove = hub.add(Screen(user_id=user.id if user else "", user_name=user.name if user else "",
-                            device_id=msg["device_id"], device_name=msg["device_name"], send=send))
+                            device_id=msg["device_id"], device_name=msg["device_name"], send=send,
+                            card_version=msg["card_version"]))
     connection.subscriptions[msg_id] = remove
     connection.send_result(msg_id)
-    send({"type": "hello", "enabled": hub.enabled, "version": VERSION})
+    send({"type": "hello", "enabled": hub.enabled, "version": VERSION, "card_version": hub.card_version,
+          "device_label": hub.label(msg["device_id"]), "shapes": hub.shapes})
+    if hub.enabled:  # an update without a restart: the first page after it refreshes the card's copy and resource
+        from .frontend_setup import async_refresh_frontend  # noqa: PLC0415
+
+        hass.async_create_task(async_refresh_frontend(hass), eager_start=False)
 
 
 @websocket_api.websocket_command({vol.Required("type"): WS_DEVICES})
@@ -49,5 +63,89 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
 @callback
 def ws_devices(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The devices seen (for choosing a target): admins only, as it lists every login's devices."""
-    hub: Hub = hass.data[DOMAIN]
-    connection.send_result(msg["id"], {"devices": hub.device_list()})
+    connection.send_result(msg["id"], {"devices": _hub(hass).device_list()})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/device_label",
+        vol.Required("device_id"): str,
+        vol.Optional("label", default=""): vol.All(str, vol.Length(max=64)),
+        vol.Optional("forget", default=False): bool,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_device_label(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    hub = _hub(hass)
+    if msg["forget"]:
+        hub.forget(msg["device_id"])
+    else:
+        hub.set_label(msg["device_id"], msg["label"])
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_CLOSED,
+        vol.Optional("popup_id", default=""): vol.All(str, vol.Length(max=64)),
+        vol.Optional("how", default="other"): vol.In(_HOW),
+        vol.Optional("device_id", default=""): vol.All(str, vol.Length(max=64)),
+    }
+)
+@callback
+def ws_closed(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """A page closed a popup: fire easy_alert_popups_closed, and close it everywhere if it was sent that way."""
+    hub = _hub(hass)
+    user = connection.user
+    pid = msg["popup_id"]
+    info = hub.popups.get(pid, {})
+    hass.bus.async_fire(EVENT_CLOSED, {
+        "popup_id": pid, "how": msg["how"], "view": info.get("view"),
+        "user": user.name if user else None, "user_id": user.id if user else None,
+        "device": hub.label(msg["device_id"]) or None, "device_id": msg["device_id"] or None,
+    })
+    if pid and info.get("close_all") and msg["how"] not in ("replaced", "action", "timer"):
+        info["close_all"] = False  # once: the other screens' closed reports don't close it again
+        hub.send({"type": "close", "popup_id": pid}, [], [])
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_SHAPE,
+        vol.Required("entity_id"): vol.All(str, vol.Length(max=128)),
+        vol.Required("ratio"): vol.Coerce(float),
+    }
+)
+@callback
+def ws_shape(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """A page learned a camera's shape: keep it for every device, and tell the open pages."""
+    hub = _hub(hass)
+    if hub.set_shape(msg["entity_id"], msg["ratio"]):
+        hub.send({"type": "shapes", "shapes": {msg["entity_id"]: hub.shapes[msg["entity_id"]]}}, [], [])
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_SNOOZE,
+        vol.Required("key"): vol.All(str, vol.Length(min=1, max=200)),
+        vol.Optional("minutes", default=30): vol.All(vol.Coerce(float), vol.Range(min=1, max=1440)),
+        vol.Optional("popup_id", default=""): vol.All(str, vol.Length(max=64)),
+        vol.Optional("device_id", default=""): vol.All(str, vol.Length(max=64)),
+    }
+)
+@callback
+def ws_snooze(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The popup's Snooze button: the same popup isn't shown again for a while (on every screen), and closes."""
+    hub = _hub(hass)
+    until = hub.snooze(msg["key"], msg["minutes"])
+    user = connection.user
+    hass.bus.async_fire(EVENT_CLOSED, {
+        "popup_id": msg["popup_id"], "how": "snooze", "snooze_key": msg["key"], "snoozed_minutes": msg["minutes"],
+        "user": user.name if user else None, "user_id": user.id if user else None,
+        "device": hub.label(msg["device_id"]) or None, "device_id": msg["device_id"] or None,
+    })
+    hub.send({"type": "close", "popup_id": msg["popup_id"], "snooze_key": msg["key"]}, [], [])
+    connection.send_result(msg["id"], {"until": until})

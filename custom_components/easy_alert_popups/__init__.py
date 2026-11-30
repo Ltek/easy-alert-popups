@@ -38,9 +38,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Serve the card and the page loader."""
     from .frontend_setup import async_register_frontend  # noqa: PLC0415
 
-    hass.data[DOMAIN].enabled = True
+    from .frontend_setup import card_version  # noqa: PLC0415
+
+    hub: Hub = hass.data[DOMAIN]
+    hub.card_version = await hass.async_add_executor_job(card_version)
+    hub.enabled = True
     await async_register_frontend(hass)
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Device names are kept by the hub itself; nothing to reload."""
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

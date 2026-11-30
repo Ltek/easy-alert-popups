@@ -16,8 +16,10 @@ don't have to add the card to a dashboard: the integration loads it on every pag
 2. Settings → Devices & services → Add integration → **Easy Alert Popups**. There are no settings.
 3. Reload Home Assistant on each device (or restart the Companion app / Kiosk Satellite).
 
-If you already have Easy Alert Card installed on its own through HACS, the integration uses that copy and doesn't
-add a second one. You can keep it, or remove it from HACS and let the integration provide the card.
+You don't need Easy Alert Card installed on its own: the integration includes it (the card and its editor) and
+keeps it up to date on every device. If you do have it installed separately, the newer copy is used: the separate
+one when it's the same or newer, else the bundled one, with a notice in Settings → Repairs to update or remove the
+separate one. The card never loads twice.
 
 ## Show a popup
 
@@ -58,12 +60,23 @@ A banner instead of a popup: give only a `message` (and a `theme`, e.g. `warning
 | `position` | `top` | Banner position: `top`, `center`, `bottom` |
 | `width`, `height` | 100, the cards' height | Popup size: a number is a share of the screen, or e.g. `600px` |
 | `dismissible` | `true` | `false`: no ✕, tap outside or Escape; it closes after its duration |
+| `priority` | `info` | `critical`, `warning`, `info`, `low`. A newer popup replaces the open one unless the open one is higher; a lower one waits and shows when that one closes (if it hasn't expired). Also a banner's badge |
+| `id` | | A name for this popup (`doorbell`): what its Snooze button mutes, and what `close` can close on its own |
+| `snooze` | `30` | Minutes the popup's 💤 button mutes it for, on every screen; `0` = no button |
+| `close_all` | `false` | When someone closes it on one screen, it closes on every screen |
+| `phones` | | Also send a lock-screen notification to these phones (`mobile_app_s23`), with a camera snapshot; tapping it opens the view |
+| `phone_image` | first camera | The camera for the phones' picture |
 | `wake` | popup on, banner off | Kiosk Satellite: stop the screensaver and turn the screen on first |
 | `users` | everyone | Only these Home Assistant logins (name or id) |
 | `devices` | everyone | Only these devices (below) |
 
 With no `users` and no `devices`, every open screen shows it. With either, a screen shows it when its login **or**
-its device is named. The action returns how many screens it reached (`response_variable`).
+its device is named. The action returns how many screens it reached (`response_variable`), the popup's `id`, the
+`phones` it notified, and, when it reached no screen, the `reason` (for example "Kitchen: no screen open now (last
+on kitchen-tablet 14:02)").
+
+A phone can't show a popup over its lock screen (Android and iOS don't allow it), which is what `phones:` is for:
+the doorbell automation can reach the tablet, the PC and your phone with one action.
 
 The popup fits the screen: it's as tall as its cards, and narrower when they'd be taller than the screen, so
 cameras show whole with room around them to tap outside. Give each camera picture its `aspect_ratio` and it opens
@@ -79,13 +92,34 @@ at exactly the picture's size from the first time.
     users: [Kitchen]   # optional, like devices
 ```
 
-A button in the popup can close it with `tap_action: { action: fire-dom-event, easy_alert: close }`.
+A button in the popup can close it with `tap_action: { action: fire-dom-event, easy_alert: close }`. Give `id` to
+close only that popup.
+
+When a popup is closed, Home Assistant gets the event **`easy_alert_popups_closed`** with `popup_id`, `view`,
+`how` (`button`, `tap_outside`, `escape`, `timer`, `replaced`, `action`, `snooze`), the `user` and the `device`.
+For example, to stop the doorbell popup for 5 minutes once someone has looked:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: easy_alert_popups_closed
+    event_data: {popup_id: doorbell}
+```
 
 ## Devices
 
-Give each device a name once: open any Easy Alert Card's editor on that device → **Overlay** → **This device's
-name** (for example `kitchen-tablet`). It's saved in that browser. Then `devices: [kitchen-tablet]` reaches only
-that device, even when others use the same login. No entities are made per device.
+Name your devices once, from any computer: Settings → Devices & services → **Easy Alert Popups** → **Configure**
+lists every device that has opened Home Assistant (what it calls itself, its login, when it was last seen). Type a
+name (for example `kitchen-tablet`) and Submit. Then `devices: [kitchen-tablet]` reaches only that device, even when
+others use the same login. A kiosk tablet needs nothing on the tablet itself. (On a device you can also set the
+name in any Easy Alert Card's editor → **Overlay** → **This device's name**.) No entities are made per device.
+
+## Camera shapes
+
+Each camera picture keeps its camera's shape, so a popup opens at its final size with no bars and no resizing. The
+first device that shows a camera learns its shape and tells the integration, which shares it with every device.
+Give a picture an `aspect_ratio` to choose its shape yourself (`fit_mode: cover` crops it, e.g. to give one camera
+more height than another).
 
 ## How it works
 

@@ -1,4 +1,4 @@
-"""The open screens (subscriptions) and the devices seen."""
+"""The open screens (subscriptions), the devices seen, learned camera shapes and snoozes."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 
-from .const import DEVICE_KEEP_DAYS, MAX_DEVICES, STORE_KEY, STORE_VERSION
+from .const import DEVICE_KEEP_DAYS, MAX_DEVICES, MAX_SHAPES, STORE_KEY, STORE_VERSION
 
 
 @dataclass
@@ -22,6 +22,7 @@ class Screen:
     device_id: str
     device_name: str
     send: Callable[[dict[str, Any]], None]
+    card_version: str = ""
 
 
 def _norm(value: str) -> str:
@@ -36,6 +37,10 @@ class Hub:
     enabled: bool = False
     screens: dict[int, Screen] = field(default_factory=dict)
     devices: dict[str, dict[str, Any]] = field(default_factory=dict)
+    shapes: dict[str, float] = field(default_factory=dict)
+    snoozed: dict[str, float] = field(default_factory=dict)
+    popups: dict[str, dict[str, Any]] = field(default_factory=dict)  # id → {close_all, phones, view}
+    card_version: str = ""
     _next: int = 0
     _store: Store | None = None
 
@@ -43,8 +48,19 @@ class Hub:
         self._store = Store(self.hass, STORE_VERSION, STORE_KEY)
         data = await self._store.async_load() or {}
         cutoff = time.time() - DEVICE_KEEP_DAYS * 86400
-        self.devices = {k: v for k, v in (data.get("devices") or {}).items() if v.get("last_seen", 0) >= cutoff}
+        self.devices = {k: v for k, v in (data.get("devices") or {}).items()
+                        if v.get("last_seen", 0) >= cutoff or v.get("label")}
+        self.shapes = {k: float(v) for k, v in (data.get("shapes") or {}).items() if _ratio_ok(v)}
+        now = time.time()
+        self.snoozed = {k: float(v) for k, v in (data.get("snoozed") or {}).items() if float(v) > now}
 
+    @callback
+    def _save(self, delay: float = 10) -> None:
+        if self._store:
+            self._store.async_delay_save(
+                lambda: {"devices": self.devices, "shapes": self.shapes, "snoozed": self.snoozed}, delay)
+
+    # ── Screens ───────────────────────────────────────────────────────────────
     @callback
     def add(self, screen: Screen) -> Callable[[], None]:
         """Register an open page; returns its removal."""
@@ -56,6 +72,9 @@ class Hub:
         @callback
         def remove() -> None:
             self.screens.pop(key, None)
+            if screen.device_id in self.devices:
+                self.devices[screen.device_id]["last_seen"] = int(time.time())
+                self._save(30)
 
         return remove
 
@@ -63,22 +82,41 @@ class Hub:
     def _seen(self, s: Screen) -> None:
         if not s.device_id:
             return
-        self.devices[s.device_id] = {"name": s.device_name, "user_id": s.user_id, "user": s.user_name,
-                                     "last_seen": int(time.time())}
-        if len(self.devices) > MAX_DEVICES:  # the oldest go first
-            for k, _ in sorted(self.devices.items(), key=lambda kv: kv[1].get("last_seen", 0))[: len(self.devices) - MAX_DEVICES]:
+        old = self.devices.get(s.device_id, {})
+        self.devices[s.device_id] = {**old, "name": s.device_name, "user_id": s.user_id, "user": s.user_name,
+                                     "last_seen": int(time.time()), "card_version": s.card_version}
+        if len(self.devices) > MAX_DEVICES:  # the oldest unnamed ones go first
+            for k, _ in sorted(((k, v) for k, v in self.devices.items() if not v.get("label")),
+                               key=lambda kv: kv[1].get("last_seen", 0))[: len(self.devices) - MAX_DEVICES]:
                 self.devices.pop(k, None)
-        if self._store:
-            self._store.async_delay_save(lambda: {"devices": self.devices}, 30)
+        self._save(30)
 
-    @staticmethod
-    def matches(s: Screen, users: list[str], devices: list[str]) -> bool:
+    def label(self, device_id: str) -> str:
+        """The name set in Settings, else the name the browser gave."""
+        d = self.devices.get(device_id) or {}
+        return d.get("label") or d.get("name") or ""
+
+    @callback
+    def set_label(self, device_id: str, label: str) -> None:
+        if device_id in self.devices:
+            self.devices[device_id]["label"] = label.strip()[:64]
+            if not self.devices[device_id]["label"]:
+                self.devices[device_id].pop("label")
+            self._save(1)
+
+    @callback
+    def forget(self, device_id: str) -> None:
+        self.devices.pop(device_id, None)
+        self._save(1)
+
+    def matches(self, s: Screen, users: list[str], devices: list[str]) -> bool:
         """No targets: every screen. Otherwise a screen whose login or device is named (either matches)."""
         if not users and not devices:
             return True
         us = {_norm(u) for u in users}
         ds = {_norm(d) for d in devices}
-        return bool((us & {_norm(s.user_id), _norm(s.user_name)}) or (ds & {_norm(s.device_id), _norm(s.device_name)}))
+        names = {_norm(s.device_id), _norm(s.device_name), _norm(self.label(s.device_id))} - {""}
+        return bool((us & {_norm(s.user_id), _norm(s.user_name)}) or (ds & names))
 
     @callback
     def send(self, message: dict[str, Any], users: list[str], devices: list[str]) -> int:
@@ -93,8 +131,68 @@ class Hub:
                     pass
         return sent
 
+    def why_none(self, users: list[str], devices: list[str]) -> str:
+        """Why a send reached no screen, in words."""
+        if not self.screens:
+            return ("No screen has Home Assistant open with Easy Alert Popups loaded. Open Home Assistant on a "
+                    "device, or reload it after installing or updating.")
+        parts = []
+        for u in users:
+            seen = [d for d in self.devices.values() if _norm(u) in (_norm(d.get("user")), _norm(d.get("user_id")))]
+            if seen:
+                last = max(seen, key=lambda d: d.get("last_seen", 0))
+                parts.append(f'{u}: no screen open now (last on "{last.get("label") or last.get("name")}" '
+                             f'{time.strftime("%Y-%m-%d %H:%M", time.localtime(last.get("last_seen", 0)))})')
+            else:
+                parts.append(f"{u}: no device with this login has connected yet")
+        for dname in devices:
+            hit = [(k, d) for k, d in self.devices.items()
+                   if _norm(dname) in (_norm(k), _norm(d.get("name")), _norm(d.get("label")))]
+            if hit:
+                k, d = max(hit, key=lambda kv: kv[1].get("last_seen", 0))
+                parts.append(f'{dname}: not open now (last seen '
+                             f'{time.strftime("%Y-%m-%d %H:%M", time.localtime(d.get("last_seen", 0)))})')
+            else:
+                parts.append(f"{dname}: no device by this name (name devices in Settings → Devices & services → "
+                             "Easy Alert Popups → Configure)")
+        return "; ".join(parts) or "No screen matched."
+
     def device_list(self) -> list[dict[str, Any]]:
         """Devices seen, newest first, with whether they're open now."""
         open_ids = {s.device_id for s in self.screens.values()}
         return sorted(({"id": k, **v, "open": k in open_ids} for k, v in self.devices.items()),
                       key=lambda d: -d.get("last_seen", 0))
+
+    # ── Camera shapes, shared by every device ──────────────────────────────────
+    @callback
+    def set_shape(self, entity_id: str, ratio: float) -> bool:
+        if not _ratio_ok(ratio) or not entity_id.startswith("camera."):
+            return False
+        ratio = round(float(ratio), 3)
+        if abs(self.shapes.get(entity_id, 0) - ratio) < 0.02:
+            return False
+        self.shapes[entity_id] = ratio
+        if len(self.shapes) > MAX_SHAPES:
+            self.shapes.pop(next(iter(self.shapes)))
+        self._save(30)
+        return True
+
+    # ── Snooze ────────────────────────────────────────────────────────────────
+    def snoozed_until(self, key: str) -> float:
+        until = self.snoozed.get(key, 0)
+        return until if until > time.time() else 0
+
+    @callback
+    def snooze(self, key: str, minutes: float) -> float:
+        until = time.time() + max(1.0, min(minutes, 24 * 60)) * 60
+        self.snoozed[key] = until
+        self.snoozed = {k: v for k, v in self.snoozed.items() if v > time.time()}
+        self._save(1)
+        return until
+
+
+def _ratio_ok(v: Any) -> bool:
+    try:
+        return 0.2 <= float(v) <= 5
+    except (TypeError, ValueError):
+        return False

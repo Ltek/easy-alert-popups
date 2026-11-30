@@ -39,6 +39,10 @@ show:
     height:
       selector:
         text:
+    priority:
+      selector:
+        select:
+          options: [critical, warning, info, low]
     dismissible:
       selector:
         boolean:
@@ -55,8 +59,34 @@ show:
       selector:
         text:
           multiple: true
+    id:
+      example: doorbell
+      selector:
+        text:
+    close_all:
+      selector:
+        boolean:
+    snooze:
+      selector:
+        number:
+          min: 0
+          max: 1440
+          unit_of_measurement: min
+          mode: box
+    phones:
+      example: mobile_app_s23
+      selector:
+        text:
+          multiple: true
+    phone_image:
+      selector:
+        entity:
+          domain: camera
 close:
   fields:
+    id:
+      selector:
+        text:
     users:
       selector:
         text:
