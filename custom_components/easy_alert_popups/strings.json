@@ -1,0 +1,95 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Easy Alert Popups",
+        "description": "Pushes popups and banners onto every open Home Assistant screen, for any login. Then use the actions Easy Alert Popups: Show and Close in automations."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Easy Alert Popups is already set up."
+    }
+  },
+  "services": {
+    "show": {
+      "name": "Show a popup or banner",
+      "description": "Shows a dashboard view, a card or a banner on every open screen, or on the users and devices named.",
+      "fields": {
+        "view": {
+          "name": "Dashboard view",
+          "description": "A dashboard view as the popup: dashboard/view, e.g. eac-popups/doorbell. Each screen reads it when the popup comes, so edits show the next time."
+        },
+        "card": {
+          "name": "Card",
+          "description": "Any card config as the popup (instead of a view)."
+        },
+        "title": {
+          "name": "Title",
+          "description": "The popup's title bar, or the banner's second line. A view's own title is used when this is empty."
+        },
+        "message": {
+          "name": "Message",
+          "description": "A banner's text (when there's no view or card)."
+        },
+        "theme": {
+          "name": "Theme",
+          "description": "The banner's look, an Easy Alert Card theme: info, warning, emergency, motion, …"
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "The banner's icon."
+        },
+        "badge": {
+          "name": "Badge",
+          "description": "The banner's label; false for none."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Seconds before it closes on its own: popups 30, banners 8 by default; 0 = until closed."
+        },
+        "position": {
+          "name": "Banner position",
+          "description": "Where a banner shows."
+        },
+        "width": {
+          "name": "Width",
+          "description": "Popup width: a number is a share of the screen (100 = all of it), or e.g. 600px."
+        },
+        "height": {
+          "name": "Height",
+          "description": "Popup height: empty = as tall as its cards, up to the screen."
+        },
+        "dismissible": {
+          "name": "Can be closed",
+          "description": "Off: no ✕, tap outside or Escape; it closes after its duration only."
+        },
+        "wake": {
+          "name": "Wake the screen",
+          "description": "Kiosk Satellite tablets: stop the screensaver and turn the screen on first (on by default for popups)."
+        },
+        "users": {
+          "name": "Users",
+          "description": "Only these Home Assistant logins (name or id). Empty, with no devices: every open screen."
+        },
+        "devices": {
+          "name": "Devices",
+          "description": "Only these devices (the name set in Easy Alert Card's editor, Overlay → This device's name). A screen gets it when its user or its device is named."
+        }
+      }
+    },
+    "close": {
+      "name": "Close the popup",
+      "description": "Closes the open popup on every screen, or on the users and devices named.",
+      "fields": {
+        "users": {
+          "name": "Users",
+          "description": "Only these Home Assistant logins (name or id). Empty, with no devices: every open screen."
+        },
+        "devices": {
+          "name": "Devices",
+          "description": "Only these devices (the name set in Easy Alert Card's editor, Overlay → This device's name). A screen gets it when its user or its device is named."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,67 @@
+show:
+  fields:
+    view:
+      example: eac-popups/doorbell
+      selector:
+        text:
+    card:
+      example: '{"type": "picture-entity", "entity": "camera.front_door", "camera_view": "live"}'
+      selector:
+        object:
+    title:
+      example: "{{ now().strftime('%I:%M %p') }}"
+      selector:
+        text:
+    message:
+      example: Someone is at the front door
+      selector:
+        text:
+    theme:
+      selector:
+        text:
+    icon:
+      selector:
+        icon:
+    duration:
+      selector:
+        number:
+          min: 0
+          max: 3600
+          unit_of_measurement: s
+          mode: box
+    position:
+      selector:
+        select:
+          options: [top, center, bottom]
+    width:
+      selector:
+        text:
+    height:
+      selector:
+        text:
+    dismissible:
+      selector:
+        boolean:
+    wake:
+      selector:
+        boolean:
+    users:
+      example: Kitchen
+      selector:
+        text:
+          multiple: true
+    devices:
+      example: kitchen-tablet
+      selector:
+        text:
+          multiple: true
+close:
+  fields:
+    users:
+      selector:
+        text:
+          multiple: true
+    devices:
+      selector:
+        text:
+          multiple: true

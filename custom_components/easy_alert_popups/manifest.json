@@ -1,0 +1,23 @@
+{
+  "domain": "easy_alert_popups",
+  "name": "Easy Alert Popups",
+  "after_dependencies": [
+    "frontend",
+    "lovelace"
+  ],
+  "codeowners": [
+    "@Ltek"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/Ltek/easy-alert-popups",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/Ltek/easy-alert-popups/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "2026.11.30.1"
+}
