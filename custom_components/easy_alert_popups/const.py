@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 DOMAIN: Final = "easy_alert_popups"
-VERSION: Final = "2026.11.30.2"
+VERSION: Final = "2026.11.30.3"
 
 # The bundled card and the small loader on every page
 CARD_FILE: Final = "easy-alert-card.js"

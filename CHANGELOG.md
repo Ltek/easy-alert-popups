@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.11.30.3
+
+- **Fixed: Easy Alert Card's visual editor didn't open** when the card came from this integration. The card loads its editor from a second file, `easy-alert-card-editor.js`, which wasn't bundled. Both files ship now, at the same version.
+
 ## v2026.11.30.2
 
 - Bundles Easy Alert Card **v2026.11.30.67**: on a slow tablet the popup no longer takes the full width and scrolls (it waits until its cards are drawn before sizing itself), and it no longer ends up a few pixels too tall.

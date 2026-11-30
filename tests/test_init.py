@@ -196,3 +196,14 @@ async def test_resource_kept_single(hass: HomeAssistant) -> None:
     res.items.append({"id": "hacs", "type": "module", "url": "/hacsfiles/easy-alert-card/easy-alert-card.js?hacstag=1"})
     assert await _ensure_resource(hass, "/easy_alert_popups/easy-alert-card.js?v=3") is True
     assert [i["id"] for i in res.items] == ["hacs"], "the separate card is used; ours removed"
+
+
+def test_frontend_files_bundled() -> None:
+    """The card loads its editor from the file next to it: both must ship (and the loader)."""
+    from pathlib import Path  # noqa: PLC0415
+
+    fe = Path(__file__).parent.parent / "custom_components" / "easy_alert_popups" / "frontend"
+    for name in ("easy-alert-card.js", "easy-alert-card-editor.js", "easy-alert-popups-loader.js"):
+        assert (fe / name).is_file(), f"{name} missing from frontend/"
+    card = (fe / "easy-alert-card.js").read_text(encoding="utf-8")
+    assert "./easy-alert-card-editor.js" in card, "the card still loads its editor from the file next to it"
