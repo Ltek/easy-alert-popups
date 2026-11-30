@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.66
+// Version: v2026.11.30.67
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.30.66";
+const CARD_VERSION = "2026.11.30.67";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2890,38 +2890,78 @@ const _ATC_OVERLAY = (() => {
       p.fitOff = true; panel.style.width = p.fitW0; return true; // doesn't scale: full width, scroll
     }
     const px = _ppFitWidth({ availH, contentH, innerW, chromeW: panel.offsetWidth - innerW, fullW: p.fitFullW });
-    const want = px == null ? p.fitFullW : px;
-    if (Math.abs(want - panel.offsetWidth) < 3) return true;
+    const cur = panel.offsetWidth;
+    let want = px == null ? p.fitFullW : px;
+    // Still taller than the room (parts that don't scale, like a row of buttons, make the estimate fall a little
+    // short): narrow by at least what's left over, until it fits.
+    if (contentH > availH + 1 && want > cur - 2) want = cur - Math.max(2, Math.ceil(((contentH - availH) * innerW) / contentH) + 2);
+    want = Math.max(240, want);
+    if (Math.abs(want - cur) < 3 && (contentH <= availH + 1 || want === 240)) return true;
+    if (want === cur) return true;
     p.fitPrev = { w: innerW, h: contentH };
-    panel.style.width = px == null ? p.fitW0 : `${px}px`;
+    panel.style.width = want >= p.fitFullW ? p.fitW0 : `${want}px`;
     return false;
   }
   /** Sizes the hidden popup (a few frames, at most 1.5 s), then shows it. */
+  /** True when every card inside has been drawn (on a slow tablet a camera card can take a second or two:
+   *  measured before that, the popup would look short and get the full width). */
+  function _ppCardsReady(root) {
+    let ready = true, n = 0;
+    const walk = (x, d = 0) => {
+      if (!x || !ready || d > 60 || ++n > 4000) return;
+      if (x.localName === "hui-card" && !x.hidden) {
+        const c = x.firstElementChild;
+        if (!c || !(c.offsetHeight > 0)) { ready = false; return; }
+      }
+      for (const k of [...(x.shadowRoot?.children || []), ...(x.children || [])]) walk(k, d + 1);
+    };
+    try { walk(root); } catch (_) {}
+    return ready;
+  }
+  /** Sizes the hidden popup once all its cards are drawn (at most 3 s), then shows it. If its cards still change
+   *  size afterwards (a late camera, a turned phone), it's sized again. */
   function _ppFitAndShow(p, fit) {
     const show = () => { if (_pp === p) p.panel.classList.remove("eac-pp-sizing"); };
     if (!fit || !p.el) { show(); return; }
     p.fitW0 = p.panel.style.width;
     p.fitFullW = p.panel.offsetWidth;
     const t0 = Date.now();
-    let stable = 0;
+    let stable = 0, lastH = -1;
     const step = () => {
       if (_pp !== p) return;
       let ok = false;
       try { ok = p.fitOff || _ppFitStep(p); } catch (_) { ok = true; }
-      stable = ok && p.el.offsetHeight > 0 ? stable + 1 : 0;
-      if (stable >= 2 || Date.now() - t0 > 1500) { show(); return; }
+      const h = p.el.offsetHeight;
+      stable = ok && h > 0 && Math.abs(h - lastH) < 2 && _ppCardsReady(p.body) ? stable + 1 : 0;
+      lastH = h;
+      if (stable >= 3 || Date.now() - t0 > 3000) { show(); watch(); return; }
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
-    // A turned phone or a resized window: size again (the only resizing after it shows)
-    p.fitOnResize = () => {
+    // After it shows: size again only when its cards really change size (not every frame)
+    let refit = null;
+    const fitAgain = () => {
       if (_pp !== p) return;
       p.fitOff = false; p.fitPrev = null;
       try { p.panel.style.width = p.fitW0; p.fitFullW = p.panel.offsetWidth; } catch (_) {}
       let n = 0;
-      const again = () => { if (_pp === p && !(_ppFitStep(p) || ++n > 6)) requestAnimationFrame(again); };
+      const again = () => { if (_pp === p && !(_ppFitStep(p) || ++n > 8)) requestAnimationFrame(again); };
       requestAnimationFrame(again);
     };
+    const watch = () => {
+      try {
+        let base = p.el.offsetHeight, w = p.panel.offsetWidth;
+        p.fitRo = new ResizeObserver(() => {
+          const h = p.el.offsetHeight, pw = p.panel.offsetWidth;
+          if (pw !== w) { w = pw; base = h; return; }          // our own resize
+          if (Math.abs(h - base) < Math.max(8, base * 0.05)) return;
+          base = h;
+          clearTimeout(refit); refit = setTimeout(fitAgain, 120);
+        });
+        p.fitRo.observe(p.el);
+      } catch (_) {}
+    };
+    p.fitOnResize = fitAgain; // a turned phone or a resized window
     window.addEventListener("resize", p.fitOnResize);
   }
   function _ppArmTimer() {
@@ -2934,7 +2974,7 @@ const _ATC_OVERLAY = (() => {
     if (!_pp) return;
     const p = _pp;
     clearTimeout(p.timer); clearInterval(p.hassPoll);
-    try { _ppLearnShapes(p); clearInterval(p.learnT1); window.removeEventListener("resize", p.fitOnResize); } catch (_) {}
+    try { _ppLearnShapes(p); clearInterval(p.learnT1); p.fitRo?.disconnect(); window.removeEventListener("resize", p.fitOnResize); } catch (_) {}
     try { document.removeEventListener("keydown", p.onKey, true); } catch (_) {}
     try { if (p.root.matches?.(":popover-open")) p.root.hidePopover(); } catch (_) {}
     p.root.removeAttribute("open");
