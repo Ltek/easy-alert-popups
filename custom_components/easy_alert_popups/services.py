@@ -39,6 +39,7 @@ _SIZE = vol.Any(vol.Coerce(float), cv.string)
 
 SHOW_SCHEMA = vol.Schema(
     {
+        vol.Optional("popup"): cv.string,
         vol.Optional("view"): cv.string,
         vol.Optional("card"): dict,
         vol.Optional("title"): cv.string,
@@ -150,8 +151,18 @@ async def _notify_phones(hass: HomeAssistant, d: dict[str, Any], phones: list[st
 @callback
 def async_register(hass: HomeAssistant) -> None:
     async def show(call: ServiceCall) -> ServiceResponse:
-        d = dict(call.data)
         hub = _hub(hass)
+        d = dict(call.data)
+        if d.get("popup"):  # a popup defined in Settings: its saved settings, with the action's own on top
+            name = d.pop("popup")
+            key = next((k for k in hub.named if k.casefold() == name.strip().casefold()), None)
+            saved = hub.named.get(key) if key else None
+            if saved is None:
+                names = ", ".join(sorted(hub.named)) or "none yet"
+                raise ServiceValidationError(f'No popup named "{name}" (defined: {names}). Add it in Settings → '
+                                             "Devices & services → Easy Alert Popups → Configure → Popups.")
+            d = {**SHOW_SCHEMA({k: v for k, v in saved.items() if k != "name"}), **d}
+            d.setdefault("id", key)
         if not (d.get("view") or d.get("card") or d.get("message")):
             raise ServiceValidationError("Give a view, a card or a message to show.")
         if d.get("card") is not None and not d["card"].get("type"):

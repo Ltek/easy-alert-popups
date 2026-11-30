@@ -17,7 +17,7 @@ _HOW = ["button", "tap_outside", "escape", "timer", "replaced", "action", "snooz
 
 @callback
 def async_register(hass: HomeAssistant) -> None:
-    for cmd in (ws_subscribe, ws_devices, ws_device_label, ws_closed, ws_shape, ws_snooze):
+    for cmd in (ws_subscribe, ws_devices, ws_device_label, ws_closed, ws_shape, ws_snooze, ws_sync):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -51,7 +51,7 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     connection.subscriptions[msg_id] = remove
     connection.send_result(msg_id)
     send({"type": "hello", "enabled": hub.enabled, "version": VERSION, "card_version": hub.card_version,
-          "device_label": hub.label(msg["device_id"]), "shapes": hub.shapes})
+          "device_label": hub.label(msg["device_id"]), "shapes": hub.shapes, "sync": hub.sync})
     if hub.enabled:  # an update without a restart: the first page after it refreshes the card's copy and resource
         from .frontend_setup import async_refresh_frontend  # noqa: PLC0415
 
@@ -149,3 +149,24 @@ def ws_snooze(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     })
     hub.send({"type": "close", "popup_id": msg["popup_id"], "snooze_key": msg["key"]}, [], [])
     connection.send_result(msg["id"], {"until": until})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/sync",
+        vol.Required("data"): vol.Schema({
+            vol.Required("action"): vol.In(["snooze", "unsnooze", "dismiss", "undismiss_all", "persistent_dismiss"]),
+            vol.Optional("key"): vol.All(str, vol.Length(max=500)),
+            vol.Optional("expiry"): vol.Coerce(float),
+            vol.Optional("lsc"): vol.All(str, vol.Length(max=64)),
+            vol.Optional("deviceId"): vol.All(str, vol.Length(max=64)),
+        }, extra=vol.REMOVE_EXTRA),
+    }
+)
+@callback
+def ws_sync(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """A card snoozed or dismissed an alert: keep it, and tell every screen (any login)."""
+    hub = _hub(hass)
+    if hub.apply_sync(msg["data"]):
+        hub.send({"type": "sync", "data": msg["data"]}, [], [])
+    connection.send_result(msg["id"])

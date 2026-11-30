@@ -261,6 +261,8 @@ async def test_options_flow_names_devices(hass: HomeAssistant, hass_ws_client) -
     entry = await _setup(hass)
     await _ws(hass, hass_ws_client, device_id="d-tab", device_name="Kiosk Satellite Android")
     r = await hass.config_entries.options.async_init(entry.entry_id)
+    assert r["type"] == "menu"
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "devices"})
     assert r["type"] == "form"
     field = next(str(k) for k in r["data_schema"].schema if "Kiosk Satellite Android" in str(k))
     r = await hass.config_entries.options.async_configure(r["flow_id"], {field: "kitchen-tablet"})
@@ -325,3 +327,65 @@ async def test_phones(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert r["phones"] == ["mobile_app_s23"]
     assert calls[0]["title"] == "Front door" and calls[0]["data"]["image"] == "/api/camera_proxy/camera.front_door"
+
+
+async def test_named_popups(hass: HomeAssistant, hass_ws_client) -> None:
+    """A popup defined in Configure → Popups is sent by name; the action's own fields override it."""
+    entry = await _setup(hass)
+    client, _ = await _ws(hass, hass_ws_client, device_id="d1", device_name="one")
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "popups"})
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"popup": "__new__"})
+    assert r["step_id"] == "popup"
+    bad = await hass.config_entries.options.async_configure(r["flow_id"], {"name": "Door Bell!", "view": "x/y"})
+    assert bad["errors"] == {"name": "bad_name"}
+    bad = await hass.config_entries.options.async_configure(bad["flow_id"], {"name": "doorbell"})
+    assert bad["errors"] == {"base": "nothing_to_show"}
+    done = await hass.config_entries.options.async_configure(bad["flow_id"], {
+        "name": "doorbell", "view": "eac-popups/doorbell", "priority": "warning", "snooze": 15, "close_all": True,
+        "devices": ["kitchen-tablet"], "title": "Front door"})
+    assert done["type"] == "create_entry"
+    assert hass.data[DOMAIN].named["doorbell"]["view"] == "eac-popups/doorbell"
+    with pytest.raises(ServiceValidationError, match='No popup named "garage" .defined: doorbell'):
+        await hass.services.async_call(DOMAIN, "show", {"popup": "garage"}, blocking=True)
+    # saved targets: device kitchen-tablet isn't open → nobody; the action overrides with its own users
+    r = await hass.services.async_call(DOMAIN, "show", {"popup": "Doorbell"}, blocking=True, return_response=True)
+    assert r["screens"] == 0 and "kitchen-tablet" in r["reason"] and r["id"] == "doorbell"
+    r = await hass.services.async_call(DOMAIN, "show", {"popup": "doorbell", "devices": [], "title": "Override"},
+                                       blocking=True, return_response=True)
+    assert r["screens"] == 1
+    ev = (await client.receive_json())["event"]
+    assert ev["view"] == "eac-popups/doorbell" and ev["title"] == "Override" and ev["priority"] == "warning"
+    assert ev["snooze"] == {"key": "id:doorbell", "minutes": 15.0}
+    # edit: rename; delete
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "popups"})
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"popup": "doorbell"})
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"name": "front", "view": "eac-popups/doorbell"})
+    assert set(hass.data[DOMAIN].named) == {"front"}
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "popups"})
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"popup": "front"})
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"name": "front", "view": "x/y", "delete": True})
+    assert hass.data[DOMAIN].named == {}
+
+
+async def test_card_snoozes_shared(hass: HomeAssistant, hass_ws_client, hass_read_only_access_token) -> None:
+    """A card's snooze / dismiss is kept and sent to every screen, any login; a new page gets the state."""
+    import time as _t  # noqa: PLC0415
+
+    await _setup(hass)
+    a, _ = await _ws(hass, hass_ws_client, device_id="d1")
+    b, _ = await _ws(hass, hass_ws_client, user=hass_read_only_access_token, device_id="d2")
+    exp = (_t.time() + 3600) * 1000
+    await b.send_json_auto_id({"type": f"{DOMAIN}/sync", "data": {"action": "snooze", "key": "light.k||||=||\"on\"", "expiry": exp, "deviceId": "x"}})
+    got = [await a.receive_json()]
+    assert got[0]["event"] == {"type": "sync", "data": {"action": "snooze", "key": 'light.k||||=||"on"', "expiry": exp, "deviceId": "x"}}
+    await b.send_json_auto_id({"type": f"{DOMAIN}/sync", "data": {"action": "dismiss", "key": "lock.front", "lsc": "2026-11-30T10:00:00"}})
+    await a.receive_json()
+    c, hello = await _ws(hass, hass_ws_client, device_id="d3")
+    assert hello["sync"]["snooze"] == {'light.k||||=||"on"': exp} and hello["sync"]["dismiss"] == {"lock.front": "2026-11-30T10:00:00"}
+    await b.send_json_auto_id({"type": f"{DOMAIN}/sync", "data": {"action": "undismiss_all"}})
+    await a.receive_json()
+    await hass.async_block_till_done()
+    assert hass.data[DOMAIN].sync["dismiss"] == {}

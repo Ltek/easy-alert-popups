@@ -106,6 +106,23 @@ triggers:
     event_data: {popup_id: doorbell}
 ```
 
+## Popups defined once
+
+Settings → Devices & services → **Easy Alert Popups** → **Configure** → **Popups** → ➕ New popup: give it a name
+(`doorbell`), what it shows (a dashboard view, cards, or a message for a banner) and how it behaves (title, priority,
+duration, snooze, close everywhere, who gets it, phones). Then an automation needs only:
+
+```yaml
+- action: easy_alert_popups.show
+  data:
+    popup: doorbell
+```
+
+Anything else in the action overrides the saved setting for that send (for example `devices: [kitchen-tablet]`).
+Change the popup in Configure and every automation using it follows. **Show it now** at the bottom of the form
+sends it once to test it. The name is also the popup's `id`, so its Snooze button and `close` with `id: doorbell`
+work without more setup.
+
 ## Devices
 
 Name your devices once, from any computer: Settings → Devices & services → **Easy Alert Popups** → **Configure**

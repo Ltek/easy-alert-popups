@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.70
+// Version: v2026.11.30.72
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-view") || customElements.get("ha-card")
@@ -17,7 +17,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.11.30.70";
+const CARD_VERSION = "2026.11.30.72";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -1573,7 +1573,8 @@ const ET = {
   en: {
     tab_general: "Global Defaults",
     tab_alerts: "Alerts",
-    tab_overlay: "Overlay",
+    tab_overlay: "Banners",
+    tab_popups: "Popups",
     tab_allclear: "All Clear",
     tab_rulesets: "Rule Sets",
     hub_desc_rulesets: "Reusable filters for entities and Home Assistant notifications",
@@ -1756,13 +1757,13 @@ const ET = {
     alert_duplicate: "Duplicate alert",
     ruleset_duplicate: "Duplicate rule set",
     copy_suffix: "(copy)",
-    alert_overlay_on: "Shown in the overlay — click to hide it there",
-    alert_overlay_off: "Not shown in the overlay — click to show it there",
+    alert_overlay_on: "Shown as a banner or popup — click to hide it there",
+    alert_overlay_off: "Not shown as a banner or popup — click to show it there",
     alert_overlay_each_match: "once for each match",
-    alert_overlay_needs_mode: "Turn on the overlay first (Overlay section)",
-    overlay_alerts_title: "Alerts shown in the overlay",
-    overlay_row_hide: "Shown in the overlay — click to hide",
-    overlay_row_show: "Hidden from the overlay — click to show",
+    alert_overlay_needs_mode: "Turn on Banners or Popups first",
+    overlay_alerts_title: "Alerts that show it",
+    overlay_row_hide: "Shown — click to hide",
+    overlay_row_show: "Hidden — click to show",
     overlay_alerts_help: "Same order as the Alerts list — reorder there.",
     priority_migration_notice: "Priority numbers were replaced by the list order: the alerts are now listed in the order they showed on the card. Drag to reorder. Alerts below the old minimum overlay priority are no longer shown in the overlay. Save to keep it.",
     ruleset_field_visibility: "Visibility in Home Assistant",
@@ -1790,7 +1791,8 @@ const ET = {
     tab_layout: "Themes",
     hub_desc_general: "Card-wide look, cycling, controls, snooze, voice & push",
     hub_desc_layout: "Customize each theme: text, effects, colors, layout",
-    hub_desc_overlay: "Global banner across all dashboards",
+    hub_desc_overlay: "A banner over every dashboard when an alert triggers",
+    hub_desc_popups: "A card or cameras over every screen when an alert triggers",
     hub_desc_alerts: "Manage alert conditions",
     hub_desc_allclear: "Message when no alerts are active",
     hub_star_github: "Star on GitHub",
@@ -1935,12 +1937,12 @@ const ET = {
     alert_push_notify_data: "Payload data (YAML)",
     alert_push_notify_data_help: "Extra payload passed through to the notify service under the data key — enables actions, custom sounds, critical alerts (bypass DND), tag, grouping. String values support {state}/{{ ... }} placeholders.",
     alert_push_notify_service: "Notify service",
-    alert_camera_entity: "Camera in overlay",
-    alert_camera_entity_help: "When the alert triggers, shows this camera in the overlay banner. Only visible in the overlay, not in the card.",
+    alert_camera_entity: "Camera in the banner",
+    alert_camera_entity_help: "When the alert triggers, shows this camera in the banner. Only in the banner, not in the card.",
     alert_camera_live: "📹 Live stream (instead of snapshot)",
     alert_camera_live_help: "Shows a live stream instead of a static snapshot. Requires a camera with stream support.",
     alert_camera_in_card: "Show as background in the alert",
-    alert_camera_in_card_help: "The camera appears as a blurred background inside the alert slide itself, visible on every rotation — not just in the overlay.",
+    alert_camera_in_card_help: "The camera appears as a blurred background inside the alert slide itself, visible on every rotation — not just in the banner.",
     test_mode: "Test mode",
     test_mode_desc: "Shows all alerts as active, ignoring conditions, while you edit the dashboard. Cycling is paused — expand an alert in the editor to preview it instantly. Saving with it on is harmless: the live card ignores test mode.",
     test_mode_warning: "Remember to disable test mode before saving!",
@@ -2069,7 +2071,7 @@ const ET = {
     clear_forecast_show_rain: "Show the rain row in the forecast",
     clear_forecast_rows_help: "Hide rows you don't need to make the forecast shorter.",
     overlay_max_age_title: "Skip old notifications",
-    overlay_max_age_help: "The overlay doesn't show a notification older than this (seconds), e.g. one a phone or tablet only received after waking up. The card still lists it. 0 = always show. Empty = the default shown. Info also covers success, timer and style alerts.",
+    overlay_max_age_help: "Banners and popups don't show a notification older than this (seconds), e.g. one a phone or tablet only received after waking up. The card still lists it. 0 = always show. Empty = the default shown. Info also covers success, timer and style alerts.",
     overlay_max_age_critical: "Critical: max age (s)",
     overlay_max_age_warning: "Warning: max age (s)",
     overlay_max_age_info: "Info: max age (s)",
@@ -2080,7 +2082,7 @@ const ET = {
     overlay_content_banner_help: "A banner at the top, centre or bottom of the screen.",
     overlay_content_card_help: "Any card you build (cameras, buttons, a grid…) in a popup. It opens on every view, including the card's own, and stays until it is closed unless you set a duration. While it is open, banners from the page underneath wait until it closes.",
     overlay_card: "Popup card (YAML)",
-    overlay_card_missing: "Add a card (with a type) — until then the overlay shows the banner.",
+    overlay_card_missing: "Add a card (with a type): until then a banner shows instead.",
     overlay_title: "Title",
     overlay_title_help: "Shown above the card. {time} = the time it opened, {message} = the alert's message, {entity:sensor.x} = an entity's state. Empty = no title bar.",
     overlay_width: "Width (vw, or px)",
@@ -2099,10 +2101,12 @@ const ET = {
     overlay_device_help: "For Easy Alert Popups: an automation can send a popup to this device only, with devices: [this name]. Set on each device (phone, tablet, PC); saved in this browser only.",
     overlay_device_on: "Easy Alert Popups is installed: popups reach this device for any login.",
     overlay_device_off: "Easy Alert Popups isn't installed or set up, so this name isn't used yet.",
-    overlay_test: "Test overlay",
+    overlay_test: "Test banner",
+    popup_test: "Test popup",
+    popup_test_help: "Opens the real popup now, with these settings. Close it with ✕, a tap outside, or Escape.",
     overlay_test_help: "Shows the real banner now, with these settings and a sample alert. Try it on your phone to see where the banner lands. ▶ next to an alert below previews that alert.",
-    overlay_test_sample: "This is a test of the overlay",
-    overlay_row_test: "Preview this alert as an overlay",
+    overlay_test_sample: "This is a test banner",
+    overlay_row_test: "Preview this alert as a banner",
     overlay_safe_area: "Keep clear of the notch and status bar",
     overlay_safe_area_help: "Places the banner inside the area the phone reports as safe: below the notch and status bar, above the home bar. No effect on screens without one.",
     overlay_edge_offset: "Extra space from the screen edge (px)",
@@ -2181,7 +2185,7 @@ const ET = {
     priority_warning: "Warning",
     priority_info: "Info",
     priority_low: "Low",
-    priority_help: "Separate from the theme, which sets only the look. Priority sets the badge, the sound, how long a notification stays eligible for the overlay, and which popup gives way: a higher one isn't replaced by a lower one.",
+    priority_help: "Separate from the theme, which sets only the look. Priority sets the badge, the sound, how long a notification can still show as a banner or popup, and which popup gives way: a higher one isn't replaced by a lower one.",
     badge_label: "Custom badge label",
     badge_label_help: "Leave empty to use the theme default label",
     delete: "Delete",
@@ -2327,8 +2331,15 @@ const ET = {
     action_confirmation_text: "Confirmation message (optional)",
     action_confirmation_placeholder: "Are you sure you want to execute this action?",
     delete_item: "Delete",
-    section_overlay: "Overlay Notification 🔔",
-    overlay_mode: "Show overlay banner when an alert triggers",
+    section_overlay: "Banners 🔔",
+    section_popups: "Popups 🪟",
+    popups_mode: "Show a popup when an alert triggers",
+    popups_mode_help: "Shows the card you build below (cameras, buttons, a grid…) in a popup over every view, including this card's own, when one of this card's alerts triggers.",
+    popups_switches_banners: "This card shows banners now: turning popups on switches it to popups (one or the other per card; use a second card for both).",
+    banners_switches_popups: "This card shows popups now: turning banners on switches it to banners (one or the other per card; use a second card for both).",
+    popups_named_title: "Popups sent by automations",
+    popups_named_help: "With Easy Alert Popups, define popups once (Settings → Devices & services → Easy Alert Popups → Configure → Popups) and send them from any automation with popup: <name>. They don't need this card.",
+    overlay_mode: "Show a banner when an alert triggers",
     overlay_mode_help: "Displays a fixed banner at the top of the screen when a new alert becomes active — visible from any dashboard view.",
     overlay_position: "Position",
     overlay_pos_top: "Top",
@@ -2347,8 +2358,8 @@ const ET = {
     overlay_rotation_help: "When several alerts are active at once, cycle the banner through them with a 1/N counter — like the card does.",
     overlay_rotation_interval: "Rotation interval (seconds)",
     overlay_rotation_interval_help: "Seconds each alert stays on screen before switching to the next.",
-    alert_overlay: "Show in overlay",
-    alert_overlay_help: "Disable to exclude this alert from the overlay banner. It still appears in the normal card.",
+    alert_overlay: "Show as a banner or popup",
+    alert_overlay_help: "Turn off to keep this alert out of the card's banners or popup. It still shows in the card.",
     disable_animation: "Disable animations 🎬",
     disable_animation_help: "Disables all ambient looping animations (pulsing, flashing, icon swings, weather effects) for all alerts. Cycle transitions and ticker scrolling are not affected.",
     disable_animation_alert_help: "Disables ambient animations for this individual alert (pulsing, flashing, icon swings). Overrides the global setting.",
@@ -6808,7 +6819,8 @@ class EasyAlertCardEditor extends LitElement {
         ${s === null       ? this._renderHub()        :
           s === "general"  ? this._renderGeneralTab()  :
           s === "layout"   ? this._renderLayoutTab()   :
-          s === "overlay"  ? this._renderOverlayTab()  :
+          s === "overlay"  ? this._renderOverlayTab("banners") :
+          s === "popups"   ? this._renderOverlayTab("popups") :
           s === "allclear" ? this._renderAllClearTab()  :
           s === "rulesets" ? this._renderRuleSetsTab()  :
           s === "history"  ? this._renderHistoryTab()   :
@@ -6887,7 +6899,15 @@ class EasyAlertCardEditor extends LitElement {
           <span class="hub-tile-label">${this._t("tab_overlay")}</span>
           <span class="hub-tile-desc">${this._t("hub_desc_overlay")}</span>
         </div>
-        ${overlayOn ? html`<span class="hub-badge hub-badge--on">ON</span>` : ""}
+        ${overlayOn && cfg.overlay_content !== "card" ? html`<span class="hub-badge hub-badge--on">ON</span>` : ""}
+      </button>
+      <button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("popups")}">
+        <span class="hub-tile-icon">🪟</span>
+        <div class="hub-tile-text">
+          <span class="hub-tile-label">${this._t("tab_popups")}</span>
+          <span class="hub-tile-desc">${this._t("hub_desc_popups")}</span>
+        </div>
+        ${overlayOn && cfg.overlay_content === "card" ? html`<span class="hub-badge hub-badge--on">ON</span>` : ""}
       </button>
       <button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("allclear")}">
         <span class="hub-tile-icon">✅</span>
@@ -8084,28 +8104,36 @@ class EasyAlertCardEditor extends LitElement {
     `;
   }
 
-  _renderOverlayTab() {
+  /** The Banners page (kind "banners") or the Popups page ("popups"). One card shows one or the other: both are
+   *  `overlay_mode`, and `overlay_content: card` makes it popups. */
+  _renderOverlayTab(kind = "banners") {
     const cfg = this._config;
     const pos = cfg.overlay_position || "top";
+    const pop = kind === "popups";
+    const isCard = cfg.overlay_content === "card";
+    const on = !!cfg.overlay_mode && (pop ? isCard : !isCard);
+    const otherOn = !!cfg.overlay_mode && !on;
+    const toggle = (checked) => {
+      const c = { ...this._config };
+      if (checked) { c.overlay_mode = true; if (pop) c.overlay_content = "card"; else delete c.overlay_content; }
+      else if (on) c.overlay_mode = false;
+      this._fireConfig(c);
+    };
     return html`
-      ${this._renderSectionHeader("tab_overlay")}
+      ${this._renderSectionHeader(pop ? "tab_popups" : "tab_overlay")}
       <div class="tab-content">
-        <div class="overlay-box ${cfg.overlay_mode ? "overlay-box--active" : ""}">
+        <div class="overlay-box ${on ? "overlay-box--active" : ""}">
           <div class="overlay-box-header">
-            <div class="overlay-box-icon">🔔</div>
+            <div class="overlay-box-icon">${pop ? "🪟" : "🔔"}</div>
             <div class="overlay-box-text">
-              <div class="overlay-box-title">
-                ${this._t("section_overlay")}
-                <span class="overlay-box-badge">NEW</span>
-              </div>
-              <div class="overlay-box-desc">${this._t("overlay_mode_help")}</div>
+              <div class="overlay-box-title">${this._t(pop ? "section_popups" : "section_overlay")}</div>
+              <div class="overlay-box-desc">${this._t(pop ? "popups_mode_help" : "overlay_mode_help")}</div>
             </div>
-            <ha-checkbox
-              .checked="${!!cfg.overlay_mode}"
-              @change="${(e) => this._fireConfig({ ...this._config, overlay_mode: e.target.checked })}"
-            ></ha-checkbox>
+            <ha-checkbox .checked="${on}" @change="${(e) => toggle(e.target.checked)}"></ha-checkbox>
           </div>
-          ${cfg.overlay_mode ? html`
+          ${otherOn ? html`<div class="helper-text">${this._t(pop ? "popups_switches_banners" : "banners_switches_popups")}</div>` : ""}
+          ${on && pop ? this._renderPopupsBody(cfg) : ""}
+          ${on && !pop ? html`
           <div class="overlay-preview-wrap">
             <div class="overlay-preview-toast">
               <span style="font-size:22px">🚨</span>
@@ -8122,7 +8150,6 @@ class EasyAlertCardEditor extends LitElement {
           </div>
           <div class="overlay-how-it-works">💡 ${this._t("overlay_how_works")}</div>
           <div class="overlay-controls">
-            ${this._renderOverlayCardSection(cfg)}
             <div class="native-select-wrap">
               <label class="native-select-label">${this._t("overlay_position")}</label>
               <select class="native-select"
@@ -8136,11 +8163,11 @@ class EasyAlertCardEditor extends LitElement {
             <ha-input
               type="number"
               .label="${this._t("overlay_duration")}"
-              .value="${cfg.overlay_duration != null ? String(cfg.overlay_duration) : (cfg.overlay_content === "card" ? "30" : "8")}"
-              min="0" max="600" placeholder="${cfg.overlay_content === "card" ? "30" : "8"}"
+              .value="${cfg.overlay_duration != null ? String(cfg.overlay_duration) : "8"}"
+              min="0" max="600" placeholder="8"
               @change="${(e) => {
                 const v = parseInt(e.target.value);
-                const def = this._config.overlay_content === "card" ? 30 : 8;
+                const def = 8;
                 this._fireConfig({ ...this._config, overlay_duration: (isNaN(v) || v < 0 || v === def) ? undefined : v });
               }}"
             ></ha-input>
@@ -8232,6 +8259,12 @@ class EasyAlertCardEditor extends LitElement {
               ></ha-input>
               <div class="helper-text">${this._t("overlay_rotation_interval_help")}</div>
             ` : ""}
+            <div class="rs-section-title" style="margin-top:10px">${this._t("overlay_wake_title")}</div>
+            <div class="eac-ff">
+              <ha-checkbox .checked="${!!cfg.overlay_wake}"
+                @change="${(e) => this._fireConfig({ ...this._config, overlay_wake: e.target.checked || undefined })}"></ha-checkbox>
+              <span class="eac-ff-label">${this._t("overlay_wake")}</span></div>
+            <div class="helper-text">${this._t("overlay_wake_help")}</div>
           </div>
           ` : ""}
         </div>
@@ -8239,9 +8272,8 @@ class EasyAlertCardEditor extends LitElement {
     `;
   }
 
-  /** Overlay page: Show as banner / card, and the card popup's settings (overlay_content: card). */
-  _renderOverlayCardSection(cfg) {
-    const card = cfg.overlay_content === "card";
+  /** The Popups page: the card it shows, its size and closing, which alerts open it, waking the screen. */
+  _renderPopupsBody(cfg) {
     const set = (k, v) => this._fireConfig({ ...this._config, [k]: v });
     const check = (k, label, def = true) => html`
       <div class="eac-ff">
@@ -8253,15 +8285,11 @@ class EasyAlertCardEditor extends LitElement {
       <ha-input .label="${this._t(label)}" .value="${cfg[k] != null ? String(cfg[k]) : ""}" placeholder="${def}"
         @change="${(e) => { const v = String(e.target.value).trim(); set(k, !v || v === def ? undefined : (/^\d+(\.\d+)?$/.test(v) ? Number(v) : v)); }}"></ha-input>`;
     return html`
-      <div class="native-select-wrap">
-        <label class="native-select-label">${this._t("overlay_content")}</label>
-        <select class="native-select" @change="${(e) => set("overlay_content", e.target.value === "card" ? "card" : undefined)}">
-          <option value="banner" ?selected="${!card}">${this._t("overlay_content_banner")}</option>
-          <option value="card" ?selected="${card}">${this._t("overlay_content_card")}</option>
-        </select>
+      <div class="overlay-test-row">
+        <ha-button @click="${() => this._testOverlay()}">▶ ${this._t("popup_test")}</ha-button>
+        <div class="helper-text">${this._t("popup_test_help")}</div>
       </div>
-      <div class="helper-text">${this._t(card ? "overlay_content_card_help" : "overlay_content_banner_help")}</div>
-      ${card ? html`
+      <div class="overlay-controls">
         <div class="eac-ov-card-box">
           <ha-yaml-editor .hass="${this._hass}" .label="${this._t("overlay_card")}"
             .defaultValue="${cfg.overlay_card || { type: "vertical-stack", cards: [] }}"
@@ -8278,18 +8306,34 @@ class EasyAlertCardEditor extends LitElement {
           <div class="helper-text">${this._t("overlay_size_help")}</div>
           ${check("overlay_fit", "overlay_fit")}
           <div class="helper-text">${this._t("overlay_fit_help")}</div>
-          ${cfg.overlay_dismissible !== false ? html`${check("overlay_close_button", "overlay_close_button")}${check("overlay_tap_outside", "overlay_tap_outside")}` : ""}
-        </div>` : ""}
-      <div class="rs-section-title" style="margin-top:10px">${this._t("overlay_wake_title")}</div>
-      ${check("overlay_wake", "overlay_wake", card)}
-      ${card ? check("overlay_hold_screensaver", "overlay_hold_screensaver") : ""}
-      <div class="helper-text">${this._t("overlay_wake_help")}</div>
-      <div class="rs-section-title" style="margin-top:10px">${this._t("overlay_device_title")}</div>
-      <ha-input .label="${this._t("overlay_device_name")}"
-        .value="${globalThis.__easyAlertShared?.deviceName?.() || ""}"
-        placeholder="${globalThis.__easyAlertShared?.defaultDeviceName?.() || ""}"
-        @change="${(e) => { globalThis.__easyAlertShared?.setDeviceName?.(e.target.value); this.requestUpdate(); }}"></ha-input>
-      <div class="helper-text">${this._t("overlay_device_help")} ${this._t(globalThis.__easyAlertShared?.popupsIntegrationOn?.() ? "overlay_device_on" : "overlay_device_off")}</div>
+        </div>
+        <ha-input type="number" .label="${this._t("overlay_duration")}"
+          .value="${cfg.overlay_duration != null ? String(cfg.overlay_duration) : "30"}" min="0" max="3600" placeholder="30"
+          @change="${(e) => { const v = parseInt(e.target.value); set("overlay_duration", (isNaN(v) || v < 0 || v === 30) ? undefined : v); }}"></ha-input>
+        <div class="helper-text">${this._t("overlay_duration_help")}</div>
+        <div style="display:flex;align-items:center;gap:12px;margin-top:10px">
+          <div style="flex:1;min-width:0">
+            <div style="font-weight:500">${this._t("overlay_dismissible")}</div>
+            <div class="helper-text">${this._t("overlay_dismissible_help")}</div>
+          </div>
+          <ha-checkbox .checked="${cfg.overlay_dismissible !== false}"
+            @change="${(e) => set("overlay_dismissible", e.target.checked ? undefined : false)}"></ha-checkbox>
+        </div>
+        ${cfg.overlay_dismissible !== false ? html`${check("overlay_close_button", "overlay_close_button")}${check("overlay_tap_outside", "overlay_tap_outside")}` : ""}
+        ${this._renderOverlayAlertList()}
+        <div class="rs-section-title" style="margin-top:10px">${this._t("overlay_wake_title")}</div>
+        ${check("overlay_wake", "overlay_wake", true)}
+        ${check("overlay_hold_screensaver", "overlay_hold_screensaver")}
+        <div class="helper-text">${this._t("overlay_wake_help")}</div>
+        <div class="rs-section-title" style="margin-top:10px">${this._t("overlay_device_title")}</div>
+        <ha-input .label="${this._t("overlay_device_name")}"
+          .value="${globalThis.__easyAlertShared?.deviceName?.() || ""}"
+          placeholder="${globalThis.__easyAlertShared?.defaultDeviceName?.() || ""}"
+          @change="${(e) => { globalThis.__easyAlertShared?.setDeviceName?.(e.target.value); this.requestUpdate(); }}"></ha-input>
+        <div class="helper-text">${this._t("overlay_device_help")} ${this._t(globalThis.__easyAlertShared?.popupsIntegrationOn?.() ? "overlay_device_on" : "overlay_device_off")}</div>
+        <div class="rs-section-title" style="margin-top:10px">${this._t("popups_named_title")}</div>
+        <div class="helper-text">${this._t("popups_named_help")}</div>
+      </div>
     `;
   }
 

@@ -1,5 +1,9 @@
 show:
   fields:
+    popup:
+      example: doorbell
+      selector:
+        text:
     view:
       example: eac-popups/doorbell
       selector:

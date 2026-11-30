@@ -39,7 +39,9 @@ class Hub:
     devices: dict[str, dict[str, Any]] = field(default_factory=dict)
     shapes: dict[str, float] = field(default_factory=dict)
     snoozed: dict[str, float] = field(default_factory=dict)
-    popups: dict[str, dict[str, Any]] = field(default_factory=dict)  # id → {close_all, phones, view}
+    popups: dict[str, dict[str, Any]] = field(default_factory=dict)  # recent sends: id → {close_all, view}
+    named: dict[str, dict[str, Any]] = field(default_factory=dict)   # popups defined in Settings: name → defaults
+    sync: dict[str, dict[str, Any]] = field(default_factory=lambda: {"snooze": {}, "dismiss": {}})  # card snoozes
     card_version: str = ""
     _next: int = 0
     _store: Store | None = None
@@ -53,12 +55,17 @@ class Hub:
         self.shapes = {k: float(v) for k, v in (data.get("shapes") or {}).items() if _ratio_ok(v)}
         now = time.time()
         self.snoozed = {k: float(v) for k, v in (data.get("snoozed") or {}).items() if float(v) > now}
+        self.named = {str(k): dict(v) for k, v in (data.get("named") or {}).items() if isinstance(v, dict)}
+        sy = data.get("sync") or {}
+        self.sync = {"snooze": {k: v for k, v in (sy.get("snooze") or {}).items() if float(v) > now * 1000},
+                     "dismiss": dict(sy.get("dismiss") or {})}
 
     @callback
     def _save(self, delay: float = 10) -> None:
         if self._store:
             self._store.async_delay_save(
-                lambda: {"devices": self.devices, "shapes": self.shapes, "snoozed": self.snoozed}, delay)
+                lambda: {"devices": self.devices, "shapes": self.shapes, "snoozed": self.snoozed, "named": self.named,
+                         "sync": self.sync}, delay)
 
     # ── Screens ───────────────────────────────────────────────────────────────
     @callback
@@ -162,6 +169,42 @@ class Hub:
         open_ids = {s.device_id for s in self.screens.values()}
         return sorted(({"id": k, **v, "open": k in open_ids} for k, v in self.devices.items()),
                       key=lambda d: -d.get("last_seen", 0))
+
+    # ── Popups defined in Settings ─────────────────────────────────────────────
+    @callback
+    def set_named(self, name: str, conf: dict[str, Any] | None) -> None:
+        """Add, change (conf) or delete (None) a popup defined in Settings."""
+        if conf is None:
+            self.named.pop(name, None)
+        else:
+            self.named[name] = {k: v for k, v in conf.items() if v not in (None, "", [], {})}
+        self._save(1)
+
+    # ── Card snoozes and dismissals, the same on every screen ─────────────────
+    @callback
+    def apply_sync(self, d: dict[str, Any]) -> bool:
+        """Apply one card's snooze / dismiss (the card's easy_alert_sync actions). True when it was valid."""
+        action, key = d.get("action"), str(d.get("key") or "")
+        now_ms = time.time() * 1000
+        sn, dm = self.sync["snooze"], self.sync["dismiss"]
+        if action == "snooze" and key and float(d.get("expiry") or 0) > now_ms:
+            sn[key] = float(d["expiry"])
+        elif action == "unsnooze" and key:
+            sn.pop(key, None)
+        elif action == "dismiss" and key and d.get("lsc"):
+            dm[key] = str(d["lsc"])
+        elif action == "undismiss_all":
+            dm.clear()
+        elif action == "persistent_dismiss" and key:
+            pass  # nothing kept: the other screens drop their latch when they get it
+        else:
+            return False
+        for k in [k for k, v in sn.items() if float(v) <= now_ms]:
+            sn.pop(k, None)
+        while len(dm) > 1000:
+            dm.pop(next(iter(dm)))
+        self._save(2)
+        return True
 
     # ── Camera shapes, shared by every device ──────────────────────────────────
     @callback

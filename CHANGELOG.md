@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.11.30.5
+
+- **Popups defined once:** Configure → **Popups** → ➕ New popup (a view, cards or a message, plus title, priority, duration, snooze, close everywhere, users, devices, phones, size). Automations send it with `popup: doorbell`; anything else in the action overrides the saved setting. **Show it now** tests it. Configure is now a menu: **Devices** and **Popups**.
+- **Easy Alert Card snoozes and dismissals are shared** with every screen and login (the card's own sync only reached admins); a page that opens gets the current state.
+- Bundles Easy Alert Card **v2026.11.30.72** (Banners and Popups are now separate pages in its editor).
+
 ## v2026.11.30.4
 
 - **Name devices in Settings:** Settings → Devices & services → Easy Alert Popups → Configure lists every device that has connected; name one there and `devices:` reaches it. Kiosk tablets need nothing on the tablet.

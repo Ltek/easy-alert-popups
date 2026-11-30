@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.70
+// Version: v2026.11.30.72
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.30.70";
+const CARD_VERSION = "2026.11.30.72";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2346,6 +2346,7 @@ globalThis.__easyAlertShared = Object.freeze({
   defaultDeviceName: () => _ATC_OVERLAY.defaultDeviceName(),
   setDeviceName: (n) => _ATC_OVERLAY.setDeviceName(n),
   popupsIntegrationOn: () => _ATC_OVERLAY.integrationOn(),
+  syncSend: (data) => _ATC_OVERLAY.syncSend(data),
   restoreOverlayRegs: () => _eacRestoreOverlayRegs(),
   nativeFlashThemes: _ATC_NATIVE_FLASH,
   themeAlertKeys: _ATC_THEME_ALERT_KEYS,
@@ -3391,6 +3392,23 @@ const _ATC_OVERLAY = (() => {
   function _deviceLabel() {
     try { return (localStorage.getItem(_EAP_NAME_KEY) || "").trim().slice(0, 64) || _deviceName(); } catch (_) { return _deviceName(); }
   }
+  // Snoozes and dismissals, kept by Easy Alert Popups for every screen and login (Home Assistant's events, used
+  // without it, only reach admins). A page that opens gets the current state with its hello.
+  function _syncStateMerge(st) {
+    try {
+      const now = Date.now();
+      let sn = {}, dm = {};
+      try { sn = JSON.parse(localStorage.getItem("eac-snooze") || "{}") || {}; } catch (_) {}
+      try { dm = JSON.parse(localStorage.getItem("eac-dismissed") || "{}") || {}; } catch (_) {}
+      // The integration's state is the shared truth: its snoozes and dismissals replace this browser's
+      sn = Object.fromEntries(Object.entries(st.snooze || {}).filter(([, exp]) => Number(exp) > now));
+      dm = { ...(st.dismiss || {}) };
+      localStorage.setItem("eac-snooze", JSON.stringify(sn));
+      localStorage.setItem("eac-dismissed", JSON.stringify(dm));
+      _muteCache = null;
+      window.dispatchEvent(new CustomEvent("eac-sync-reload"));
+    } catch (_) {}
+  }
   function _eapSend(msg) {
     try { if (_eapOn && _eapConn?.sendMessagePromise) _eapConn.sendMessagePromise(msg).catch(() => {}); } catch (_) {}
   }
@@ -3415,11 +3433,16 @@ const _ATC_OVERLAY = (() => {
       try {
         if (m?.type === "hello") {
           _eapOn = !!m.enabled;
+          if (m.sync) _syncStateMerge(m.sync);
           _camRatiosMerge(m.shapes);
           _eapNewerCard(m.card_version);
           return;
         }
         if (m?.type === "shapes") { _camRatiosMerge(m.shapes); return; }
+        if (m?.type === "sync") { // a snooze / dismiss on any screen: every card on this page applies it
+          try { window.dispatchEvent(new CustomEvent("eac-sync", { detail: m.data || {} })); } catch (_) {}
+          return;
+        }
         if (m?.type === "show") { _eapOn = true; _onPush({ data: m }, true); return; }
         if (m?.type === "close") {
           _eapOn = true;
@@ -4147,6 +4170,8 @@ const _ATC_OVERLAY = (() => {
       } catch (_) {}
     },
     integrationOn: () => _eapOn,
+    /** Send a snooze / dismiss through Easy Alert Popups; false when it isn't there (use the event). */
+    syncSend: (data) => { if (!_eapOn || !_eapConn) return false; _eapSend({ type: "easy_alert_popups/sync", data }); return true; },
     closePopup: () => _ppClose(),
     popupOpen: () => _ppOpen(),
     // Editor "Test overlay": paint the real banner now with this config, for one alert or a
@@ -6230,6 +6255,8 @@ class EasyAlertCard extends LitElement {
 
   /** Fire an ack broadcast for other card instances on other devices. */
   _fireSyncEvent(action, payload = {}) {
+    // Easy Alert Popups shares it with every screen and login; without it, an event reaches admins only
+    try { if (_ATC_OVERLAY.syncSend({ deviceId: this._deviceId, action, ...payload })) return; } catch (_) {}
     if (!this._hass?.connection) return;
     // Same admin-only restriction as _subscribeSyncEvents applies to fire_event.
     // Non-admin users would trigger "Unauthorized" errors in HA logs (#214).
@@ -7215,6 +7242,12 @@ class EasyAlertCard extends LitElement {
     this._loadTriggerStates();
     this._loadHistory();
     this._subscribeSyncEvents();
+    if (!this._syncListener) {
+      this._syncListener = (e) => { try { this._handleSyncEvent({ data: e.detail }); } catch (_) {} };
+      this._syncReload = () => { this._loadSnooze(); this._loadDismissed(); this._lastSignature = "__sync__"; if (this._hass) this._computeActiveAlerts(); this.requestUpdate(); };
+      window.addEventListener("eac-sync", this._syncListener);
+      window.addEventListener("eac-sync-reload", this._syncReload);
+    }
     this._startCycleTimer();
     this._startTimerTick();
     if (!this._previewListener) {
@@ -7239,6 +7272,11 @@ class EasyAlertCard extends LitElement {
     clearTimeout(this._touchButtonsTimer);
     // Unsubscribe cross-device sync event stream
     this._unsubscribeSyncEvents();
+    if (this._syncListener) {
+      window.removeEventListener("eac-sync", this._syncListener);
+      window.removeEventListener("eac-sync-reload", this._syncReload);
+      this._syncListener = this._syncReload = null;
+    }
     // Unsubscribe all render_template WebSocket subscriptions
     for (const unsub of this._tmplUnsubs.values()) { try { unsub(); } catch (_) {} }
     this._tmplUnsubs.clear();

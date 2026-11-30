@@ -98,6 +98,10 @@
         "phone_image": {
           "name": "Phone picture",
           "description": "The camera for the phones' picture. Default: the first camera in the view or cards."
+        },
+        "popup": {
+          "name": "Popup",
+          "description": "A popup defined in Settings → Devices & services → Easy Alert Popups → Configure → Popups. Anything else given here overrides its saved settings."
         }
       }
     },
@@ -123,18 +127,68 @@
   "options": {
     "step": {
       "init": {
+        "title": "Easy Alert Popups",
+        "menu_options": {
+          "devices": "Devices: name your screens",
+          "popups": "Popups: define popups to send by name"
+        }
+      },
+      "devices": {
         "title": "Name your devices",
         "description": "Every device that has opened Home Assistant with Easy Alert Popups ({count} listed, newest first). Give one a name to send popups to it alone with devices: [the name], for example kitchen-tablet. Empty = the name it gives itself (shown first in each line).",
         "data": {
           "forget_old": "Forget devices not seen for 30 days"
         }
+      },
+      "popups": {
+        "title": "Popups",
+        "description": "Popups defined here are sent from any automation with just their name:\n\naction: easy_alert_popups.show\ndata:\n  popup: doorbell\n\nAnything else in the action overrides the saved setting. {count} defined. Choose one to change it, or add a new one."
+      },
+      "popup": {
+        "title": "Popup: {name}",
+        "description": "Show a dashboard view (dashboard/view, e.g. eac-popups/doorbell), or cards (YAML), or only a message for a banner. Empty fields use the defaults.",
+        "data": {
+          "name": "Name (what automations use, e.g. doorbell)",
+          "view": "Dashboard view",
+          "card": "Cards (YAML, instead of a view)",
+          "title": "Title",
+          "message": "Message (a banner, with no view or cards)",
+          "priority": "Priority",
+          "duration": "Closes after (seconds; empty = 30, 0 = until closed)",
+          "snooze": "Snooze button (minutes; empty = 30, 0 = none)",
+          "close_all": "Closed on one screen = closed on all",
+          "users": "Only these logins",
+          "devices": "Only these devices",
+          "phones": "Also notify these phones (e.g. mobile_app_s23)",
+          "phone_image": "Camera for the phones' picture",
+          "width": "Width (share of the screen, or e.g. 600px)",
+          "height": "Height (empty = as tall as its cards)",
+          "test": "Show it now (a test, after saving)",
+          "delete": "Delete this popup"
+        }
       }
+    },
+    "error": {
+      "bad_name": "Use lower case letters, numbers, _ or - (e.g. doorbell).",
+      "name_taken": "A popup with this name exists.",
+      "nothing_to_show": "Give a dashboard view, cards or a message.",
+      "card_type": "The cards need a type, e.g. type: picture-entity."
     }
   },
   "issues": {
     "stale_card": {
       "title": "Easy Alert Card is installed twice, and the separate copy is older",
       "description": "A separately installed Easy Alert Card ({theirs}, at {path}) is older than the one Easy Alert Popups includes ({ours}), so Easy Alert Popups uses its own copy and took the older one off your dashboard resources. Remove Easy Alert Card in HACS (Easy Alert Popups provides it), or update it. Then restart Home Assistant."
+    }
+  },
+  "selector": {
+    "priority": {
+      "options": {
+        "critical": "Critical",
+        "warning": "Warning",
+        "info": "Info",
+        "low": "Low"
+      }
     }
   }
 }
