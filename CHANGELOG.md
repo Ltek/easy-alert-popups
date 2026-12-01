@@ -2,7 +2,7 @@
 
 ## v2026.11.30.6
 
-- Bundles Easy Alert Card **v2026.11.30.73**: a popup sent again within 10 seconds of closing it shows again.
+- Bundles Easy Alert Card **v2026.12.01.73**: a popup sent again within 10 seconds of closing it shows again.
 
 ## v2026.11.30.5
 
