@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.11.30.6
+
+- Bundles Easy Alert Card **v2026.11.30.73**: a popup sent again within 10 seconds of closing it shows again.
+
 ## v2026.11.30.5
 
 - **Popups defined once:** Configure → **Popups** → ➕ New popup (a view, cards or a message, plus title, priority, duration, snooze, close everywhere, users, devices, phones, size). Automations send it with `popup: doorbell`; anything else in the action overrides the saved setting. **Show it now** tests it. Configure is now a menu: **Devices** and **Popups**.

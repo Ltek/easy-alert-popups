@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.72
+// Version: v2026.12.01.73
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.30.72";
+const CARD_VERSION = "2026.12.01.73";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -3509,8 +3509,10 @@ const _ATC_OVERLAY = (() => {
       const users = [].concat(d.users ?? []).map(String).filter(Boolean);
       if (users.length && !users.some((u) => u === hass?.user?.name || u === hass?.user?.id)) return;
     }
-    const { type: _t, ...dd } = d;
-    if (_isDupe("push:" + JSON.stringify(dd))) return;    // a retrying automation doesn't stack popups
+    // An event can arrive twice (a retrying automation, two pages of the same login): shown once within 10 s.
+    // A message from Easy Alert Popups is one per action call, so it always shows (an open popup that's the
+    // same just starts its time over).
+    if (!fromIntegration && _isDupe("push:" + JSON.stringify(d))) return;
     const base = {
       __eacPush: true,
       ...(d.popup_id ? { __eapId: String(d.popup_id) } : {}),
