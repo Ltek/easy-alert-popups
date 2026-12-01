@@ -1,13 +1,15 @@
 // Easy Alert Popups: the admin page (Settings → Devices & services → Easy Alert Popups → Configure, the sidebar
 // item, or /easy-alert-popups). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.01.7
+// Version: v2026.12.01.8
 
 const DOMAIN = "easy_alert_popups";
 const PRIORITIES = ["critical", "warning", "info", "low"];
 const ICON = {
   menu: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>',
   plus: '<svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M9 3v1H4v2h1v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6h1V4h-5V3H9m-2 3h10v13H7V6m2 2v9h2V8H9m4 0v9h2V8h-2Z"/></svg>',
+  back: '<svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11h12Z"/></svg>',
 };
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ago = (t) => {
@@ -149,7 +151,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
   _render() {
     if (!this._main) return;
     // Keep the cursor where it was: the field being typed in is drawn again, so focus it again
-    const a = this._root.activeElement;
+    const a = this._noRefocus ? null : this._root.activeElement;
     const keep = a && (a.dataset?.f || a.dataset?.q || a.dataset?.dev || a.dataset?.def)
       ? { sel: a.dataset.f ? `[data-f="${a.dataset.f}"]` : a.dataset.q ? `[data-q="${a.dataset.q}"]` : a.dataset.dev ? `[data-dev="${a.dataset.dev}"]` : `[data-def="${a.dataset.def}"]`,
           start: a.selectionStart, end: a.selectionEnd } : null;
@@ -161,6 +163,9 @@ class EasyAlertPopupsPanel extends HTMLElement {
   }
 
   _renderNow() {
+    if (!this._main) return;
+    const foot = `<div class="foot"><a class="star" href="https://github.com/Ltek/easy-alert-popups" target="_blank" rel="noopener">⭐ Star on GitHub</a>
+      <a class="issue" href="https://github.com/Ltek/easy-alert-popups/issues" target="_blank" rel="noopener">🐛 Report an issue</a></div>`;
     const st = this._state;
     const tabs = [["popups", "Popups"], ["devices", "Devices"], ["activity", "Activity"], ["settings", "Settings"]];
     this._main.innerHTML = `
@@ -173,7 +178,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       <div class="body">${!st ? `<div class="muted">Loading…</div>` : st.error ? `<div class="msg err">${esc(st.error)}</div>`
         : this._tab === "popups" ? (this._edit ? this._renderEditor() : this._renderPopups())
         : this._tab === "devices" ? this._renderDevices()
-        : this._tab === "activity" ? this._renderActivity() : this._renderSettings()}</div>`;
+        : this._tab === "activity" ? this._renderActivity() : this._renderSettings()}${foot}</div>`;
     if (this._edit) this._renderPreview();
   }
 
@@ -193,8 +198,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
             <div class="name">${esc(name)} ${p.priority ? `<span class="badge ${esc(p.priority)}">${esc(p.priority)}</span>` : ""}</div>
             <div class="muted">${esc(what(p))} · to ${esc(who(p))}${(p.phones || []).length ? ` · phones: ${esc(p.phones.join(", "))}` : ""}</div>
           </div>
-          <button class="btn" data-act="test-here" data-v="${esc(name)}" title="Show it on this screen only">▶ Here</button>
-          <button class="btn" data-act="send" data-v="${esc(name)}" title="Send it now, to its own targets">Send</button>
+          <button class="btn" data-act="test-here" data-v="${esc(name)}" title="Show it on this screen only">Show Preview</button>
+          <button class="btn" data-act="send" data-v="${esc(name)}" title="Send it now, to its own targets">Test Send</button>
           <button class="btn" data-act="edit" data-v="${esc(name)}">Edit</button>
         </div>`).join("")}</div>`
         : `<div class="empty">No popups yet. <button class="btn primary" data-act="new">${ICON.plus} New popup</button></div>`}`;
@@ -202,63 +207,92 @@ class EasyAlertPopupsPanel extends HTMLElement {
 
   _renderEditor() {
     const e = this._edit, p = e.popup;
-    const field = (label, inner, help = "") => `<label class="field"><span>${label}</span>${inner}${help ? `<small>${help}</small>` : ""}</label>`;
+    // A field row: the label beside its control (content width), help underneath
+    const row = (label, inner, help = "") => `<div class="frow"><label>${label}</label><div class="fctl">${inner}</div></div>${help ? `<div class="hint">${help}</div>` : ""}`;
     const input = (k, ph = "", type = "text") => `<input data-f="${k}" type="${type}" value="${esc(p[k] ?? "")}" placeholder="${esc(ph)}">`;
+    const check = (k, label, def = false) => `<label class="check"><input type="checkbox" data-f="${k}" ${(p[k] ?? def) ? "checked" : ""}> ${label}</label>`;
     const mode = e.mode;
     const viewOpt = this._dash.find((o) => o.value === p.view);
+    const D = this._state.settings?.defaults || {};
+    const saved = !e.dirty && e.old_name;
     return `
       <div class="editor ${this._narrow ? "narrow" : ""}">
         <div class="form">
-          <div class="row-head">
-            <button class="btn" data-act="cancel">← Popups</button>
+          <div class="toolbar">
+            <button class="btn" data-act="cancel">${ICON.back} Popups</button>
             <div class="grow"></div>
-            ${e.old_name ? `<button class="btn" data-act="duplicate">Duplicate</button><button class="btn danger" data-act="delete">Delete</button>` : ""}
+            <button class="btn ${saved ? "saved" : "accent"}" data-act="save" id="savebtn">${saved ? "Saved" : "Save"}</button>
+            <button class="btn" data-act="test-edit" title="Saves, then shows it on this screen only">Show Preview</button>
+            <button class="btn" data-act="send-edit" title="Saves, then sends it to its own targets">Test Send</button>
+            ${e.old_name ? `<button class="btn" data-act="duplicate">Duplicate</button>
+              <button class="btn icon-btn del" data-act="delete" title="Delete this popup">${ICON.trash}</button>` : ""}
           </div>
-          ${field("Name", `<input data-f="__name" value="${esc(e.name)}" placeholder="doorbell">`, "What automations use: <code>popup: " + esc(e.name || "doorbell") + "</code>. Lower case, numbers, _ or -.")}
-          <div class="field"><span>Shows</span>
-            <div class="seg">${[["view", "Dashboard view"], ["card", "Cards (YAML)"], ["banner", "Banner"]].map(([k, l]) =>
-              `<button class="${mode === k ? "on" : ""}" data-act="mode" data-v="${k}">${l}</button>`).join("")}</div>
-          </div>
-          ${mode === "view" ? field("Dashboard view", this._combo("view", "Search your dashboards…"),
-            p.view ? `<a href="/${esc(p.view)}" target="_top">Open it</a> · <a href="/${esc(p.view)}?edit=1" target="_top">Edit its cards</a> (Home Assistant's dashboard editor; the popup follows)`
-              : "Build the popup as a dashboard view (a dashboard for popups can be hidden from the sidebar), then pick it here.") : ""}
-          ${mode === "card" ? field("Cards", `<textarea data-f="__cardtext" rows="10" spellcheck="false" placeholder="type: picture-entity&#10;entity: camera.front_door&#10;camera_view: live">${esc(e.cardText)}</textarea>
-            <small class="${e.cardErr ? "errtxt" : ""}" id="carderr">${esc(e.cardErr || "Any card YAML, like a dashboard card's code editor.")}</small>`) : ""}
-          ${mode === "banner" ? field("Message", input("message", "Someone is at the front door")) + field("Theme", input("theme", "warning"), "An Easy Alert Card theme for the banner's look: info, warning, emergency, motion…") : ""}
-          ${field("Title", input("title", mode === "view" ? (viewOpt ? "the view's title" : "") : ""), "Shown above the popup. Template-free text; the time can be added by the automation.")}
-          <div class="cols">
-            ${field("Priority", `<select data-f="priority"><option value="">Default (${esc(this._state.settings?.defaults?.priority || "info")})</option>${PRIORITIES.map((x) => `<option value="${x}" ${p.priority === x ? "selected" : ""}>${x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select>`,
+
+          <section class="grp">
+            <h4>What it shows</h4>
+            ${row("Name", `<input data-f="__name" value="${esc(e.name)}" placeholder="doorbell">`, `What automations use: <code>popup: ${esc(e.name || "doorbell")}</code>. Lower case, numbers, _ or -.`)}
+            ${row("Shows", `<div class="seg">${[["view", "Dashboard view"], ["card", "Cards (YAML)"], ["banner", "Banner"]].map(([k, l]) =>
+              `<button class="${mode === k ? "on" : ""}" data-act="mode" data-v="${k}">${l}</button>`).join("")}</div>`)}
+            ${mode === "view" ? row("Dashboard view", this._combo("view", "Search your dashboards…"),
+              p.view ? `<a href="/${esc(p.view)}" target="_top">Open it</a> · <a href="/${esc(p.view)}?edit=1" target="_top">Edit its cards</a> in the dashboard editor; the popup follows.`
+                : "Build the popup as a dashboard view (a dashboard for popups can be hidden from the sidebar), then pick it here.") : ""}
+            ${mode === "card" ? `<div class="frow col"><label>Cards</label><textarea data-f="__cardtext" rows="10" spellcheck="false" placeholder="type: picture-entity&#10;entity: camera.front_door&#10;camera_view: live">${esc(e.cardText)}</textarea></div>
+              <div class="hint ${e.cardErr ? "errtxt" : ""}" id="carderr">${esc(e.cardErr || "Any card YAML, like a dashboard card's code editor.")}</div>` : ""}
+            ${mode === "banner" ? row("Message", input("message", "Someone is at the front door")) + row("Theme", input("theme", "warning"), "An Easy Alert Card theme for the banner's look: info, warning, emergency, motion…") + row("Title", input("title"), "A second line under the message.") : ""}
+            ${mode !== "banner" ? `
+              ${check("hide_title", "Hide the header (no title bar; the ✕ floats in the corner)")}
+              ${p.hide_title ? "" : row("Title", input("title", mode === "view" ? (viewOpt ? "the view's title" : "") : ""), "Empty: the view's title. An automation can give the time.")}` : ""}
+          </section>
+
+          <section class="grp">
+            <h4>Behaviour</h4>
+            ${row("Priority", `<select data-f="priority"><option value="">Default (${esc(D.priority || "info")})</option>${PRIORITIES.map((x) => `<option value="${x}" ${p.priority === x ? "selected" : ""}>${x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select>`,
               "A higher open popup isn't replaced by a lower one; the lower one waits.")}
-            ${field("Closes after (s)", input("duration", String(this._state.settings?.defaults?.duration ?? 30), "number"), "0 = until closed")}
-            ${field("Snooze button (min)", input("snooze", String(this._state.settings?.defaults?.snooze ?? 30), "number"), "0 = no button")}
-          </div>
-          <label class="check"><input type="checkbox" data-f="close_all" ${p.close_all ? "checked" : ""}> Closed on one screen = closed on every screen</label>
-          <h3>Who gets it</h3>
-          ${field("Logins", this._combo("users", "Search users…"))}
-          ${field("Devices", this._combo("devices", "Search devices…"), "Empty logins and devices = every open screen. Name devices on the Devices tab.")}
-          ${mode !== "banner" ? field("Also notify phones", this._combo("phones", "Search phones…"), "A lock-screen notification with a camera snapshot; tapping it opens the view.") : ""}
-          ${mode !== "banner" && (p.phones || []).length ? field("Phones' picture", this._combo("phone_image", "Default: the first camera in it")) : ""}
-          ${mode !== "banner" ? `<h3>Size</h3><div class="cols">${field("Width", input("width", "100"), "share of the screen, or 600px")}${field("Height", input("height", "auto"), "empty = as tall as its cards")}</div>
-            <label class="check"><input type="checkbox" data-f="wake" ${p.wake !== false ? "checked" : ""}> Wake Kiosk Satellite tablets first</label>` : ""}
-          <label class="check"><input type="checkbox" data-f="dismissible" ${p.dismissible !== false ? "checked" : ""}> Can be closed (✕, tap outside, Escape)</label>
-          <div class="actions">
-            <button class="btn primary" data-act="save">${e.dirty || !e.old_name ? "Save" : "Saved"}</button>
-            <button class="btn" data-act="test-edit" title="Saves, then shows it on this screen only">▶ Test here</button>
-            <button class="btn" data-act="send-edit" title="Saves, then sends it to its targets">Send now</button>
-          </div>
-          <div class="field"><span>In an automation</span>
+            ${row("Closes after", `${input("duration", String(D.duration ?? 30), "number")}<span class="unit">s</span>`, "0 = until closed")}
+            ${mode !== "banner" ? row("Snooze button", `${input("snooze", String(D.snooze ?? 30), "number")}<span class="unit">min</span>`, "0 = no button") : ""}
+            ${check("dismissible", "Can be closed (✕, tap outside, Escape)", true)}
+            ${check("close_all", "Closed on one screen = closed on every screen")}
+          </section>
+
+          <section class="grp">
+            <h4>Who gets it</h4>
+            ${row("Logins", this._combo("users", "Search users…"))}
+            ${row("Devices", this._combo("devices", "Search devices…"), "No logins and no devices = every open screen. Name devices on the Devices tab.")}
+            ${mode !== "banner" ? row("Phones", this._combo("phones", "Search phones…"), "Also a lock-screen notification with a camera snapshot; tapping it opens the view.") : ""}
+            ${mode !== "banner" && (p.phones || []).length ? row("Phones' picture", this._combo("phone_image", "Default: the first camera in it")) : ""}
+          </section>
+
+          ${mode !== "banner" ? `<section class="grp">
+            <h4>Size and screen</h4>
+            ${row("Width", input("width", "100"), "A share of the screen, or e.g. 600px")}
+            ${row("Height", input("height", "auto"), "Empty = as tall as its cards")}
+            ${check("wake", "Wake Kiosk Satellite tablets first", true)}
+          </section>` : ""}
+
+          <section class="grp">
+            <h4>In an automation</h4>
             <pre class="code">action: ${DOMAIN}.show
 data:
   popup: ${esc(e.name || "doorbell")}</pre>
             <button class="btn small" data-act="copy">Copy</button>
-          </div>
+          </section>
         </div>
         <div class="side">
           <div class="pv-head">Preview</div>
-          <div class="pv-frame"><div class="pv-title">${esc(p.title || (mode === "view" ? viewOpt?.label?.split(" › ").pop() : "") || "")}</div><div id="pv"></div></div>
-          <small class="muted">Close to how it looks; on a screen it's sized to fit, and cameras keep their shape.</small>
+          <div class="pv-frame">${p.hide_title ? "" : `<div class="pv-title">${esc(p.title || (mode === "view" ? viewOpt?.label?.split(" › ").pop() : "") || "")}</div>`}<div id="pv"></div></div>
+          <div class="hint">Close to how it looks; on a screen it's sized to fit, and cameras keep their shape.</div>
         </div>
       </div>`;
+  }
+
+  /** The Save button: accent while there's something to save, green "Saved" after. */
+  _saveState() {
+    const b = this._root.getElementById("savebtn");
+    if (!b || !this._edit) return;
+    const saved = !this._edit.dirty && this._edit.old_name;
+    b.textContent = saved ? "Saved" : "Save";
+    b.classList.toggle("saved", !!saved);
+    b.classList.toggle("accent", !saved);
   }
 
   _combo(field, ph) {
@@ -302,7 +336,7 @@ data:
           <td>${esc(d.name || "")}</td><td>${esc(d.user || "?")}</td><td>${esc(d.card_version || "")}</td>
           <td>${d.open ? `<span class="badge on">open now</span>` : esc(ago(d.last_seen))}</td>
           <td class="nowrap"><button class="btn small" data-act="dev-test" data-v="${esc(d.id)}" ${d.open ? "" : "disabled"}>Test</button>
-            <button class="btn small danger" data-act="dev-forget" data-v="${esc(d.id)}">Forget</button></td></tr>`).join("")}
+            <button class="btn icon-btn del" data-act="dev-forget" data-v="${esc(d.id)}" title="Forget this device">${ICON.trash}</button></td></tr>`).join("")}
       </tbody></table>` : `<div class="empty">No device has connected yet. Open Home Assistant on a device (after updating), and it appears here.</div>`}`;
   }
 
@@ -418,6 +452,9 @@ data:
     }
     if (out.wake === true) delete out.wake;
     if (out.dismissible === true) delete out.dismissible;
+    if (out.hide_title !== true) delete out.hide_title;
+    if (out.close_all !== true) delete out.close_all;
+    if (out.hide_title) delete out.title;
     return out;
   }
 
@@ -450,9 +487,10 @@ data:
     if (pick) {
       const f = pick.dataset.field, v = pick.dataset.pick, p = this._edit.popup;
       if (EasyAlertPopupsPanel.MULTI.has(f)) { p[f] = [...new Set([...(p[f] || []), v])]; this._q[f] = ""; }
-      else { p[f] = v; delete this._q[f]; this._open = null; }
+      else { p[f] = v; delete this._q[f]; this._open = null; this._noRefocus = true; }
       this._edit.dirty = true;
       this._render();
+      this._noRefocus = false;
       if (EasyAlertPopupsPanel.MULTI.has(f)) { const inp = this._root.querySelector(`[data-q="${f}"]`); inp?.focus(); }
       return;
     }
@@ -501,7 +539,7 @@ data:
     const f = t.dataset.f;
     if (!f) return;
     this._edit.dirty = true;
-    const sv = this._root.querySelector('[data-act="save"]'); if (sv) sv.textContent = "Save";
+    this._saveState();
     if (f === "__name") { this._edit.name = t.value.trim().toLowerCase(); const c = this._root.querySelector(".code"); if (c) c.textContent = `action: ${DOMAIN}.show\ndata:\n  popup: ${this._edit.name || "doorbell"}`; return; }
     if (f === "__cardtext") {
       this._edit.cardText = t.value;
@@ -544,92 +582,154 @@ data:
 }
 
 const STYLE = `
-  :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color);
-    font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); }
-  .top { display: flex; align-items: center; gap: 16px; padding: 0 16px; min-height: 56px; background: var(--app-header-background-color, var(--primary-color));
-    color: var(--app-header-text-color, #fff); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; box-sizing: border-box; }
-  .btn svg { vertical-align: -4px; margin-right: 2px; }
-  .icon svg { display: block; }
+  :host {
+    /* Ltek design tokens (CARD_DESIGN_SYSTEM.md §1), verbatim */
+    --ltek-fs-panel-title: 16px; --ltek-fs-header: 15px; --ltek-fs-group: 14px; --ltek-fs-label: 13px;
+    --ltek-fs-body: 12px; --ltek-fs-small: 11px; --ltek-fs-tiny: 10px;
+    --ltek-fw-normal: 400; --ltek-fw-medium: 500; --ltek-fw-semibold: 600; --ltek-fw-bold: 700;
+    --ltek-c-text: var(--primary-text-color, #e1e1e1); --ltek-c-label: #ccc; --ltek-c-muted: #888;
+    --ltek-c-accent: var(--primary-color, #2196F3);
+    --ltek-c-accent-fade: rgba(var(--rgb-primary-color,33,150,243),0.12);
+    --ltek-c-accent-fade-soft: rgba(var(--rgb-primary-color,33,150,243),0.08);
+    --ltek-c-error-fade: rgba(244,67,54,0.15);
+    --ltek-c-error: var(--error-color, #f44336); --ltek-c-success: var(--success-color, #4caf50);
+    --ltek-c-warning: var(--warning-color, #ffb300); --ltek-c-info: var(--info-color, #2196F3);
+    --ltek-c-accent-lib: #7fd18a; --ltek-c-on-accent: #fff;
+    --ltek-c-icon: #aaa; --ltek-c-icon-hover: #fff;
+    --ltek-c-surface: rgba(255,255,255,0.015); --ltek-c-surface-raised: rgba(255,255,255,0.02);
+    --ltek-c-panel-border: #3a3a3a; --ltek-c-border: #444; --ltek-c-border-soft: #333;
+    --ltek-r-panel: 12px; --ltek-r-card: 10px; --ltek-r-md: 8px; --ltek-r-ctrl: 6px;
+    --ltek-sp-1: 4px; --ltek-sp-2: 6px; --ltek-sp-3: 8px; --ltek-sp-4: 10px; --ltek-sp-5: 12px; --ltek-sp-6: 16px;
+    --ltek-ctrl-pad: 6px 10px; --ltek-icon-sm: 16px; --ltek-icon-lg: 20px; --ltek-slider-val-w: 44px;
+    /* This page's own: group subtitles use the theme accent (§2 "two accents"); lines and labels follow a light theme */
+    --eap-c-theme-accent: var(--accent-color, var(--ltek-c-accent));
+    --eap-c-line: var(--divider-color, var(--ltek-c-border-soft));
+    --eap-c-label: var(--secondary-text-color, var(--ltek-c-label));
+    display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--ltek-c-text);
+    font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); font-size: var(--ltek-fs-label);
+  }
+  .top { display: flex; align-items: center; gap: var(--ltek-sp-6); padding: 0 var(--ltek-sp-6); min-height: 56px;
+    background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff);
+    position: sticky; top: 0; z-index: 5; flex-wrap: wrap; box-sizing: border-box; }
   .title { font-size: 20px; }
-  .tabs { display: flex; gap: 4px; margin-left: auto; }
-  .tab { background: none; border: 0; color: inherit; opacity: .75; padding: 8px 12px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; }
+  .tabs { display: flex; gap: var(--ltek-sp-1); margin-left: auto; }
+  .tab { background: none; border: 0; color: inherit; opacity: .75; padding: var(--ltek-sp-3) var(--ltek-sp-5); font: inherit; font-size: 14px;
+    cursor: pointer; border-bottom: 2px solid transparent; }
   .tab.on { opacity: 1; border-bottom-color: currentColor; }
-  .body { max-width: 1100px; margin: 0 auto; padding: 16px; }
-  .muted { color: var(--secondary-text-color); font-size: 14px; }
-  .pad { padding: 16px; }
-  h3 { font-size: 16px; font-weight: 500; margin: 22px 0 8px; display: flex; align-items: center; gap: 10px; }
-  code, .code { font-family: var(--code-font-family, monospace); font-size: 13px; background: var(--secondary-background-color); border-radius: 4px; padding: 1px 4px; }
-  .code { display: block; padding: 10px; white-space: pre; margin: 4px 0; }
-  .btn { background: var(--card-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); border-radius: 8px;
-    padding: 7px 14px; font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
-  .btn:hover { border-color: var(--primary-color); }
-  .btn.primary { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
-  .btn.danger { color: var(--error-color); }
-  .btn.small { padding: 4px 10px; font-size: 13px; }
+  .body { max-width: 1100px; margin: 0 auto; padding: var(--ltek-sp-6); }
+  .muted, .hint { color: var(--eap-c-label); font-size: var(--ltek-fs-small); }
+  .hint { margin: 0 0 var(--ltek-sp-3); }
+  a { color: var(--ltek-c-accent); }
+  .pad { padding: var(--ltek-sp-6); }
+  h3 { font-size: var(--ltek-fs-group); font-weight: var(--ltek-fw-semibold); color: var(--eap-c-theme-accent); margin: 22px 0 var(--ltek-sp-3);
+    display: flex; align-items: center; gap: var(--ltek-sp-4); padding-top: var(--ltek-sp-5); border-top: 1px solid var(--eap-c-line); }
+  .body > h3:first-child, .body > .msg + h3 { border-top: 0; padding-top: 0; }
+  code, .code { font-family: var(--code-font-family, monospace); font-size: var(--ltek-fs-body); background: var(--secondary-background-color);
+    border-radius: 4px; padding: 1px 4px; }
+  .code { display: block; padding: var(--ltek-sp-4); white-space: pre; margin: var(--ltek-sp-1) 0 var(--ltek-sp-3); }
+  .btn { background: none; color: var(--ltek-c-text); border: 1px solid var(--eap-c-line); border-radius: var(--ltek-r-ctrl);
+    padding: var(--ltek-ctrl-pad); font: inherit; font-size: var(--ltek-fs-label); cursor: pointer; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: var(--ltek-sp-1); }
+  .btn:hover { border-color: var(--ltek-c-accent); background: var(--ltek-c-accent-fade-soft); }
+  .btn.primary, .btn.accent { background: var(--ltek-c-accent); color: var(--ltek-c-on-accent); border-color: var(--ltek-c-accent); }
+  .btn.accent:hover, .btn.primary:hover { filter: brightness(1.08); background: var(--ltek-c-accent); }
+  .btn.saved { color: var(--ltek-c-success); border-color: var(--ltek-c-success); background: none; }
+  .btn.small { padding: 3px 8px; font-size: var(--ltek-fs-body); }
   .btn[disabled] { opacity: .4; cursor: default; }
-  .icon { background: none; border: 0; color: inherit; font-size: 18px; cursor: pointer; padding: 4px 8px; }
-  .msg { display: flex; align-items: center; gap: 10px; background: var(--card-background-color); border-left: 4px solid var(--success-color, #43a047);
-    padding: 10px 14px; margin: 12px 16px 0; border-radius: 6px; box-shadow: var(--ha-card-box-shadow, 0 1px 3px rgba(0,0,0,.2)); }
-  .msg.err { border-left-color: var(--error-color); }
+  .btn svg { flex: none; }
+  .icon-btn { border-color: transparent; padding: 6px; color: var(--ltek-c-icon); }
+  .icon-btn:hover { color: var(--ltek-c-icon-hover); background: var(--ltek-c-accent-fade-soft); border-color: transparent; }
+  .icon-btn.del:hover { color: var(--ltek-c-error); background: var(--ltek-c-error-fade); }
+  .icon { background: none; border: 0; color: inherit; cursor: pointer; padding: var(--ltek-sp-1) var(--ltek-sp-3); }
+  .icon svg { display: block; }
+  .msg { display: flex; align-items: center; gap: var(--ltek-sp-4); background: var(--card-background-color); border: 1px solid var(--eap-c-line);
+    border-left: 4px solid var(--ltek-c-success); padding: var(--ltek-sp-4) var(--ltek-sp-5); margin: var(--ltek-sp-5) var(--ltek-sp-6) 0; border-radius: var(--ltek-r-ctrl); }
+  .msg.err { border-left-color: var(--ltek-c-error); }
   .msg .icon { margin-left: auto; font-size: 14px; }
-  .row-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .row-head { display: flex; align-items: center; gap: var(--ltek-sp-5); margin-bottom: var(--ltek-sp-5); }
   .grow { flex: 1; min-width: 0; }
-  .list { display: flex; flex-direction: column; gap: 8px; }
-  .item { display: flex; align-items: center; gap: 10px; background: var(--card-background-color); border-radius: var(--ha-card-border-radius, 12px);
-    padding: 12px 14px; box-shadow: var(--ha-card-box-shadow, none); border: 1px solid var(--divider-color); }
-  .item .name { font-weight: 500; }
+  .list { display: flex; flex-direction: column; gap: var(--ltek-sp-3); }
+  .item { display: flex; align-items: center; gap: var(--ltek-sp-4); background: var(--card-background-color); border-radius: var(--ltek-r-card);
+    padding: var(--ltek-sp-4) var(--ltek-sp-5); border: 1px solid var(--eap-c-line); }
+  .item .name { font-weight: var(--ltek-fw-medium); font-size: var(--ltek-fs-group); }
   .ico { width: 22px; text-align: center; }
   .nowrap { white-space: nowrap; }
-  .empty { text-align: center; padding: 40px; color: var(--secondary-text-color); }
-  .badge { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 10px; background: var(--secondary-background-color); text-transform: uppercase; letter-spacing: .03em; }
-  .badge.critical { background: var(--error-color); color: #fff; } .badge.warning { background: var(--warning-color, #ffa000); color: #000; }
-  .badge.on { background: var(--success-color, #43a047); color: #fff; text-transform: none; }
+  .empty { text-align: center; padding: 40px; color: var(--eap-c-label); }
+  .badge { display: inline-block; font-size: var(--ltek-fs-tiny); padding: 1px 8px; border-radius: 10px; background: var(--secondary-background-color);
+    text-transform: uppercase; letter-spacing: .04em; font-weight: var(--ltek-fw-semibold); }
+  .badge.critical { background: var(--ltek-c-error); color: #fff; } .badge.warning { background: var(--ltek-c-warning); color: #000; }
+  .badge.info { background: var(--ltek-c-info); color: #fff; } .badge.low { color: var(--eap-c-label); }
+  .badge.on { background: var(--ltek-c-success); color: #fff; text-transform: none; letter-spacing: 0; }
   .editor { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
   .editor.narrow { grid-template-columns: 1fr; }
-  .form { background: var(--card-background-color); border-radius: var(--ha-card-border-radius, 12px); padding: 16px 18px; border: 1px solid var(--divider-color); }
-  .field { display: flex; flex-direction: column; gap: 4px; margin: 12px 0; }
-  .field > span { font-size: 13px; font-weight: 500; color: var(--secondary-text-color); }
-  .field small { color: var(--secondary-text-color); font-size: 12px; }
-  .field a { color: var(--primary-color); }
-  .errtxt { color: var(--error-color) !important; }
-  input, select, textarea { font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--secondary-background-color, rgba(0,0,0,.04));
-    border: 1px solid var(--divider-color); border-radius: 6px; padding: 8px 10px; box-sizing: border-box; width: 100%; }
-  textarea { font-family: var(--code-font-family, monospace); font-size: 13px; resize: vertical; }
-  input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary-color); outline-offset: -1px; }
+  .form { background: var(--card-background-color); border-radius: var(--ltek-r-panel); border: 1px solid var(--eap-c-line); padding: 0 var(--ltek-sp-6) var(--ltek-sp-3); }
+  .toolbar { display: flex; align-items: center; gap: var(--ltek-sp-2); flex-wrap: wrap; padding: var(--ltek-sp-5) 0;
+    border-bottom: 1px solid var(--eap-c-line); position: sticky; top: 56px; background: var(--card-background-color); z-index: 3; }
+  /* Groups: an accent subtitle (mixed case, semibold) with a divider line above (§2); the first has none */
+  .grp { padding: var(--ltek-sp-5) 0 var(--ltek-sp-2); border-top: 1px solid var(--eap-c-line); }
+  .toolbar + .grp { border-top: 0; }
+  .grp h4 { margin: 0 0 var(--ltek-sp-3); color: var(--eap-c-theme-accent); font-size: var(--ltek-fs-group); font-weight: var(--ltek-fw-semibold); }
+  /* Field row: label content width, control right beside it (§2 canonical row) */
+  .frow { display: flex; align-items: center; gap: var(--ltek-sp-4); padding: var(--ltek-sp-1) 0; flex-wrap: wrap; justify-content: flex-start; }
+  .frow > label { color: var(--eap-c-label); font-size: var(--ltek-fs-label); font-weight: var(--ltek-fw-normal); white-space: nowrap; }
+  .frow .fctl { flex: 1 1 240px; min-width: 0; display: flex; align-items: center; gap: var(--ltek-sp-2); }
+  .frow.col { flex-direction: column; align-items: stretch; }
+  .unit { color: var(--eap-c-label); font-size: var(--ltek-fs-small); }
+  .errtxt { color: var(--ltek-c-error) !important; }
+  input, select, textarea { font: inherit; font-size: var(--ltek-fs-label); color: var(--ltek-c-text); background: var(--secondary-background-color, rgba(0,0,0,.04));
+    border: 1px solid var(--eap-c-line); border-radius: var(--ltek-r-ctrl); padding: var(--ltek-ctrl-pad); box-sizing: border-box; width: 100%; }
+  input[type=number] { max-width: 120px; }
+  textarea { font-family: var(--code-font-family, monospace); font-size: var(--ltek-fs-body); resize: vertical; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--ltek-c-accent); outline-offset: -1px; }
   .small-in { padding: 5px 8px; min-width: 140px; }
-  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }
-  .check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 14px; cursor: pointer; }
-  .check input { width: auto; }
-  .seg { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 8px; overflow: hidden; width: fit-content; }
-  .seg button { background: none; border: 0; padding: 7px 14px; font: inherit; font-size: 14px; color: var(--primary-text-color); cursor: pointer; }
-  .seg button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 8px; }
-  .combo { position: relative; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-  .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--secondary-background-color); border-radius: 14px; padding: 3px 4px 3px 10px; font-size: 13px; }
-  .chip button { background: none; border: 0; cursor: pointer; color: var(--secondary-text-color); font-size: 12px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 var(--ltek-sp-5); }
+  .field { display: flex; flex-direction: column; gap: var(--ltek-sp-1); margin: var(--ltek-sp-5) 0; }
+  .field > span { font-size: var(--ltek-fs-label); color: var(--eap-c-label); }
+  .check { display: flex; align-items: center; gap: var(--ltek-sp-3); margin: var(--ltek-sp-2) 0; font-size: var(--ltek-fs-label); cursor: pointer; }
+  .check input { width: auto; accent-color: var(--ltek-c-accent); }
+  .seg { display: inline-flex; border: 1px solid var(--eap-c-line); border-radius: var(--ltek-r-ctrl); overflow: hidden; width: fit-content; }
+  .seg button { background: none; border: 0; padding: var(--ltek-ctrl-pad); font: inherit; font-size: var(--ltek-fs-label); color: var(--ltek-c-text); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--eap-c-line); }
+  .seg button.on { background: var(--ltek-c-accent); color: var(--ltek-c-on-accent); }
+  .combo { position: relative; width: 100%; }
+  .chips { display: flex; flex-wrap: wrap; gap: var(--ltek-sp-2); margin-bottom: var(--ltek-sp-2); }
+  .chip { display: inline-flex; align-items: center; gap: var(--ltek-sp-1); background: var(--ltek-c-accent-fade); border-radius: 14px; padding: 2px 4px 2px 10px; font-size: var(--ltek-fs-body); }
+  .chip button { background: none; border: 0; cursor: pointer; color: var(--eap-c-label); font-size: 12px; }
   .combo-list { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 2px); z-index: 10; max-height: 280px; overflow: auto;
-    background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+    background: var(--card-background-color); border: 1px solid var(--eap-c-line); border-radius: var(--ltek-r-md); box-shadow: 0 6px 20px rgba(0,0,0,.25); }
   .combo-list.open { display: block; }
-  .opt { padding: 8px 12px; cursor: pointer; display: flex; flex-direction: column; }
-  .opt:hover { background: var(--secondary-background-color); }
-  .opt small { color: var(--secondary-text-color); font-size: 12px; }
-  .opt.none { color: var(--secondary-text-color); cursor: default; }
+  .opt { padding: var(--ltek-sp-3) var(--ltek-sp-5); cursor: pointer; display: flex; flex-direction: column; border-top: 1px solid var(--eap-c-line); }
+  .opt:first-child { border-top: 0; }
+  .opt:hover { background: var(--ltek-c-accent-fade-soft); }
+  .opt small { color: var(--eap-c-label); font-size: var(--ltek-fs-small); }
+  .opt.none { color: var(--eap-c-label); cursor: default; }
   .side { position: sticky; top: 72px; }
-  .pv-head { font-size: 13px; font-weight: 500; color: var(--secondary-text-color); margin-bottom: 6px; }
-  .pv-frame { background: var(--primary-background-color); border: 1px solid var(--divider-color); border-radius: 12px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
-  .pv-title { padding: 10px 14px; font-weight: 600; border-bottom: 1px solid var(--divider-color); min-height: 20px; }
-  #pv { padding: 8px; max-height: 70vh; overflow: auto; }
-  .tbl { width: 100%; border-collapse: collapse; margin-top: 12px; background: var(--card-background-color); border-radius: 12px; overflow: hidden; }
-  .tbl th, .tbl td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--divider-color); font-size: 14px; }
-  .tbl th { font-size: 12px; color: var(--secondary-text-color); font-weight: 500; }
+  .pv-head { font-size: var(--ltek-fs-group); color: var(--eap-c-theme-accent); font-weight: var(--ltek-fw-semibold); margin-bottom: var(--ltek-sp-2); }
+  .pv-frame { background: var(--primary-background-color); border: 1px solid var(--eap-c-line); border-radius: var(--ltek-r-panel); overflow: hidden;
+    box-shadow: 0 6px 24px rgba(0,0,0,.25); margin-bottom: var(--ltek-sp-3); }
+  .pv-title { padding: var(--ltek-sp-4) var(--ltek-sp-5); font-weight: var(--ltek-fw-semibold); font-size: var(--ltek-fs-header); border-bottom: 1px solid var(--eap-c-line); min-height: 20px; }
+  #pv { padding: var(--ltek-sp-3); max-height: 70vh; overflow: auto; }
+  .tbl { width: 100%; border-collapse: collapse; margin-top: var(--ltek-sp-5); background: var(--card-background-color); border-radius: var(--ltek-r-panel);
+    overflow: hidden; border: 1px solid var(--eap-c-line); }
+  .tbl th, .tbl td { text-align: left; padding: var(--ltek-sp-3) var(--ltek-sp-4); border-bottom: 1px solid var(--eap-c-line); font-size: var(--ltek-fs-label); }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .tbl th { font-size: var(--ltek-fs-small); color: var(--eap-c-label); font-weight: var(--ltek-fw-medium); text-transform: uppercase; letter-spacing: .04em; }
+  .foot { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: var(--ltek-sp-4); align-items: center; margin-top: 28px;
+    padding-top: var(--ltek-sp-5); border-top: 1px solid var(--eap-c-line); }
+  .foot a { text-decoration: none; }
+  .foot .star { background: linear-gradient(90deg,#f7a92b,#f4731a); color: #fff; font-weight: var(--ltek-fw-bold); border-radius: 20px;
+    padding: 6px 14px; box-shadow: 0 2px 6px rgba(244,115,26,.35); font-size: var(--ltek-fs-label); }
+  .foot .issue { border: 1px solid var(--ltek-c-accent); color: var(--ltek-c-accent); border-radius: 14px; padding: 3px 10px; font-size: var(--ltek-fs-body); }
   @media (max-width: 700px) {
     .top { gap: 4px 8px; padding: 4px 8px 0; }
     .tabs { margin-left: 0; width: 100%; overflow-x: auto; }
     .tab { padding: 8px 10px; }
     .row-head { flex-wrap: wrap; }
     .item { flex-wrap: wrap; }
-    .item .grow { flex-basis: 100%; } .tbl th:nth-child(2), .tbl td:nth-child(2), .tbl th:nth-child(4), .tbl td:nth-child(4) { display: none; } }
+    .item .grow { flex-basis: 100%; }
+    .toolbar { top: 92px; }
+    .tbl th:nth-child(2), .tbl td:nth-child(2), .tbl th:nth-child(4), .tbl td:nth-child(4) { display: none; }
+  }
 `;
 
 if (!customElements.get("easy-alert-popups-panel")) customElements.define("easy-alert-popups-panel", EasyAlertPopupsPanel);

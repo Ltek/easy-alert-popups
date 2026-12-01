@@ -53,6 +53,7 @@ SHOW_SCHEMA = vol.Schema(
         vol.Optional("width"): _SIZE,
         vol.Optional("height"): _SIZE,
         vol.Optional("dismissible"): cv.boolean,
+        vol.Optional("hide_title"): cv.boolean,
         vol.Optional("wake"): cv.boolean,
         vol.Optional("id"): vol.All(cv.string, vol.Length(max=64)),
         vol.Optional("close_all"): cv.boolean,
@@ -65,7 +66,7 @@ SHOW_SCHEMA = vol.Schema(
 CLOSE_SCHEMA = vol.Schema({vol.Optional("id"): vol.All(cv.string, vol.Length(max=64)), **_TARGETS})
 
 _SHOW_FIELDS = ("view", "card", "title", "message", "theme", "icon", "badge", "priority", "duration", "position",
-                "width", "height", "dismissible", "wake")
+                "width", "height", "dismissible", "wake", "hide_title")
 
 
 def _hub(hass: HomeAssistant) -> Hub:

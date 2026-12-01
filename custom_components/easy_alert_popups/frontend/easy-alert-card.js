@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.01.73
+// Version: v2026.12.01.74
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.01.73";
+const CARD_VERSION = "2026.12.01.74";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -3425,36 +3425,65 @@ const _ATC_OVERLAY = (() => {
       setTimeout(() => { try { location.reload(); } catch (_) {} }, 1500);
     } catch (_) {}
   }
+  // The subscription is ours to keep alive: after Home Assistant restarts, the page reconnects before the
+  // integration has loaded, and a subscribe sent then is refused ("Unknown command"). So: subscribe on every
+  // (re)connect, and while it's refused, try again (5 s, then up to every 60 s). A page left open (a wall tablet)
+  // comes back by itself.
+  let _eapUnsub = null, _eapRetry = null, _eapTries = 0, _eapReadyConn = null;
+  function _eapOnMessage(m) {
+    try {
+      if (m?.type === "hello") {
+        _eapOn = !!m.enabled;
+        _eapTries = 0;
+        if (m.sync) _syncStateMerge(m.sync);
+        _camRatiosMerge(m.shapes);
+        _eapNewerCard(m.card_version);
+        return;
+      }
+      if (m?.type === "shapes") { _camRatiosMerge(m.shapes); return; }
+      if (m?.type === "sync") { // a snooze / dismiss on any screen: every card on this page applies it
+        try { window.dispatchEvent(new CustomEvent("eac-sync", { detail: m.data || {} })); } catch (_) {}
+        return;
+      }
+      if (m?.type === "show") { _eapOn = true; _onPush({ data: m }, true); return; }
+      if (m?.type === "close") {
+        _eapOn = true;
+        if (!_ppOpen()) return;
+        const c = _pp.cfg || {};
+        // With an id (or a snooze key) only that popup closes; without, whatever is open
+        if ((m.popup_id || m.snooze_key) && m.popup_id !== c.__eapId && !(m.snooze_key && c.__eapSnooze?.key === m.snooze_key)) return;
+        _ppClose("action");
+      }
+    } catch (_) {}
+  }
+  function _eapSubscribe(conn) {
+    clearTimeout(_eapRetry); _eapRetry = null;
+    if (_eapUnsub) { const u = _eapUnsub; _eapUnsub = null; Promise.resolve(u).then((f) => { try { f?.(); } catch (_) {} }).catch(() => {}); }
+    const p = conn.subscribeMessage(_eapOnMessage,
+      { type: "easy_alert_popups/subscribe", device_id: _deviceId(), device_name: _deviceLabel(), card_version: CARD_VERSION },
+      { resubscribe: false });
+    _eapUnsub = p;
+    p.catch(() => {
+      if (_eapUnsub === p) _eapUnsub = null;
+      _eapOn = false;
+      // Not there (yet): the integration loading after a restart, or not installed. Ask again later.
+      _eapTries++;
+      const wait = Math.min(60000, 5000 * _eapTries);
+      _eapRetry = setTimeout(() => { if (_eapConn === conn && conn.connected !== false) _eapSubscribe(conn); }, wait);
+    });
+  }
   function _eapEnsure(hass, force = false) {
     const conn = hass?.connection;
-    if (!conn || (conn === _eapConn && !force) || typeof conn.subscribeMessage !== "function") return;
+    if (!conn || typeof conn.subscribeMessage !== "function") return;
+    if (conn === _eapConn && !force) return;
     _eapConn = conn;
-    conn.subscribeMessage((m) => {
-      try {
-        if (m?.type === "hello") {
-          _eapOn = !!m.enabled;
-          if (m.sync) _syncStateMerge(m.sync);
-          _camRatiosMerge(m.shapes);
-          _eapNewerCard(m.card_version);
-          return;
-        }
-        if (m?.type === "shapes") { _camRatiosMerge(m.shapes); return; }
-        if (m?.type === "sync") { // a snooze / dismiss on any screen: every card on this page applies it
-          try { window.dispatchEvent(new CustomEvent("eac-sync", { detail: m.data || {} })); } catch (_) {}
-          return;
-        }
-        if (m?.type === "show") { _eapOn = true; _onPush({ data: m }, true); return; }
-        if (m?.type === "close") {
-          _eapOn = true;
-          if (!_ppOpen()) return;
-          const c = _pp.cfg || {};
-          // With an id (or a snooze key) only that popup closes; without, whatever is open
-          if ((m.popup_id || m.snooze_key) && m.popup_id !== c.__eapId && !(m.snooze_key && c.__eapSnooze?.key === m.snooze_key)) return;
-          _ppClose("action");
-        }
-      } catch (_) {}
-    }, { type: "easy_alert_popups/subscribe", device_id: _deviceId(), device_name: _deviceLabel(), card_version: CARD_VERSION }, { resubscribe: true })
-      .catch(() => { _eapOn = false; }); // no integration: "Unknown command"
+    if (_eapReadyConn !== conn && typeof conn.addEventListener === "function") {
+      _eapReadyConn = conn;
+      // Every reconnect (an HA restart, a network blip): subscribe again, the old one died with the socket
+      conn.addEventListener("ready", () => { if (_eapConn === conn) { _eapTries = 0; _eapSubscribe(conn); } });
+      conn.addEventListener("disconnected", () => { _eapUnsub = null; });
+    }
+    _eapSubscribe(conn);
   }
 
   function _pushEnsure(hass) {
@@ -3529,10 +3558,11 @@ const _ATC_OVERLAY = (() => {
         overlay_width: d.width, overlay_height: d.height, ...(d.wake == null ? { overlay_wake: true } : {}) };
       _paint("", pcat, "", String(d.message ?? ""), cfg, d.theme, "", null, false, hass, null);
     };
-    if (d.card && typeof d.card === "object" && d.card.type) { popup(d.card, d.title); return; }
+    // hide_title: no title bar at all (not the view's title either); the ✕ floats in the corner
+    if (d.card && typeof d.card === "object" && d.card.type) { popup(d.card, d.hide_title ? "" : d.title); return; }
     if (d.view) { // a dashboard view, read from Home Assistant now: edits show the next time
       _viewCard(hass, String(d.view))
-        .then(({ card, title }) => popup(card, d.title ?? title))
+        .then(({ card, title }) => popup(card, d.hide_title ? "" : (d.title ?? title)))
         .catch((e) => popup({ type: "markdown", content: `**Easy Alert Card:** ${String(e?.message || e).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}` }, d.title));
       return;
     }

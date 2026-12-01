@@ -102,6 +102,10 @@
         "popup": {
           "name": "Popup",
           "description": "A popup defined in Settings → Devices & services → Easy Alert Popups → Configure → Popups. Anything else given here overrides its saved settings."
+        },
+        "hide_title": {
+          "name": "Hide the header",
+          "description": "No title bar (the view's title isn't used either); the ✕ floats in the corner."
         }
       }
     },

@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.01.8
+
+- **Fixed: popups stopped reaching a screen left open across a Home Assistant restart** (a wall tablet). Bundles Easy Alert Card v2026.12.01.74, which subscribes again on every reconnect and keeps trying while the integration is still loading.
+- **Fixed: the card could fail to load on screens** when Home Assistant didn't serve `/local` (no `www` folder when it started): the card's address is `/local` only when it's really served, else the integration's own.
+- **Admin page:** Save, Show Preview, Test Send, Duplicate and Delete in one row at the top of the editor; Save is in the accent colour while there's something to save, then a green "Saved"; the settings are in groups with dividers (What it shows, Behaviour, Who gets it, Size and screen, In an automation) and the design-guide colours and type; delete and forget are trash icons that turn red on hover; the footer has Star and Report an issue. "▶ Here" is now **Show Preview** and "Send" **Test Send**. A picked view closes its list.
+- **Hide the header** (`hide_title`): a popup with no title bar.
+
 ## v2026.12.01.7
 
 - **An admin page for everything:** **Easy Alert Popups** in the sidebar, also behind the integration's **Configure** (⚙) and at `/easy-alert-popups`; admins only. **Popups**: list with ▶ Here / Send / Edit; the editor picks a dashboard view from a searchable list of your dashboards (or cards as YAML, or a banner), picks logins, devices and phones from searchable lists, the phones' camera from your cameras, and shows a live preview and the automation code. **Devices**: name, rename, test, forget. **Activity**: what's snoozed (Unsnooze) and recent sends and closes. **Settings**: show or hide the sidebar item, defaults for every popup (closes after, snooze, priority), the card copy in use.

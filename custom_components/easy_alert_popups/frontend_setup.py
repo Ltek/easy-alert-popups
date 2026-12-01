@@ -100,6 +100,16 @@ class FileView(HomeAssistantView):
         return web.Response(body=body, content_type="application/javascript", charset="utf-8", headers=headers)
 
 
+def _serves_local(hass: HomeAssistant) -> bool:
+    try:
+        for res in hass.http.app.router.resources():
+            if str(getattr(res, "canonical", "")).rstrip("/") == "/local":
+                return True
+    except Exception:  # noqa: BLE001 - unknown: use our own URL, which always works
+        return False
+    return False
+
+
 def copy_to_www(www: str) -> bool:
     """Copy the card and editor to <config>/www/easy_alert_popups/ (only what changed). True when /local serves them
     now: HA serves www only if the folder was there when it started."""
@@ -136,10 +146,12 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
         bust = 0
     data["bust"] = bust
     try:
-        local = await hass.async_add_executor_job(copy_to_www, hass.config.path("www"))
+        await hass.async_add_executor_job(copy_to_www, hass.config.path("www"))
     except Exception as err:  # noqa: BLE001 - our own URL still works
         _LOGGER.debug("Easy Alert Popups: card not copied to www: %s", err)
-        local = False
+    # Only use /local when Home Assistant really serves it now (it registers /local only if www existed when it
+    # started): a /local URL that 404s means no card on any device.
+    local = _serves_local(hass)
     ours = await hass.async_add_executor_job(card_version)
     base = f"{LOCAL_URL_BASE}/{CARD_FILE}" if local else CARD_URL
     card_url = f"{base}?v={ours or VERSION}&m={bust}"

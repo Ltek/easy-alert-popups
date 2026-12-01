@@ -17,7 +17,7 @@ from .hub import Hub
 
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_\-]{0,40}$")
 _POPUP_KEYS = ("view", "card", "title", "message", "theme", "priority", "duration", "snooze", "close_all", "users",
-               "devices", "phones", "phone_image", "width", "height", "dismissible", "wake", "position")
+               "devices", "phones", "phone_image", "width", "height", "dismissible", "wake", "position", "hide_title")
 
 
 @callback

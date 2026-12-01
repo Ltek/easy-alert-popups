@@ -50,6 +50,9 @@ show:
     dismissible:
       selector:
         boolean:
+    hide_title:
+      selector:
+        boolean:
     wake:
       selector:
         boolean:

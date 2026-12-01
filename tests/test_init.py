@@ -158,7 +158,7 @@ async def test_card_and_loader_registered(hass: HomeAssistant, monkeypatch) -> N
                           "/easy_alert_popups/easy-alert-popups-loader.js", "/easy_alert_popups/easy-alert-popups-panel.js"}, "editor and page served too"
     loader = [u for u in added if "easy-alert-popups-loader.js" in u]
     assert len(loader) == 1, added
-    assert "card=%2F" in loader[0] or "card=/" in loader[0], loader[0]
+    assert "card=/easy_alert_popups/easy-alert-card.js" in loader[0], ("no /local in tests: our own URL", loader[0])
     await frontend_setup.async_register_frontend(hass)
     assert len([u for u in added if "loader" in u]) == 1, "a reload keeps one loader"
     assert (Path(hass.config.path("www")) / "easy_alert_popups" / "easy-alert-card-editor.js").is_file(), "copied to www"
