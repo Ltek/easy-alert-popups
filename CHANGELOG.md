@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.01.7
+
+- **An admin page for everything:** **Easy Alert Popups** in the sidebar, also behind the integration's **Configure** (⚙) and at `/easy-alert-popups`; admins only. **Popups**: list with ▶ Here / Send / Edit; the editor picks a dashboard view from a searchable list of your dashboards (or cards as YAML, or a banner), picks logins, devices and phones from searchable lists, the phones' camera from your cameras, and shows a live preview and the automation code. **Devices**: name, rename, test, forget. **Activity**: what's snoozed (Unsnooze) and recent sends and closes. **Settings**: show or hide the sidebar item, defaults for every popup (closes after, snooze, priority), the card copy in use.
+- Unnamed devices are targeted by their id, so two devices that both call themselves "Chrome Linux" aren't mixed up.
+
 ## v2026.11.30.6
 
 - Bundles Easy Alert Card **v2026.12.01.73**: a popup sent again within 10 seconds of closing it shows again.

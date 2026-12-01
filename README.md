@@ -13,13 +13,28 @@ don't have to add the card to a dashboard: the integration loads it on every pag
 
 1. HACS → ⋮ → Custom repositories → add `https://github.com/Ltek/easy-alert-popups` as an **Integration**, then
    download **Easy Alert Popups (Ltek)**. Restart Home Assistant.
-2. Settings → Devices & services → Add integration → **Easy Alert Popups**. There are no settings.
+2. Settings → Devices & services → Add integration → **Easy Alert Popups**. There are no settings to fill in.
 3. Reload Home Assistant on each device (or restart the Companion app / Kiosk Satellite).
 
 You don't need Easy Alert Card installed on its own: the integration includes it (the card and its editor) and
 keeps it up to date on every device. If you do have it installed separately, the newer copy is used: the separate
 one when it's the same or newer, else the bundled one, with a notice in Settings → Repairs to update or remove the
 separate one. The card never loads twice.
+
+## The Easy Alert Popups page
+
+Everything is set up on one admin page: **Easy Alert Popups** in the sidebar, or Settings → Devices & services →
+Easy Alert Popups → **Configure** (⚙). Admins only.
+
+- **Popups**: the popups you've defined, each with **▶ Here** (show it on this screen only), **Send** (to its own
+  targets) and **Edit**. The editor picks a dashboard view from a searchable list of your dashboards, or takes cards
+  as YAML, or a banner message; picks logins, devices and phones from searchable lists; and shows a live preview and
+  the automation code to copy.
+- **Devices**: every device that has connected, with what it calls itself, its login, its card version and whether
+  it's open now. Type a name to target it with `devices:`; **Test** shows a banner on it; **Forget** removes it.
+- **Activity**: what's snoozed now (with **Unsnooze**), and recent sends and closes (who closed what, and how).
+- **Settings**: show or hide the page in the sidebar (hidden, it's still behind Configure), the defaults for every
+  popup (closes after, snooze minutes, priority), and which copy of Easy Alert Card is in use.
 
 ## Show a popup
 
@@ -108,9 +123,9 @@ triggers:
 
 ## Popups defined once
 
-Settings → Devices & services → **Easy Alert Popups** → **Configure** → **Popups** → ➕ New popup: give it a name
-(`doorbell`), what it shows (a dashboard view, cards, or a message for a banner) and how it behaves (title, priority,
-duration, snooze, close everywhere, who gets it, phones). Then an automation needs only:
+On the Easy Alert Popups page → **Popups** → **New popup**: give it a name (`doorbell`), what it shows (a dashboard
+view, cards, or a message for a banner) and how it behaves (title, priority, duration, snooze, close everywhere, who
+gets it, phones). Then an automation needs only:
 
 ```yaml
 - action: easy_alert_popups.show
@@ -119,15 +134,15 @@ duration, snooze, close everywhere, who gets it, phones). Then an automation nee
 ```
 
 Anything else in the action overrides the saved setting for that send (for example `devices: [kitchen-tablet]`).
-Change the popup in Configure and every automation using it follows. **Show it now** at the bottom of the form
-sends it once to test it. The name is also the popup's `id`, so its Snooze button and `close` with `id: doorbell`
+Change the popup on the page and every automation using it follows. **▶ Test here** shows it on the screen you're
+using. The name is also the popup's `id`, so its Snooze button and `close` with `id: doorbell`
 work without more setup.
 
 ## Devices
 
-Name your devices once, from any computer: Settings → Devices & services → **Easy Alert Popups** → **Configure**
-lists every device that has opened Home Assistant (what it calls itself, its login, when it was last seen). Type a
-name (for example `kitchen-tablet`) and Submit. Then `devices: [kitchen-tablet]` reaches only that device, even when
+Name your devices once, from any computer: the Easy Alert Popups page → **Devices** lists every device that has
+opened Home Assistant (what it calls itself, its login, when it was last seen). Type a name (for example
+`kitchen-tablet`). Then `devices: [kitchen-tablet]` reaches only that device, even when
 others use the same login. A kiosk tablet needs nothing on the tablet itself. (On a device you can also set the
 name in any Easy Alert Card's editor → **Overlay** → **This device's name**.) No entities are made per device.
 

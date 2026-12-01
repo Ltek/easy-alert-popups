@@ -105,6 +105,9 @@ def ws_closed(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
         "user": user.name if user else None, "user_id": user.id if user else None,
         "device": hub.label(msg["device_id"]) or None, "device_id": msg["device_id"] or None,
     })
+    if msg["how"] not in ("replaced", "action"):
+        hub.log(kind="closed", popup_id=pid, view=info.get("view"), how=msg["how"], user=user.name if user else None,
+                device=hub.label(msg["device_id"]) or None)
     if pid and info.get("close_all") and msg["how"] not in ("replaced", "action", "timer"):
         info["close_all"] = False  # once: the other screens' closed reports don't close it again
         hub.send({"type": "close", "popup_id": pid}, [], [])
@@ -142,6 +145,8 @@ def ws_snooze(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     hub = _hub(hass)
     until = hub.snooze(msg["key"], msg["minutes"])
     user = connection.user
+    hub.log(kind="snooze", popup_id=msg["popup_id"], key=msg["key"], minutes=msg["minutes"],
+            user=user.name if user else None, device=hub.label(msg["device_id"]) or None)
     hass.bus.async_fire(EVENT_CLOSED, {
         "popup_id": msg["popup_id"], "how": "snooze", "snooze_key": msg["key"], "snoozed_minutes": msg["minutes"],
         "user": user.name if user else None, "user_id": user.id if user else None,

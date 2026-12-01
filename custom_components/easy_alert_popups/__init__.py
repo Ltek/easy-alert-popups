@@ -25,11 +25,12 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the channel and the actions (they answer "not set up" until the entry is added)."""
-    from . import services, websocket  # noqa: PLC0415
+    from . import admin, services, websocket  # noqa: PLC0415
 
     hub = hass.data.setdefault(DOMAIN, Hub(hass))
     await hub.async_load()
     websocket.async_register(hass)
+    admin.async_register(hass)
     services.async_register(hass)
     return True
 
@@ -44,6 +45,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hub.card_version = await hass.async_add_executor_job(card_version)
     hub.enabled = True
     await async_register_frontend(hass)
+    from .panel import async_register_panel  # noqa: PLC0415
+
+    await async_register_panel(hass)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 
@@ -57,4 +61,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hub: Hub | None = hass.data.get(DOMAIN)
     if hub:
         hub.enabled = False
+    from .panel import async_remove_panel  # noqa: PLC0415
+
+    async_remove_panel(hass)
     return True

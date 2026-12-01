@@ -26,6 +26,8 @@ PY
 node --check custom_components/easy_alert_popups/frontend/easy-alert-card.js
 node --check custom_components/easy_alert_popups/frontend/easy-alert-popups-loader.js
 node --check custom_components/easy_alert_popups/frontend/easy-alert-card-editor.js
+sed -i "s|^// Version: v.*|// Version: v$V|" custom_components/easy_alert_popups/frontend/easy-alert-popups-panel.js
+node --check custom_components/easy_alert_popups/frontend/easy-alert-popups-panel.js
 [ -z "$ED_V" ] || [ "$ED_V" = "$CARD_V" ] || { echo "editor v$ED_V doesn't match card v$CARD_V"; exit 1; }
 ~/.venvs/easy-alert-popups/bin/python -m pytest -q -p no:logging
 git add -A

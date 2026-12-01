@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from collections import deque
 from dataclasses import dataclass, field
 import time
 from typing import Any
@@ -43,6 +44,8 @@ class Hub:
     named: dict[str, dict[str, Any]] = field(default_factory=dict)   # popups defined in Settings: name → defaults
     sync: dict[str, dict[str, Any]] = field(default_factory=lambda: {"snooze": {}, "dismiss": {}})  # card snoozes
     card_version: str = ""
+    settings: dict[str, Any] = field(default_factory=dict)  # sidebar, defaults {duration, snooze, priority}
+    activity: deque = field(default_factory=lambda: deque(maxlen=100))  # recent sends and closes (memory only)
     _next: int = 0
     _store: Store | None = None
 
@@ -56,6 +59,7 @@ class Hub:
         now = time.time()
         self.snoozed = {k: float(v) for k, v in (data.get("snoozed") or {}).items() if float(v) > now}
         self.named = {str(k): dict(v) for k, v in (data.get("named") or {}).items() if isinstance(v, dict)}
+        self.settings = dict(data.get("settings") or {})
         sy = data.get("sync") or {}
         self.sync = {"snooze": {k: v for k, v in (sy.get("snooze") or {}).items() if float(v) > now * 1000},
                      "dismiss": dict(sy.get("dismiss") or {})}
@@ -65,7 +69,7 @@ class Hub:
         if self._store:
             self._store.async_delay_save(
                 lambda: {"devices": self.devices, "shapes": self.shapes, "snoozed": self.snoozed, "named": self.named,
-                         "sync": self.sync}, delay)
+                         "sync": self.sync, "settings": self.settings}, delay)
 
     # ── Screens ───────────────────────────────────────────────────────────────
     @callback
@@ -169,6 +173,45 @@ class Hub:
         open_ids = {s.device_id for s in self.screens.values()}
         return sorted(({"id": k, **v, "open": k in open_ids} for k, v in self.devices.items()),
                       key=lambda d: -d.get("last_seen", 0))
+
+    # ── Admin page: settings, activity ────────────────────────────────────────
+    @property
+    def sidebar(self) -> bool:
+        return bool(self.settings.get("sidebar", True))
+
+    def defaults(self) -> dict[str, Any]:
+        return {k: v for k, v in (self.settings.get("defaults") or {}).items() if v not in (None, "")}
+
+    @callback
+    def set_settings(self, changes: dict[str, Any]) -> None:
+        if "sidebar" in changes:
+            self.settings["sidebar"] = bool(changes["sidebar"])
+        if "defaults" in changes:
+            self.settings["defaults"] = {k: v for k, v in (changes["defaults"] or {}).items() if v not in (None, "")}
+        self._save(1)
+
+    @callback
+    def log(self, **entry: Any) -> None:
+        """Remember a send or a close for the admin page's Activity (newest first there)."""
+        self.activity.appendleft({"t": int(time.time()), **{k: v for k, v in entry.items() if v not in (None, "", [])}})
+
+    @callback
+    def unsnooze(self, kind: str, key: str) -> bool:
+        if kind == "popup":
+            return self.snoozed.pop(key, None) is not None and (self._save(1) or True)
+        if kind == "card":
+            gone = self.sync["snooze"].pop(key, None) is not None
+            if gone:
+                self._save(1)
+            return gone
+        return False
+
+    def snooze_list(self) -> list[dict[str, Any]]:
+        now = time.time()
+        out = [{"kind": "popup", "key": k, "until": int(v)} for k, v in self.snoozed.items() if v > now]
+        out += [{"kind": "card", "key": k, "until": int(float(v) / 1000)} for k, v in self.sync["snooze"].items()
+                if float(v) / 1000 > now]
+        return sorted(out, key=lambda x: x["until"])
 
     # ── Popups defined in Settings ─────────────────────────────────────────────
     @callback

@@ -163,6 +163,7 @@ def async_register(hass: HomeAssistant) -> None:
                                              "Devices & services → Easy Alert Popups → Configure → Popups.")
             d = {**SHOW_SCHEMA({k: v for k, v in saved.items() if k != "name"}), **d}
             d.setdefault("id", key)
+        d = {**hub.defaults(), **d}  # the admin page's defaults (duration, snooze, priority) for what isn't given
         if not (d.get("view") or d.get("card") or d.get("message")):
             raise ServiceValidationError("Give a view, a card or a message to show.")
         if d.get("card") is not None and not d["card"].get("type"):
@@ -170,6 +171,7 @@ def async_register(hass: HomeAssistant) -> None:
         key = snooze_key(d)
         until = hub.snoozed_until(key) if key else 0
         if until:
+            hub.log(kind="snoozed", popup_id=d.get("id"), view=d.get("view"), title=d.get("title"))
             return {"screens": 0, "snoozed_until": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(until)),
                     "reason": "Snoozed from the popup's Snooze button."}
         pid = d.get("id") or uuid.uuid4().hex[:12]
@@ -187,6 +189,8 @@ def async_register(hass: HomeAssistant) -> None:
             res["phones"] = await _notify_phones(hass, {**d, "id": pid}, d["phones"])
         if not sent:
             res["reason"] = hub.why_none(users, devices)
+        hub.log(kind="show", popup_id=pid, view=d.get("view"), title=d.get("title") or d.get("message"),
+                screens=sent, targets=[*users, *devices], phones=res.get("phones"), reason=res.get("reason"))
         return res
 
     async def close(call: ServiceCall) -> ServiceResponse:
@@ -195,6 +199,7 @@ def async_register(hass: HomeAssistant) -> None:
         if call.data.get("id"):
             msg["popup_id"] = call.data["id"]
         sent = _hub(hass).send(msg, users, devices)
+        _hub(hass).log(kind="close", popup_id=call.data.get("id"), screens=sent, targets=[*users, *devices])
         res: dict[str, Any] = {"screens": sent}
         if not sent:
             res["reason"] = _hub(hass).why_none(users, devices)

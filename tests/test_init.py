@@ -155,7 +155,7 @@ async def test_card_and_loader_registered(hass: HomeAssistant, monkeypatch) -> N
     hass.http = type("H", (), {"register_view": staticmethod(lambda v: views.append(v.url))})()
     await frontend_setup.async_register_frontend(hass)
     assert set(views) == {"/easy_alert_popups/easy-alert-card.js", "/easy_alert_popups/easy-alert-card-editor.js",
-                          "/easy_alert_popups/easy-alert-popups-loader.js"}, "the editor is served too"
+                          "/easy_alert_popups/easy-alert-popups-loader.js", "/easy_alert_popups/easy-alert-popups-panel.js"}, "editor and page served too"
     loader = [u for u in added if "easy-alert-popups-loader.js" in u]
     assert len(loader) == 1, added
     assert "card=%2F" in loader[0] or "card=/" in loader[0], loader[0]
@@ -230,7 +230,7 @@ def test_frontend_files_bundled() -> None:
     from pathlib import Path  # noqa: PLC0415
 
     fe = Path(__file__).parent.parent / "custom_components" / "easy_alert_popups" / "frontend"
-    for name in ("easy-alert-card.js", "easy-alert-card-editor.js", "easy-alert-popups-loader.js"):
+    for name in ("easy-alert-card.js", "easy-alert-card-editor.js", "easy-alert-popups-loader.js", "easy-alert-popups-panel.js"):
         assert (fe / name).is_file(), f"{name} missing from frontend/"
     card = (fe / "easy-alert-card.js").read_text(encoding="utf-8")
     assert "./easy-alert-card-editor.js" in card, "the card still loads its editor from the file next to it"
@@ -389,3 +389,67 @@ async def test_card_snoozes_shared(hass: HomeAssistant, hass_ws_client, hass_rea
     await a.receive_json()
     await hass.async_block_till_done()
     assert hass.data[DOMAIN].sync["dismiss"] == {}
+
+
+async def test_admin_page(hass: HomeAssistant, hass_ws_client, hass_read_only_access_token, monkeypatch) -> None:
+    """The admin page: registered behind Configure (config_panel_domain), in the sidebar unless hidden; its commands
+    are admins only; popups saved and checked; defaults apply; activity; unsnooze."""
+    from homeassistant.components import panel_custom  # noqa: PLC0415
+
+    regs = []
+
+    async def fake_register(hass_, **kw):
+        regs.append(kw)
+
+    monkeypatch.setattr(panel_custom, "async_register_panel", fake_register)
+    await _setup(hass)
+    assert regs[-1]["config_panel_domain"] == DOMAIN and regs[-1]["require_admin"] is True
+    assert regs[-1]["sidebar_title"] == "Easy Alert Popups" and regs[-1]["frontend_url_path"] == "easy-alert-popups"
+    admin = await hass_ws_client(hass)
+
+    async def call(**m):
+        await admin.send_json_auto_id(m)
+        return await admin.receive_json()
+
+    r = await call(type=f"{DOMAIN}/admin/settings", sidebar=False)
+    assert r["success"] and regs[-1]["sidebar_title"] is None, "hidden from the sidebar, still registered"
+    ro = await hass_ws_client(hass, access_token=hass_read_only_access_token)
+    await ro.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
+    assert (await ro.receive_json())["success"] is False, "admins only"
+    # save: checks
+    r = await call(type=f"{DOMAIN}/admin/popup_save", name="Bad Name", popup={"view": "x/y"})
+    assert r["error"]["code"] == "bad_name"
+    r = await call(type=f"{DOMAIN}/admin/popup_save", name="door", popup={"title": "x"})
+    assert r["error"]["code"] == "nothing_to_show"
+    r = await call(type=f"{DOMAIN}/admin/popup_save", name="door", popup={"card": {"entity": "camera.x"}})
+    assert r["error"]["code"] == "card_type"
+    r = await call(type=f"{DOMAIN}/admin/popup_save", name="door", popup={"view": "eac-popups/doorbell", "priority": "urgent"})
+    assert r["error"]["code"] == "invalid"
+    r = await call(type=f"{DOMAIN}/admin/popup_save", name="door", popup={"view": "eac-popups/doorbell", "snooze": 10, "junk": 1})
+    assert r["success"] and hass.data[DOMAIN].named["door"] == {"view": "eac-popups/doorbell", "snooze": 10}
+    r = await call(type=f"{DOMAIN}/admin/popup_save", name="front", old_name="door", popup={"view": "eac-popups/doorbell"})
+    assert r["success"] and set(hass.data[DOMAIN].named) == {"front"}, "renamed"
+    # defaults apply to sends that don't set their own
+    r = await call(type=f"{DOMAIN}/admin/settings", defaults={"duration": 45, "priority": "warning"})
+    client, _ = await _ws(hass, hass_ws_client, device_id="d1")
+    await hass.services.async_call(DOMAIN, "show", {"popup": "front"}, blocking=True)
+    ev = (await client.receive_json())["event"]
+    assert ev["duration"] == 45 and ev["priority"] == "warning"
+    await hass.services.async_call(DOMAIN, "show", {"popup": "front", "priority": "low"}, blocking=True)
+    assert (await client.receive_json())["event"]["priority"] == "low", "its own wins"
+    # yaml helper
+    r = await call(type=f"{DOMAIN}/admin/yaml", text="type: picture-entity\nentity: camera.x\n")
+    assert r["result"]["value"] == {"type": "picture-entity", "entity": "camera.x"}
+    r = await call(type=f"{DOMAIN}/admin/yaml", text="type: [unclosed")
+    assert r["success"] is False
+    # state: popups, devices, activity, snoozes
+    hass.data[DOMAIN].snooze("id:front", 30)
+    r = await call(type=f"{DOMAIN}/admin/state")
+    st = r["result"]
+    assert "front" in st["popups"] and st["devices"][0]["id"] == "d1" and st["settings"]["sidebar"] is False
+    assert st["activity"][0]["kind"] == "show" and st["activity"][0]["screens"] == 1
+    assert st["snoozes"][0]["key"] == "id:front"
+    r = await call(type=f"{DOMAIN}/admin/unsnooze", kind="popup", key="id:front")
+    assert r["result"]["removed"] is True and hass.data[DOMAIN].snooze_list() == []
+    r = await call(type=f"{DOMAIN}/admin/popup_delete", name="front")
+    assert hass.data[DOMAIN].named == {}

@@ -29,6 +29,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
 from .const import (
+    PANEL_FILE,
     CARD_FILE,
     CARD_URL,
     DOMAIN,
@@ -44,7 +45,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 FRONTEND = Path(__file__).parent / "frontend"
 EDITOR_FILE = "easy-alert-card-editor.js"
-SERVED = (CARD_FILE, EDITOR_FILE, LOADER_FILE)
+SERVED = (CARD_FILE, EDITOR_FILE, LOADER_FILE, PANEL_FILE)
 _VERSION_RE = re.compile(rb"^// Version: v([0-9.]+)", re.M)
 _CACHE: dict[str, tuple[float, bytes, str, str]] = {}
 
