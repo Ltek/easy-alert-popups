@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.04.9
+
+- **Its own icon** in Settings → Devices & services and on the integration's page (`brand/icon.png`, `icon@2x.png`), and at the top of the README. The full-size artwork is in `logos/` (not installed with the integration).
+
 ## v2026.12.01.8
 
 - **Fixed: popups stopped reaching a screen left open across a Home Assistant restart** (a wall tablet). Bundles Easy Alert Card v2026.12.01.74, which subscribes again on every reconnect and keeps trying while the integration is still loading.

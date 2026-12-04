@@ -1,5 +1,7 @@
 # Easy Alert Popups (Ltek)
 
+<img src="custom_components/easy_alert_popups/brand/icon.png" alt="Easy Alert Popups" width="128">
+
 Pushes popups and banners onto every open Home Assistant screen: wall tablets, phones and PCs, for **any login,
 admin or not**. A popup can be any cards, live cameras, or a whole **dashboard view** you design in the normal
 editor. On Kiosk Satellite tablets it stops the screensaver and turns the screen on first.

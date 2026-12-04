@@ -1,7 +1,7 @@
 // Easy Alert Popups: the admin page (Settings → Devices & services → Easy Alert Popups → Configure, the sidebar
 // item, or /easy-alert-popups). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.01.8
+// Version: v2026.12.04.9
 
 const DOMAIN = "easy_alert_popups";
 const PRIORITIES = ["critical", "warning", "info", "low"];
