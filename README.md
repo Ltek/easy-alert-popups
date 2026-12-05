@@ -18,10 +18,10 @@ don't have to add the card to a dashboard: the integration loads it on every pag
 2. Settings → Devices & services → Add integration → **Easy Alerts & Popups**. There are no settings to fill in.
 3. Reload Home Assistant on each device (or restart the Companion app / Kiosk Satellite).
 
-You don't need Easy Alert Card installed on its own: the integration includes it (the card and its editor) and
-keeps it up to date on every device. If you do have it installed separately, the newer copy is used: the separate
-one when it's the same or newer, else the bundled one, with a notice in Settings → Repairs to update or remove the
-separate one. The card never loads twice.
+The integration includes Easy Alert Card (the card and its editor) and keeps it up to date on every device: you
+don't install the card yourself. If you still have Easy Alert Card installed on its own through HACS (retired
+2026-12-05), remove it there and restart; until then the newer copy is used, Settings → Repairs says so if the
+separate one is older, and the card never loads twice.
 
 ## Updating from Easy Alert Popups
 
