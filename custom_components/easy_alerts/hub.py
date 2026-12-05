@@ -11,7 +11,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 
-from .const import DEVICE_KEEP_DAYS, MAX_DEVICES, MAX_SHAPES, STORE_KEY, STORE_VERSION
+from .const import DEVICE_KEEP_DAYS, MAX_DEVICES, MAX_SHAPES, OLD_STORE_KEY, STORE_KEY, STORE_VERSION
 
 
 @dataclass
@@ -44,6 +44,7 @@ class Hub:
     named: dict[str, dict[str, Any]] = field(default_factory=dict)   # popups defined in Settings: name → defaults
     sync: dict[str, dict[str, Any]] = field(default_factory=lambda: {"snooze": {}, "dismiss": {}})  # card snoozes
     card_version: str = ""
+    imported: bool = False
     settings: dict[str, Any] = field(default_factory=dict)  # sidebar, defaults {duration, snooze, priority}
     activity: deque = field(default_factory=lambda: deque(maxlen=100))  # recent sends and closes (memory only)
     _next: int = 0
@@ -51,7 +52,13 @@ class Hub:
 
     async def async_load(self) -> None:
         self._store = Store(self.hass, STORE_VERSION, STORE_KEY)
-        data = await self._store.async_load() or {}
+        data = await self._store.async_load()
+        if data is None:  # first start under the new name: take Easy Alert Popups' saved data (once)
+            data = await Store(self.hass, STORE_VERSION, OLD_STORE_KEY).async_load()
+            self.imported = bool(data)
+            if data:
+                await self._store.async_save(data)
+        data = data or {}
         cutoff = time.time() - DEVICE_KEEP_DAYS * 86400
         self.devices = {k: v for k, v in (data.get("devices") or {}).items()
                         if v.get("last_seen", 0) >= cutoff or v.get("label")}
@@ -145,7 +152,7 @@ class Hub:
     def why_none(self, users: list[str], devices: list[str]) -> str:
         """Why a send reached no screen, in words."""
         if not self.screens:
-            return ("No screen has Home Assistant open with Easy Alert Popups loaded. Open Home Assistant on a "
+            return ("No screen has Home Assistant open with Easy Alerts & Popups loaded. Open Home Assistant on a "
                     "device, or reload it after installing or updating.")
         parts = []
         for u in users:
@@ -165,7 +172,7 @@ class Hub:
                              f'{time.strftime("%Y-%m-%d %H:%M", time.localtime(d.get("last_seen", 0)))})')
             else:
                 parts.append(f"{dname}: no device by this name (name devices in Settings → Devices & services → "
-                             "Easy Alert Popups → Configure)")
+                             "Easy Alerts & Popups → Configure)")
         return "; ".join(parts) or "No screen matched."
 
     def device_list(self) -> list[dict[str, Any]]:

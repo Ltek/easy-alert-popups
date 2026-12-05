@@ -1,4 +1,4 @@
-"""Add Easy Alert Popups (one entry, no settings). Configure: name devices, and define popups."""
+"""Add Easy Alerts & Popups (one entry, no settings). Configure: name devices, and define popups."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ class EasyAlertPopupsConfigFlow(ConfigFlow, domain=DOMAIN):
         if self._async_current_entries():
             return self.async_abort(reason="single_instance_allowed")
         if user_input is not None:
-            return self.async_create_entry(title="Easy Alert Popups", data={})
+            return self.async_create_entry(title="Easy Alerts & Popups", data={})
         return self.async_show_form(step_id="user")
 
     @staticmethod

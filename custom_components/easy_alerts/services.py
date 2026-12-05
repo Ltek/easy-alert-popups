@@ -1,4 +1,4 @@
-"""The actions: easy_alert_popups.show and easy_alert_popups.close."""
+"""The actions: easy_alerts.show and easy_alerts.close."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
-from .const import DOMAIN
+from .const import DOMAIN, ISSUE_OLD_ACTION, OLD_DOMAIN
 from .hub import Hub
 
 _LOGGER = logging.getLogger(__name__)
@@ -72,7 +72,7 @@ _SHOW_FIELDS = ("view", "card", "title", "message", "theme", "icon", "badge", "p
 def _hub(hass: HomeAssistant) -> Hub:
     hub: Hub | None = hass.data.get(DOMAIN)
     if not hub or not hub.enabled:
-        raise ServiceValidationError("Easy Alert Popups isn't set up: add it in Settings → Devices & services.")
+        raise ServiceValidationError("Easy Alerts & Popups isn't set up: add it in Settings → Devices & services.")
     return hub
 
 
@@ -117,7 +117,7 @@ async def _view_cameras(hass: HomeAssistant, ref: str) -> list[str]:
             view = views[int(vref)]
         return _cameras(view or {}, [])
     except Exception as err:  # noqa: BLE001 - only the picture is lost
-        _LOGGER.debug("Easy Alert Popups: view %s not read: %s", ref, err)
+        _LOGGER.debug("Easy Alerts & Popups: view %s not read: %s", ref, err)
         return []
 
 
@@ -128,7 +128,7 @@ async def _notify_phones(hass: HomeAssistant, d: dict[str, Any], phones: list[st
         cams = _cameras(d["card"], []) if d.get("card") else await _view_cameras(hass, d["view"]) if d.get("view") else []
         image = cams[0] if cams else None
     title = d.get("title") or ("Popup" if d.get("view") or d.get("card") else "Alert")
-    data: dict[str, Any] = {"ttl": 0, "priority": "high", "tag": f"easy_alert_popups_{d.get('id') or 'popup'}"}
+    data: dict[str, Any] = {"ttl": 0, "priority": "high", "tag": f"easy_alerts_{d.get('id') or 'popup'}"}
     if image:
         data["image"] = f"/api/camera_proxy/{image}"
     if d.get("view"):
@@ -138,14 +138,14 @@ async def _notify_phones(hass: HomeAssistant, d: dict[str, Any], phones: list[st
     for p in phones:
         service = p.split(".", 1)[1] if p.startswith("notify.") else p
         if not hass.services.has_service("notify", service):
-            _LOGGER.warning("Easy Alert Popups: phone %s: no action notify.%s", p, service)
+            _LOGGER.warning("Easy Alerts & Popups: phone %s: no action notify.%s", p, service)
             continue
         try:
             await hass.services.async_call("notify", service, {"title": title, "message": d.get("message") or title,
                                                                "data": data}, blocking=False)
             sent.append(service)
         except Exception as err:  # noqa: BLE001 - the other phones and the screens still get it
-            _LOGGER.warning("Easy Alert Popups: phone %s: %s", p, err)
+            _LOGGER.warning("Easy Alerts & Popups: phone %s: %s", p, err)
     return sent
 
 
@@ -161,7 +161,7 @@ def async_register(hass: HomeAssistant) -> None:
             if saved is None:
                 names = ", ".join(sorted(hub.named)) or "none yet"
                 raise ServiceValidationError(f'No popup named "{name}" (defined: {names}). Add it in Settings → '
-                                             "Devices & services → Easy Alert Popups → Configure → Popups.")
+                                             "Devices & services → Easy Alerts & Popups → Configure → Popups.")
             d = {**SHOW_SCHEMA({k: v for k, v in saved.items() if k != "name"}), **d}
             d.setdefault("id", key)
         d = {**hub.defaults(), **d}  # the admin page's defaults (duration, snooze, priority) for what isn't given
@@ -208,3 +208,16 @@ def async_register(hass: HomeAssistant) -> None:
 
     hass.services.async_register(DOMAIN, "show", show, schema=SHOW_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "close", close, schema=CLOSE_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
+
+    # The names before the rename (easy_alert_popups.show / .close) keep working, and Repairs says to update
+    def old(handler):
+        async def run(call: ServiceCall) -> ServiceResponse:
+            from homeassistant.helpers import issue_registry as ir  # noqa: PLC0415
+
+            ir.async_create_issue(hass, DOMAIN, ISSUE_OLD_ACTION, is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                                  translation_key=ISSUE_OLD_ACTION, translation_placeholders={"old": OLD_DOMAIN, "new": DOMAIN})
+            return await handler(call)
+        return run
+
+    hass.services.async_register(OLD_DOMAIN, "show", old(show), schema=SHOW_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
+    hass.services.async_register(OLD_DOMAIN, "close", old(close), schema=CLOSE_SCHEMA, supports_response=SupportsResponse.OPTIONAL)

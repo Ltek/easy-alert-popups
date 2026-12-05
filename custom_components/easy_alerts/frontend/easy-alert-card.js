@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.01.74
+// Version: v2026.12.05.75
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.01.74";
+const CARD_VERSION = "2026.12.05.75";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2820,9 +2820,9 @@ const _ATC_OVERLAY = (() => {
     if (Math.abs((_camRatios[eid] || 0) - r) < 0.02) return;
     _camRatios[eid] = r;
     try { localStorage.setItem(_CAM_RATIO_KEY, JSON.stringify(_camRatios)); } catch (_) {}
-    if (_eapOn) _eapSend({ type: "easy_alert_popups/shape", entity_id: eid, ratio: r }); // for every device
+    if (_eapOn) _eapSend({ type: `${_eapPfx}/shape`, entity_id: eid, ratio: r }); // for every device
   }
-  /** Shapes from Easy Alert Popups (learned on any device). */
+  /** Shapes from Easy Alerts & Popups (learned on any device). */
   function _camRatiosMerge(shapes) {
     let changed = false;
     for (const [eid, r] of Object.entries(shapes || {})) {
@@ -3008,8 +3008,8 @@ const _ATC_OVERLAY = (() => {
     if (!_pp) return;
     const replacing = how === "replaced";
     const p = _pp;
-    // Easy Alert Popups: say how it was closed (its easy_alert_popups_closed event; close everywhere if asked)
-    if (p.cfg?.__eapId && how !== "snooze") _eapSend({ type: "easy_alert_popups/closed", popup_id: p.cfg.__eapId, how, device_id: _deviceId() });
+    // Easy Alerts & Popups: say how it was closed (its easy_alert_popups_closed event; close everywhere if asked)
+    if (p.cfg?.__eapId && how !== "snooze") _eapSend({ type: `${_eapPfx}/closed`, popup_id: p.cfg.__eapId, how, device_id: _deviceId() });
     clearTimeout(p.timer); clearInterval(p.hassPoll);
     try { _ppLearnShapes(p); clearInterval(p.learnT1); p.fitRo?.disconnect(); window.removeEventListener("resize", p.fitOnResize); } catch (_) {}
     try { document.removeEventListener("keydown", p.onKey, true); } catch (_) {}
@@ -3076,7 +3076,7 @@ const _ATC_OVERLAY = (() => {
     const panel = root.querySelector(".eac-pp-panel");
     panel.style.width = w; panel.style.maxWidth = w; if (h) panel.style.height = h;
     if (title) panel.querySelector(".eac-pp-title").textContent = title;
-    if (cfg.__eapSnooze?.key) { // Easy Alert Popups: mute this popup for a while, on every screen
+    if (cfg.__eapSnooze?.key) { // Easy Alerts & Popups: mute this popup for a while, on every screen
       const z = document.createElement("button");
       z.className = "eac-pp-snooze" + (title ? "" : " eac-pp-float eac-pp-float2");
       const mins = Number(cfg.__eapSnooze.minutes) || 30;
@@ -3084,7 +3084,7 @@ const _ATC_OVERLAY = (() => {
       z.textContent = `💤 ${mins >= 60 && mins % 60 === 0 ? `${mins / 60} h` : `${mins} min`}`;
       z.addEventListener("click", (e) => {
         e.stopPropagation();
-        _eapSend({ type: "easy_alert_popups/snooze", key: cfg.__eapSnooze.key, minutes: mins, popup_id: cfg.__eapId || "", device_id: _deviceId() });
+        _eapSend({ type: `${_eapPfx}/snooze`, key: cfg.__eapSnooze.key, minutes: mins, popup_id: cfg.__eapId || "", device_id: _deviceId() });
         _ppClose("snooze");
       });
       (title ? panel.querySelector(".eac-pp-head") : panel).appendChild(z);
@@ -3374,7 +3374,7 @@ const _ATC_OVERLAY = (() => {
   // and an ordinary alert instead). No secrets in the event: every admin browser receives it.
   const PUSH_EVENT = "easy_alert_show";
   let _pushConn = null, _pushUnsub = null;
-  // ── Easy Alert Popups (the integration): its own channel, for any login ──────
+  // ── Easy Alerts & Popups (the integration): its own channel, for any login ──────
   // Each page subscribes once per connection, saying which device it is. While the integration answers, it's the
   // one way popups arrive (the events below are then ignored, so nothing shows twice).
   let _eapConn = null, _eapOn = false;
@@ -3392,7 +3392,7 @@ const _ATC_OVERLAY = (() => {
   function _deviceLabel() {
     try { return (localStorage.getItem(_EAP_NAME_KEY) || "").trim().slice(0, 64) || _deviceName(); } catch (_) { return _deviceName(); }
   }
-  // Snoozes and dismissals, kept by Easy Alert Popups for every screen and login (Home Assistant's events, used
+  // Snoozes and dismissals, kept by Easy Alerts & Popups for every screen and login (Home Assistant's events, used
   // without it, only reach admins). A page that opens gets the current state with its hello.
   function _syncStateMerge(st) {
     try {
@@ -3430,6 +3430,9 @@ const _ATC_OVERLAY = (() => {
   // (re)connect, and while it's refused, try again (5 s, then up to every 60 s). A page left open (a wall tablet)
   // comes back by itself.
   let _eapUnsub = null, _eapRetry = null, _eapTries = 0, _eapReadyConn = null;
+  // The integration's name: easy_alerts (Easy Alerts & Popups), easy_alert_popups before 2026.12.05. Each refused
+  // subscribe tries the other name, so the card works with either version.
+  let _eapPfx = "easy_alerts";
   function _eapOnMessage(m) {
     try {
       if (m?.type === "hello") {
@@ -3460,16 +3463,19 @@ const _ATC_OVERLAY = (() => {
     clearTimeout(_eapRetry); _eapRetry = null;
     if (_eapUnsub) { const u = _eapUnsub; _eapUnsub = null; Promise.resolve(u).then((f) => { try { f?.(); } catch (_) {} }).catch(() => {}); }
     const p = conn.subscribeMessage(_eapOnMessage,
-      { type: "easy_alert_popups/subscribe", device_id: _deviceId(), device_name: _deviceLabel(), card_version: CARD_VERSION },
+      { type: `${_eapPfx}/subscribe`, device_id: _deviceId(), device_name: _deviceLabel(), card_version: CARD_VERSION },
       { resubscribe: false });
     _eapUnsub = p;
     p.catch(() => {
       if (_eapUnsub === p) _eapUnsub = null;
       _eapOn = false;
-      // Not there (yet): the integration loading after a restart, or not installed. Ask again later.
+      // Not there (yet): the integration loading after a restart, an older version, or not installed. Ask again
+      // later, under the other name.
+      _eapPfx = _eapPfx === "easy_alerts" ? "easy_alert_popups" : "easy_alerts";
       _eapTries++;
       const wait = Math.min(60000, 5000 * _eapTries);
-      _eapRetry = setTimeout(() => { if (_eapConn === conn && conn.connected !== false) _eapSubscribe(conn); }, wait);
+      // The second name is tried at once; then the wait grows
+      _eapRetry = setTimeout(() => { if (_eapConn === conn && conn.connected !== false) _eapSubscribe(conn); }, _eapTries % 2 ? 0 : wait);
     });
   }
   function _eapEnsure(hass, force = false) {
@@ -3527,7 +3533,7 @@ const _ATC_OVERLAY = (() => {
     }
     const line = `📱 ${_deviceLabel()}, ${hass.user?.name || "?"}${hass.user?.is_admin ? " (admin)" : ""}: v${CARD_VERSION}, ` +
       `${cards.length} overlay card(s)${cards.length ? ": " + cards.join("; ") : ""}; watcher ${_watchInterval ? "running" : "off"}` +
-      `${_ppOpen() ? ", popup open" : ""}, Easy Alert Popups ${_eapOn ? "on" : "off"}, page ${window.location?.pathname || "?"}`;
+      `${_ppOpen() ? ", popup open" : ""}, Easy Alerts & Popups ${_eapOn ? "on" : "off"}, page ${window.location?.pathname || "?"}`;
     hass.callService("todo", "add_item", { entity_id: todo, item: line.slice(0, 250) }).catch(() => {});
   }
   function _onPush(ev, fromIntegration = false) {
@@ -3539,7 +3545,7 @@ const _ATC_OVERLAY = (() => {
       if (users.length && !users.some((u) => u === hass?.user?.name || u === hass?.user?.id)) return;
     }
     // An event can arrive twice (a retrying automation, two pages of the same login): shown once within 10 s.
-    // A message from Easy Alert Popups is one per action call, so it always shows (an open popup that's the
+    // A message from Easy Alerts & Popups is one per action call, so it always shows (an open popup that's the
     // same just starts its time over).
     if (!fromIntegration && _isDupe("push:" + JSON.stringify(d))) return;
     const base = {
@@ -4191,7 +4197,7 @@ const _ATC_OVERLAY = (() => {
     _prepCard: (card, hass) => Promise.resolve(_ppPrepCard(card, hass)),
     _report: (ev) => _onReport(ev),
     _viewCard: (hass, ref) => _viewCard(hass, ref),
-    // This device's name for Easy Alert Popups' devices: target (editor, Overlay page)
+    // This device's name for Easy Alerts & Popups' devices: target (editor, Overlay page)
     deviceName: () => { try { return localStorage.getItem(_EAP_NAME_KEY) || ""; } catch (_) { return ""; } },
     defaultDeviceName: () => _deviceName(),
     setDeviceName: (name) => {
@@ -4202,8 +4208,8 @@ const _ATC_OVERLAY = (() => {
       } catch (_) {}
     },
     integrationOn: () => _eapOn,
-    /** Send a snooze / dismiss through Easy Alert Popups; false when it isn't there (use the event). */
-    syncSend: (data) => { if (!_eapOn || !_eapConn) return false; _eapSend({ type: "easy_alert_popups/sync", data }); return true; },
+    /** Send a snooze / dismiss through Easy Alerts & Popups; false when it isn't there (use the event). */
+    syncSend: (data) => { if (!_eapOn || !_eapConn) return false; _eapSend({ type: `${_eapPfx}/sync`, data }); return true; },
     closePopup: () => _ppClose(),
     popupOpen: () => _ppOpen(),
     // Editor "Test overlay": paint the real banner now with this config, for one alert or a
@@ -6287,7 +6293,7 @@ class EasyAlertCard extends LitElement {
 
   /** Fire an ack broadcast for other card instances on other devices. */
   _fireSyncEvent(action, payload = {}) {
-    // Easy Alert Popups shares it with every screen and login; without it, an event reaches admins only
+    // Easy Alerts & Popups shares it with every screen and login; without it, an event reaches admins only
     try { if (_ATC_OVERLAY.syncSend({ deviceId: this._deviceId, action, ...payload })) return; } catch (_) {}
     if (!this._hass?.connection) return;
     // Same admin-only restriction as _subscribeSyncEvents applies to fire_event.

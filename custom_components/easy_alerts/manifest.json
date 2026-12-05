@@ -1,6 +1,6 @@
 {
-  "domain": "easy_alert_popups",
-  "name": "Easy Alert Popups",
+  "domain": "easy_alerts",
+  "name": "Easy Alerts & Popups",
   "after_dependencies": [
     "frontend",
     "lovelace",
@@ -20,5 +20,5 @@
   "issue_tracker": "https://github.com/Ltek/easy-alert-popups/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "2026.12.04.9"
+  "version": "2026.12.05.10"
 }

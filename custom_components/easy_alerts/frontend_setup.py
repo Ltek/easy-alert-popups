@@ -2,7 +2,7 @@
 
 - The card and its editor are served by a view with ``Cache-Control: no-cache`` and an ETag, so every device asks
   for a newer copy on each load (a quick 304 when nothing changed).
-- A copy goes to ``<config>/www/easy_alert_popups/`` so ``/local`` serves it from Home Assistant's start, before
+- A copy goes to ``<config>/www/easy_alerts/`` so ``/local`` serves it from Home Assistant's start, before
   integrations load (a dashboard opened while HA starts still gets the card).
 - The card is a Dashboard resource whose URL carries the build, so an update changes the URL and devices load it.
   After a HACS update without a restart, the next page that connects notices the new files and refreshes all this.
@@ -29,6 +29,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
 from .const import (
+    OLD_DOMAIN,
     PANEL_FILE,
     CARD_FILE,
     CARD_URL,
@@ -111,7 +112,7 @@ def _serves_local(hass: HomeAssistant) -> bool:
 
 
 def copy_to_www(www: str) -> bool:
-    """Copy the card and editor to <config>/www/easy_alert_popups/ (only what changed). True when /local serves them
+    """Copy the card and editor to <config>/www/easy_alerts/ (only what changed). True when /local serves them
     now: HA serves www only if the folder was there when it started."""
     import os  # noqa: PLC0415
 
@@ -138,7 +139,7 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
                 hass.http.register_view(FileView(name))
             data["views"] = True
         except Exception as err:  # noqa: BLE001 - no http (tests): the actions still work
-            _LOGGER.warning("Easy Alert Popups: frontend files not served: %s", err)
+            _LOGGER.warning("Easy Alerts & Popups: frontend files not served: %s", err)
             return
     try:
         bust = int((FRONTEND / CARD_FILE).stat().st_mtime)
@@ -148,7 +149,7 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
     try:
         await hass.async_add_executor_job(copy_to_www, hass.config.path("www"))
     except Exception as err:  # noqa: BLE001 - our own URL still works
-        _LOGGER.debug("Easy Alert Popups: card not copied to www: %s", err)
+        _LOGGER.debug("Easy Alerts & Popups: card not copied to www: %s", err)
     # Only use /local when Home Assistant really serves it now (it registers /local only if www existed when it
     # started): a /local URL that 404s means no card on any device.
     local = _serves_local(hass)
@@ -158,7 +159,7 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
     try:
         separate = await _ensure_resource(hass, card_url, ours)
     except Exception as err:  # noqa: BLE001
-        _LOGGER.debug("Easy Alert Popups: card resource not set: %s", err)
+        _LOGGER.debug("Easy Alerts & Popups: card resource not set: %s", err)
         separate = None
     data["card_url"] = None if separate else card_url
     loader_url = f"{LOADER_URL}?v={VERSION}&m={bust}&card={'' if separate else quote(card_url, safe='/')}"
@@ -171,7 +172,7 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
             frontend.add_extra_js_url(hass, loader_url)
             data["loader"] = loader_url
     except Exception as err:  # noqa: BLE001 - no frontend (tests, safe mode)
-        _LOGGER.warning("Easy Alert Popups: page loader not added: %s", err)
+        _LOGGER.warning("Easy Alerts & Popups: page loader not added: %s", err)
 
 
 async def async_refresh_frontend(hass: HomeAssistant) -> None:
@@ -188,7 +189,7 @@ async def async_refresh_frontend(hass: HomeAssistant) -> None:
     lock = data.setdefault("lock", asyncio.Lock())
     async with lock:
         if mtime != data.get("bust"):
-            _LOGGER.info("Easy Alert Popups: the bundled card changed; updating its copy and resource")
+            _LOGGER.info("Easy Alerts & Popups: the bundled card changed; updating its copy and resource")
             await async_register_frontend(hass)
 
 
@@ -222,7 +223,8 @@ async def _ensure_resource(hass: HomeAssistant, card_url: str, ours: str) -> boo
         await res.async_load()
         res.loaded = True
     path = lambda i: str(i.get("url", "")).split("?", 1)[0]  # noqa: E731
-    mine = (CARD_URL, f"{LOCAL_URL_BASE}/{CARD_FILE}")
+    mine = (CARD_URL, f"{LOCAL_URL_BASE}/{CARD_FILE}",
+            f"/{OLD_DOMAIN}/{CARD_FILE}", f"/local/{OLD_DOMAIN}/{CARD_FILE}")  # and the ones from before the rename
     items = list(res.async_items())
     ours_items = [i for i in items if path(i) in mine]
     other = [i for i in items if path(i) not in mine and path(i).rsplit("/", 1)[-1] == CARD_FILE]
@@ -232,7 +234,7 @@ async def _ensure_resource(hass: HomeAssistant, card_url: str, ours: str) -> boo
             for i in ours_items:
                 await res.async_delete_item(i["id"])
             ir.async_delete_issue(hass, DOMAIN, ISSUE_STALE_CARD)
-            _LOGGER.info("Easy Alert Popups: using the separately installed Easy Alert Card %s (%s)", sep_v, path(other[0]))
+            _LOGGER.info("Easy Alerts & Popups: using the separately installed Easy Alert Card %s (%s)", sep_v, path(other[0]))
             return True
         # Older (or unreadable): ours wins. Its resource is taken out, so the card never loads twice.
         for i in other:
@@ -242,7 +244,7 @@ async def _ensure_resource(hass: HomeAssistant, card_url: str, ours: str) -> boo
             translation_key=ISSUE_STALE_CARD,
             translation_placeholders={"theirs": sep_v or "unknown", "ours": ours, "path": path(other[0])},
         )
-        _LOGGER.warning("Easy Alert Popups: the separate Easy Alert Card (%s) is older than the bundled %s; using "
+        _LOGGER.warning("Easy Alerts & Popups: the separate Easy Alert Card (%s) is older than the bundled %s; using "
                         "the bundled one", sep_v or "unknown version", ours)
     else:
         ir.async_delete_issue(hass, DOMAIN, ISSUE_STALE_CARD)

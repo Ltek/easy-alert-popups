@@ -1,17 +1,22 @@
-"""Constants for Easy Alert Popups."""
+"""Constants for Easy Alerts & Popups."""
 
 from __future__ import annotations
 
 from typing import Final
 
-DOMAIN: Final = "easy_alert_popups"
-VERSION: Final = "2026.12.04.9"
+DOMAIN: Final = "easy_alerts"
+# The name before 2026.12.05 (Easy Alert Popups): its actions, page commands and storage still work / are imported
+OLD_DOMAIN: Final = "easy_alert_popups"
+OLD_STORE_KEY: Final = f"{OLD_DOMAIN}.devices"
+ISSUE_OLD_ACTION: Final = "old_action_name"
+ISSUE_MIGRATED: Final = "migrated_from_easy_alert_popups"
+VERSION: Final = "2026.12.05.10"
 
 # The bundled card and the small loader on every page
 CARD_FILE: Final = "easy-alert-card.js"
-LOADER_FILE: Final = "easy-alert-popups-loader.js"
-PANEL_FILE: Final = "easy-alert-popups-panel.js"
-PANEL_URL_PATH: Final = "easy-alert-popups"
+LOADER_FILE: Final = "easy-alerts-loader.js"
+PANEL_FILE: Final = "easy-alerts-panel.js"
+PANEL_URL_PATH: Final = "easy-alerts"
 URL_BASE: Final = f"/{DOMAIN}"
 CARD_URL: Final = f"{URL_BASE}/{CARD_FILE}"
 LOADER_URL: Final = f"{URL_BASE}/{LOADER_FILE}"
@@ -34,8 +39,9 @@ WS_SNOOZE: Final = f"{DOMAIN}/snooze"
 
 # Fired when a popup is closed on a screen
 EVENT_CLOSED: Final = f"{DOMAIN}_closed"
+OLD_EVENT_CLOSED: Final = f"{OLD_DOMAIN}_closed"  # fired too, for automations written before the rename
 
 # The separately installed Easy Alert Card, if any (HACS): its version is compared with the bundled one
-WWW_DIR: Final = DOMAIN   # <config>/www/easy_alert_popups: a copy served at /local from HA's start
+WWW_DIR: Final = DOMAIN   # <config>/www/easy_alerts: a copy served at /local from HA's start
 LOCAL_URL_BASE: Final = f"/local/{WWW_DIR}"
 ISSUE_STALE_CARD: Final = "stale_card"

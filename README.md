@@ -1,6 +1,6 @@
-# Easy Alert Popups (Ltek)
+# Easy Alerts & Popups (Ltek)
 
-<img src="custom_components/easy_alert_popups/brand/icon.png" alt="Easy Alert Popups" width="128">
+<img src="custom_components/easy_alerts/brand/icon.png" alt="Easy Alerts & Popups" width="128">
 
 Pushes popups and banners onto every open Home Assistant screen: wall tablets, phones and PCs, for **any login,
 admin or not**. A popup can be any cards, live cameras, or a whole **dashboard view** you design in the normal
@@ -14,8 +14,8 @@ don't have to add the card to a dashboard: the integration loads it on every pag
 ## Install
 
 1. HACS → ⋮ → Custom repositories → add `https://github.com/Ltek/easy-alert-popups` as an **Integration**, then
-   download **Easy Alert Popups (Ltek)**. Restart Home Assistant.
-2. Settings → Devices & services → Add integration → **Easy Alert Popups**. There are no settings to fill in.
+   download **Easy Alerts & Popups (Ltek)**. Restart Home Assistant.
+2. Settings → Devices & services → Add integration → **Easy Alerts & Popups**. There are no settings to fill in.
 3. Reload Home Assistant on each device (or restart the Companion app / Kiosk Satellite).
 
 You don't need Easy Alert Card installed on its own: the integration includes it (the card and its editor) and
@@ -23,10 +23,25 @@ keeps it up to date on every device. If you do have it installed separately, the
 one when it's the same or newer, else the bundled one, with a notice in Settings → Repairs to update or remove the
 separate one. The card never loads twice.
 
-## The Easy Alert Popups page
+## Updating from Easy Alert Popups
 
-Everything is set up on one admin page: **Easy Alert Popups** in the sidebar, or Settings → Devices & services →
-Easy Alert Popups → **Configure** (⚙). Admins only.
+This integration was called **Easy Alert Popups** (`easy_alert_popups`) until 2026-12-05. To Home Assistant the new
+name is a new integration, so after the update:
+
+1. Restart Home Assistant.
+2. Settings → Devices & services → Add integration → **Easy Alerts & Popups**.
+3. It moves your popups, device names, snoozes and settings over, removes the old Easy Alert Popups entry, and says
+   in Settings → Repairs to restart once more. Restart, then reload your screens (a wall tablet too).
+4. Change `easy_alert_popups.show` / `.close` to `easy_alerts.show` / `.close` in your automations and scripts, and
+   the event `easy_alert_popups_closed` to `easy_alerts_closed`. The old names still work for now; Repairs reminds
+   you while an automation uses them.
+
+If the folder `custom_components/easy_alert_popups` is still there afterwards, you can delete it.
+
+## The Easy Alerts & Popups page
+
+Everything is set up on one admin page: **Easy Alerts & Popups** in the sidebar, or Settings → Devices & services →
+Easy Alerts & Popups → **Configure** (⚙). Admins only.
 
 - **Popups**: the popups you've defined, each with **▶ Here** (show it on this screen only), **Send** (to its own
   targets) and **Edit**. The editor picks a dashboard view from a searchable list of your dashboards, or takes cards
@@ -45,7 +60,7 @@ popups** at `eac-popups`; it can be hidden from the sidebar), add a view with a 
 cards on it. Then, in an automation:
 
 ```yaml
-- action: easy_alert_popups.show
+- action: easy_alerts.show
   data:
     title: "{{ now().strftime('%I:%M %p') }}"
     view: eac-popups/doorbell
@@ -54,7 +69,7 @@ cards on it. Then, in an automation:
 Each screen reads the view when the popup comes, so an edit shows the next time. Or give the cards in the action:
 
 ```yaml
-- action: easy_alert_popups.show
+- action: easy_alerts.show
   data:
     title: Front door
     card:
@@ -104,7 +119,7 @@ at exactly the picture's size from the first time.
 ✕, a tap outside, Escape, or after `duration`. A newer popup replaces the open one. From an automation:
 
 ```yaml
-- action: easy_alert_popups.close
+- action: easy_alerts.close
   data:
     users: [Kitchen]   # optional, like devices
 ```
@@ -112,25 +127,25 @@ at exactly the picture's size from the first time.
 A button in the popup can close it with `tap_action: { action: fire-dom-event, easy_alert: close }`. Give `id` to
 close only that popup.
 
-When a popup is closed, Home Assistant gets the event **`easy_alert_popups_closed`** with `popup_id`, `view`,
+When a popup is closed, Home Assistant gets the event **`easy_alerts_closed`** with `popup_id`, `view`,
 `how` (`button`, `tap_outside`, `escape`, `timer`, `replaced`, `action`, `snooze`), the `user` and the `device`.
 For example, to stop the doorbell popup for 5 minutes once someone has looked:
 
 ```yaml
 triggers:
   - trigger: event
-    event_type: easy_alert_popups_closed
+    event_type: easy_alerts_closed
     event_data: {popup_id: doorbell}
 ```
 
 ## Popups defined once
 
-On the Easy Alert Popups page → **Popups** → **New popup**: give it a name (`doorbell`), what it shows (a dashboard
+On the Easy Alerts & Popups page → **Popups** → **New popup**: give it a name (`doorbell`), what it shows (a dashboard
 view, cards, or a message for a banner) and how it behaves (title, priority, duration, snooze, close everywhere, who
 gets it, phones). Then an automation needs only:
 
 ```yaml
-- action: easy_alert_popups.show
+- action: easy_alerts.show
   data:
     popup: doorbell
 ```
@@ -142,7 +157,7 @@ work without more setup.
 
 ## Devices
 
-Name your devices once, from any computer: the Easy Alert Popups page → **Devices** lists every device that has
+Name your devices once, from any computer: the Easy Alerts & Popups page → **Devices** lists every device that has
 opened Home Assistant (what it calls itself, its login, when it was last seen). Type a name (for example
 `kitchen-tablet`). Then `devices: [kitchen-tablet]` reaches only that device, even when
 others use the same login. A kiosk tablet needs nothing on the tablet itself. (On a device you can also set the

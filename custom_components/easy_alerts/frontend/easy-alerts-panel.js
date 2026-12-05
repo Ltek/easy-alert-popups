@@ -1,9 +1,9 @@
-// Easy Alert Popups: the admin page (Settings → Devices & services → Easy Alert Popups → Configure, the sidebar
-// item, or /easy-alert-popups). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
+// Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
+// item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.04.9
+// Version: v2026.12.05.10
 
-const DOMAIN = "easy_alert_popups";
+const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
 const ICON = {
   menu: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>',
@@ -171,7 +171,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     this._main.innerHTML = `
       <div class="top">
         ${this._narrow ? `<button class="icon menu" data-act="menu" title="Menu">${ICON.menu}</button>` : ""}
-        <div class="title">Easy Alert Popups</div>
+        <div class="title">Easy Alerts & Popups</div>
         <div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${this._tab === k ? "on" : ""}" data-act="tab" data-v="${k}">${l}</button>`).join("")}</div>
       </div>
       ${this._msg ? `<div class="msg ${this._msg.err ? "err" : ""}">${esc(this._msg.text)}<button class="icon" data-act="msg-x">✕</button></div>` : ""}
@@ -328,7 +328,7 @@ data:
   _renderDevices() {
     const ds = this._state.devices || [];
     return `
-      <div class="muted">Every device that has opened Home Assistant with Easy Alert Popups. Name one to send popups
+      <div class="muted">Every device that has opened Home Assistant with Easy Alerts & Popups. Name one to send popups
         to it alone (<code>devices: [kitchen-tablet]</code>), even when others use the same login. ${this._state.open_screens} screen(s) open now.</div>
       ${ds.length ? `<table class="tbl"><thead><tr><th>Name</th><th>Calls itself</th><th>Login</th><th>Card</th><th>Seen</th><th></th></tr></thead><tbody>
         ${ds.map((d) => `<tr>
@@ -366,8 +366,8 @@ data:
     const st = this._state, d = st.settings?.defaults || {};
     return `
       <h3>Sidebar</h3>
-      <label class="check"><input type="checkbox" data-set="sidebar" ${st.settings?.sidebar ? "checked" : ""}> Show Easy Alert Popups in the sidebar</label>
-      <div class="muted">Hidden, this page is still at Settings → Devices &amp; services → Easy Alert Popups → Configure.</div>
+      <label class="check"><input type="checkbox" data-set="sidebar" ${st.settings?.sidebar ? "checked" : ""}> Show Easy Alerts & Popups in the sidebar</label>
+      <div class="muted">Hidden, this page is still at Settings → Devices &amp; services → Easy Alerts & Popups → Configure.</div>
       <h3>Defaults</h3>
       <div class="muted">For every popup and action that doesn't set its own.</div>
       <div class="cols">
@@ -379,7 +379,7 @@ data:
       <h3>Easy Alert Card</h3>
       <div>Version <b>${esc(st.card_version)}</b> ${st.card_source === "bundled" ? "(the copy included here)" : "(a separately installed copy, same or newer)"}.</div>
       ${st.stale_card ? `<div class="msg err">A separately installed Easy Alert Card (${esc(st.stale_card.theirs)}) is older, so the included one is used. Remove it in HACS, or update it. <a href="/config/repairs" target="_top">Repairs</a></div>` : ""}
-      <div class="muted">Easy Alert Popups ${esc(st.version)}.</div>`;
+      <div class="muted">Easy Alerts & Popups ${esc(st.version)}.</div>`;
   }
 
   // ── Preview ───────────────────────────────────────────────────────────────
@@ -518,7 +518,7 @@ data:
     if (act === "copy") { try { await navigator.clipboard.writeText(this._root.querySelector(".code").textContent); this._toast("Copied."); } catch (_) { this._toast("Couldn't copy: select the text instead.", true); } return; }
     if (act === "dev-test") {
       try { const r = await this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "show", return_response: true,
-        service_data: { message: "Test from Easy Alert Popups", title: "This device", theme: "info", devices: [v] } });
+        service_data: { message: "Test from Easy Alerts & Popups", title: "This device", theme: "info", devices: [v] } });
         this._toast(r?.response?.screens ? "A test banner is showing on that device." : (r?.response?.reason || "It isn't open now."), !r?.response?.screens);
       } catch (err) { this._toast(err?.message || String(err), true); }
       return;
@@ -732,4 +732,4 @@ const STYLE = `
   }
 `;
 
-if (!customElements.get("easy-alert-popups-panel")) customElements.define("easy-alert-popups-panel", EasyAlertPopupsPanel);
+if (!customElements.get("easy-alerts-panel")) customElements.define("easy-alerts-panel", EasyAlertPopupsPanel);

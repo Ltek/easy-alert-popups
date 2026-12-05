@@ -1,4 +1,4 @@
-// Easy Alert Popups: loads on every Home Assistant page (an extra frontend module, under 2 KB).
+// Easy Alerts & Popups: loads on every Home Assistant page (an extra frontend module, under 2 KB).
 // If the page has Easy Alert Card's code (a dashboard loaded it), that code receives the popups itself. Otherwise
 // (a page with no dashboard, such as Settings) this loads the card's code once, which then subscribes.
 (async () => {
@@ -10,5 +10,5 @@
   if (!ha()?.hass?.connection) return;
   await new Promise((r) => setTimeout(r, 1500)); // a dashboard loads the card by then
   if (window.__easyAlertShared || customElements.get("easy-alert-card")) return;
-  try { if (card) await import(card); } catch (e) { console.warn("Easy Alert Popups: card not loaded", e); }
+  try { if (card) await import(card); } catch (e) { console.warn("Easy Alerts & Popups: card not loaded", e); }
 })();

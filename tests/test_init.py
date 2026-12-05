@@ -1,4 +1,4 @@
-"""Tests for Easy Alert Popups: setup, the channel, targets, the actions, the device list."""
+"""Tests for Easy Alerts & Popups: setup, the channel, targets, the actions, the device list."""
 
 from __future__ import annotations
 
@@ -12,15 +12,15 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
 
-from custom_components.easy_alert_popups.const import DOMAIN
-from custom_components.easy_alert_popups.hub import Hub, Screen
+from custom_components.easy_alerts.const import DOMAIN
+from custom_components.easy_alerts.hub import Hub, Screen
 
 
 async def _setup(hass: HomeAssistant, entry: bool = True) -> MockConfigEntry | None:
     assert await async_setup_component(hass, DOMAIN, {})
     if not entry:
         return None
-    e = MockConfigEntry(domain=DOMAIN, title="Easy Alert Popups", data={})
+    e = MockConfigEntry(domain=DOMAIN, title="Easy Alerts & Popups", data={})
     e.add_to_hass(hass)
     assert await hass.config_entries.async_setup(e.entry_id)
     await hass.async_block_till_done()
@@ -41,7 +41,7 @@ async def test_config_flow_once(hass: HomeAssistant) -> None:
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert r["type"] == "form"
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {})
-    assert r["type"] == "create_entry" and r["title"] == "Easy Alert Popups"
+    assert r["type"] == "create_entry" and r["title"] == "Easy Alerts & Popups"
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert r["type"] == "abort" and r["reason"] == "single_instance_allowed"
 
@@ -144,7 +144,7 @@ async def test_card_and_loader_registered(hass: HomeAssistant, monkeypatch) -> N
     """The page loader is an extra module (every page); it carries the card's URL to load when no dashboard did."""
     from homeassistant.components import frontend  # noqa: PLC0415
 
-    from custom_components.easy_alert_popups import frontend_setup  # noqa: PLC0415
+    from custom_components.easy_alerts import frontend_setup  # noqa: PLC0415
 
     added: list[str] = []
     views: list[str] = []
@@ -154,14 +154,14 @@ async def test_card_and_loader_registered(hass: HomeAssistant, monkeypatch) -> N
     hass.data[f"{DOMAIN}_frontend"].pop("views", None)
     hass.http = type("H", (), {"register_view": staticmethod(lambda v: views.append(v.url))})()
     await frontend_setup.async_register_frontend(hass)
-    assert set(views) == {"/easy_alert_popups/easy-alert-card.js", "/easy_alert_popups/easy-alert-card-editor.js",
-                          "/easy_alert_popups/easy-alert-popups-loader.js", "/easy_alert_popups/easy-alert-popups-panel.js"}, "editor and page served too"
-    loader = [u for u in added if "easy-alert-popups-loader.js" in u]
+    assert set(views) == {"/easy_alerts/easy-alert-card.js", "/easy_alerts/easy-alert-card-editor.js",
+                          "/easy_alerts/easy-alerts-loader.js", "/easy_alerts/easy-alerts-panel.js"}, "editor and page served too"
+    loader = [u for u in added if "easy-alerts-loader.js" in u]
     assert len(loader) == 1, added
-    assert "card=/easy_alert_popups/easy-alert-card.js" in loader[0], ("no /local in tests: our own URL", loader[0])
+    assert "card=/easy_alerts/easy-alert-card.js" in loader[0], ("no /local in tests: our own URL", loader[0])
     await frontend_setup.async_register_frontend(hass)
     assert len([u for u in added if "loader" in u]) == 1, "a reload keeps one loader"
-    assert (Path(hass.config.path("www")) / "easy_alert_popups" / "easy-alert-card-editor.js").is_file(), "copied to www"
+    assert (Path(hass.config.path("www")) / "easy_alerts" / "easy-alert-card-editor.js").is_file(), "copied to www"
 
 
 class _Res:
@@ -195,14 +195,14 @@ async def test_newer_card_wins(hass: HomeAssistant, monkeypatch) -> None:
     from homeassistant.components.lovelace.const import LOVELACE_DATA  # noqa: PLC0415
     from homeassistant.helpers import issue_registry as ir  # noqa: PLC0415
 
-    from custom_components.easy_alert_popups.frontend_setup import _ensure_resource  # noqa: PLC0415
+    from custom_components.easy_alerts.frontend_setup import _ensure_resource  # noqa: PLC0415
 
     monkeypatch.setattr(resources, "ResourceStorageCollection", _Res)
-    from custom_components.easy_alert_popups import frontend_setup  # noqa: PLC0415
+    from custom_components.easy_alerts import frontend_setup  # noqa: PLC0415
 
     res = _Res()
     hass.data[LOVELACE_DATA] = type("L", (), {"resources": res})()
-    ours = "/easy_alert_popups/easy-alert-card.js"
+    ours = "/easy_alerts/easy-alert-card.js"
     assert await _ensure_resource(hass, f"{ours}?v=1", "2026.11.30.68") is False
     assert [i["url"] for i in res.items] == [f"{ours}?v=1"]
     assert await _ensure_resource(hass, f"{ours}?v=2", "2026.11.30.68") is False
@@ -229,8 +229,8 @@ def test_frontend_files_bundled() -> None:
     """The card loads its editor from the file next to it: both must ship (and the loader)."""
     from pathlib import Path  # noqa: PLC0415
 
-    fe = Path(__file__).parent.parent / "custom_components" / "easy_alert_popups" / "frontend"
-    for name in ("easy-alert-card.js", "easy-alert-card-editor.js", "easy-alert-popups-loader.js", "easy-alert-popups-panel.js"):
+    fe = Path(__file__).parent.parent / "custom_components" / "easy_alerts" / "frontend"
+    for name in ("easy-alert-card.js", "easy-alert-card-editor.js", "easy-alerts-loader.js", "easy-alerts-panel.js"):
         assert (fe / name).is_file(), f"{name} missing from frontend/"
     card = (fe / "easy-alert-card.js").read_text(encoding="utf-8")
     assert "./easy-alert-card-editor.js" in card, "the card still loads its editor from the file next to it"
@@ -277,7 +277,7 @@ async def test_snooze_closed_event_close_all(hass: HomeAssistant, hass_ws_client
     from homeassistant.core import callback  # noqa: PLC0415
 
     events = []
-    hass.bus.async_listen("easy_alert_popups_closed", callback(lambda e: events.append(e.data)))
+    hass.bus.async_listen("easy_alerts_closed", callback(lambda e: events.append(e.data)))
     r = await hass.services.async_call(DOMAIN, "show", {"view": "eac-popups/doorbell", "id": "door", "close_all": True,
                                                          "priority": "warning"}, blocking=True, return_response=True)
     assert r == {"screens": 2, "id": "door"}
@@ -404,7 +404,7 @@ async def test_admin_page(hass: HomeAssistant, hass_ws_client, hass_read_only_ac
     monkeypatch.setattr(panel_custom, "async_register_panel", fake_register)
     await _setup(hass)
     assert regs[-1]["config_panel_domain"] == DOMAIN and regs[-1]["require_admin"] is True
-    assert regs[-1]["sidebar_title"] == "Easy Alert Popups" and regs[-1]["frontend_url_path"] == "easy-alert-popups"
+    assert regs[-1]["sidebar_title"] == "Easy Alerts & Popups" and regs[-1]["frontend_url_path"] == "easy-alerts"
     admin = await hass_ws_client(hass)
 
     async def call(**m):
@@ -453,3 +453,46 @@ async def test_admin_page(hass: HomeAssistant, hass_ws_client, hass_read_only_ac
     assert r["result"]["removed"] is True and hass.data[DOMAIN].snooze_list() == []
     r = await call(type=f"{DOMAIN}/admin/popup_delete", name="front")
     assert hass.data[DOMAIN].named == {}
+
+
+async def test_migration_from_easy_alert_popups(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
+    """The rename: Easy Alert Popups' saved data is imported, its entry removed, its action and page commands still
+    work (with a Repairs notice for the action), and its closed event still fires."""
+    from homeassistant.core import callback  # noqa: PLC0415
+    from homeassistant.helpers import issue_registry as ir  # noqa: PLC0415
+
+    hass_storage["easy_alert_popups.devices"] = {"version": 1, "minor_version": 1, "key": "easy_alert_popups.devices",
+        "data": {"devices": {"d-tab": {"name": "Kiosk", "label": "kitchen-tablet", "user": "Kitchen", "last_seen": 1}},
+                 "named": {"doorbell": {"view": "eac-popups/doorbell", "priority": "warning"}},
+                 "settings": {"sidebar": False}, "shapes": {"camera.front": 1.0}}}
+    old = MockConfigEntry(domain="easy_alert_popups", title="Easy Alert Popups", data={})
+    old.add_to_hass(hass)
+    await _setup(hass)
+    hub = hass.data[DOMAIN]
+    assert hub.named["doorbell"]["priority"] == "warning" and hub.devices["d-tab"]["label"] == "kitchen-tablet"
+    assert hub.sidebar is False and hub.shapes == {"camera.front": 1.0}
+    assert hass.config_entries.async_entries("easy_alert_popups") == [], "the old entry is removed"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "migrated_from_easy_alert_popups")
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "easy_alert_popups/subscribe", "device_id": "d-tab", "device_name": "Kiosk"})
+    assert (await client.receive_json())["success"]
+    assert (await client.receive_json())["event"]["type"] == "hello"
+    r = await hass.services.async_call("easy_alert_popups", "show", {"popup": "doorbell", "devices": []},
+                                       blocking=True, return_response=True)
+    assert r["screens"] == 1
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "old_action_name")
+    ev = (await client.receive_json())["event"]
+    assert ev["view"] == "eac-popups/doorbell"
+    events = []
+    hass.bus.async_listen("easy_alert_popups_closed", callback(lambda e: events.append(e.data)))
+    await client.send_json_auto_id({"type": "easy_alert_popups/closed", "popup_id": ev["popup_id"], "how": "button", "device_id": "d-tab"})
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert events and events[0]["how"] == "button", "the old closed event still fires"
+
+
+async def test_no_migration_without_old(hass: HomeAssistant) -> None:
+    from homeassistant.helpers import issue_registry as ir  # noqa: PLC0415
+
+    await _setup(hass)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "migrated_from_easy_alert_popups") is None

@@ -9,7 +9,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
-from .const import DOMAIN, EVENT_CLOSED, VERSION, WS_CLOSED, WS_DEVICES, WS_SHAPE, WS_SNOOZE, WS_SUBSCRIBE
+from .const import DOMAIN, EVENT_CLOSED, OLD_DOMAIN, OLD_EVENT_CLOSED, VERSION, WS_CLOSED, WS_DEVICES, WS_SHAPE, WS_SNOOZE, WS_SUBSCRIBE
 from .hub import Hub, Screen
 
 _HOW = ["button", "tap_outside", "escape", "timer", "replaced", "action", "snooze", "other"]
@@ -19,6 +19,12 @@ _HOW = ["button", "tap_outside", "escape", "timer", "replaced", "action", "snooz
 def async_register(hass: HomeAssistant) -> None:
     for cmd in (ws_subscribe, ws_devices, ws_device_label, ws_closed, ws_shape, ws_snooze, ws_sync):
         websocket_api.async_register_command(hass, cmd)
+    # Pages still running a card from before the rename send the old command names: they keep working (and the
+    # hello tells them a newer card is there, so they reload once)
+    for cmd in (ws_subscribe, ws_closed, ws_shape, ws_snooze, ws_sync):
+        old = cmd._ws_command.replace(f"{DOMAIN}/", f"{OLD_DOMAIN}/", 1)  # noqa: SLF001
+        schema = cmd._ws_schema.extend({vol.Required("type"): old})  # noqa: SLF001
+        websocket_api.async_register_command(hass, old, cmd, schema)
 
 
 def _hub(hass: HomeAssistant) -> Hub:
@@ -95,12 +101,12 @@ def ws_device_label(hass: HomeAssistant, connection: websocket_api.ActiveConnect
 )
 @callback
 def ws_closed(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """A page closed a popup: fire easy_alert_popups_closed, and close it everywhere if it was sent that way."""
+    """A page closed a popup: fire easy_alerts_closed, and close it everywhere if it was sent that way."""
     hub = _hub(hass)
     user = connection.user
     pid = msg["popup_id"]
     info = hub.popups.get(pid, {})
-    hass.bus.async_fire(EVENT_CLOSED, {
+    _fire_closed(hass, {
         "popup_id": pid, "how": msg["how"], "view": info.get("view"),
         "user": user.name if user else None, "user_id": user.id if user else None,
         "device": hub.label(msg["device_id"]) or None, "device_id": msg["device_id"] or None,
@@ -147,7 +153,7 @@ def ws_snooze(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     user = connection.user
     hub.log(kind="snooze", popup_id=msg["popup_id"], key=msg["key"], minutes=msg["minutes"],
             user=user.name if user else None, device=hub.label(msg["device_id"]) or None)
-    hass.bus.async_fire(EVENT_CLOSED, {
+    _fire_closed(hass, {
         "popup_id": msg["popup_id"], "how": "snooze", "snooze_key": msg["key"], "snoozed_minutes": msg["minutes"],
         "user": user.name if user else None, "user_id": user.id if user else None,
         "device": hub.label(msg["device_id"]) or None, "device_id": msg["device_id"] or None,
@@ -175,3 +181,9 @@ def ws_sync(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
     if hub.apply_sync(msg["data"]):
         hub.send({"type": "sync", "data": msg["data"]}, [], [])
     connection.send_result(msg["id"])
+
+
+@callback
+def _fire_closed(hass: HomeAssistant, data: dict[str, Any]) -> None:
+    hass.bus.async_fire(EVENT_CLOSED, data)
+    hass.bus.async_fire(OLD_EVENT_CLOSED, data)

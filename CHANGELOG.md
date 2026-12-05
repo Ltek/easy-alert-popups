@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.05.10
+
+- **Renamed: Easy Alert Popups is now Easy Alerts & Popups (Ltek)**, domain `easy_alerts`: actions `easy_alerts.show` / `.close`, event `easy_alerts_closed`, the page at `/easy-alerts`. To Home Assistant it's a new integration: add **Easy Alerts & Popups** once after updating (README, "Updating from Easy Alert Popups"). It imports your popups, device names, snoozes and settings, removes the old entry, and Repairs says to restart once.
+- The old names keep working for now: `easy_alert_popups.show` / `.close` (Repairs reminds you to update), the `easy_alert_popups_closed` event (fired too), and screens still running the old card (they reload once onto the new one).
+- Bundles Easy Alert Card **v2026.12.05.75** (uses the new name, and falls back to the old one).
+
 ## v2026.12.04.9
 
 - **Its own icon** in Settings → Devices & services and on the integration's page (`brand/icon.png`, `icon@2x.png`), and at the top of the README. The full-size artwork is in `logos/` (not installed with the integration).

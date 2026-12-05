@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.01.74
+// Version: v2026.12.05.75
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-view") || customElements.get("ha-card")
@@ -17,7 +17,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.01.74";
+const CARD_VERSION = "2026.12.05.75";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2098,9 +2098,9 @@ const ET = {
     overlay_wake_help: "Kiosk Satellite tablets only; other devices ignore this. On the Companion app, Home Assistant has to wake the device (README, \"Waking the screen\").",
     overlay_device_title: "This device",
     overlay_device_name: "This device's name",
-    overlay_device_help: "For Easy Alert Popups: an automation can send a popup to this device only, with devices: [this name]. Set on each device (phone, tablet, PC); saved in this browser only.",
-    overlay_device_on: "Easy Alert Popups is installed: popups reach this device for any login.",
-    overlay_device_off: "Easy Alert Popups isn't installed or set up, so this name isn't used yet.",
+    overlay_device_help: "For Easy Alerts & Popups: an automation can send a popup to this device only, with devices: [this name]. Set on each device (phone, tablet, PC); saved in this browser only.",
+    overlay_device_on: "Easy Alerts & Popups is installed: popups reach this device for any login.",
+    overlay_device_off: "Easy Alerts & Popups isn't installed or set up, so this name isn't used yet.",
     overlay_test: "Test banner",
     popup_test: "Test popup",
     popup_test_help: "Opens the real popup now, with these settings. Close it with ✕, a tap outside, or Escape.",
@@ -2338,7 +2338,7 @@ const ET = {
     popups_switches_banners: "This card shows banners now: turning popups on switches it to popups (one or the other per card; use a second card for both).",
     banners_switches_popups: "This card shows popups now: turning banners on switches it to banners (one or the other per card; use a second card for both).",
     popups_named_title: "Popups sent by automations",
-    popups_named_help: "With Easy Alert Popups, define popups once (Settings → Devices & services → Easy Alert Popups → Configure → Popups) and send them from any automation with popup: <name>. They don't need this card.",
+    popups_named_help: "With Easy Alerts & Popups, define popups once (Settings → Devices & services → Easy Alerts & Popups → Configure → Popups) and send them from any automation with popup: <name>. They don't need this card.",
     overlay_mode: "Show a banner when an alert triggers",
     overlay_mode_help: "Displays a fixed banner at the top of the screen when a new alert becomes active — visible from any dashboard view.",
     overlay_position: "Position",

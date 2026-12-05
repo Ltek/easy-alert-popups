@@ -2,12 +2,12 @@
   "config": {
     "step": {
       "user": {
-        "title": "Easy Alert Popups",
-        "description": "Pushes popups and banners onto every open Home Assistant screen, for any login. Then use the actions Easy Alert Popups: Show and Close in automations."
+        "title": "Easy Alerts & Popups",
+        "description": "Pushes popups and banners onto every open Home Assistant screen, for any login. Then use the actions Easy Alerts & Popups: Show and Close in automations."
       }
     },
     "abort": {
-      "single_instance_allowed": "Easy Alert Popups is already set up."
+      "single_instance_allowed": "Easy Alerts & Popups is already set up."
     }
   },
   "services": {
@@ -101,7 +101,7 @@
         },
         "popup": {
           "name": "Popup",
-          "description": "A popup defined in Settings → Devices & services → Easy Alert Popups → Configure → Popups. Anything else given here overrides its saved settings."
+          "description": "A popup defined in Settings → Devices & services → Easy Alerts & Popups → Configure → Popups. Anything else given here overrides its saved settings."
         },
         "hide_title": {
           "name": "Hide the header",
@@ -131,7 +131,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Easy Alert Popups",
+        "title": "Easy Alerts & Popups",
         "menu_options": {
           "devices": "Devices: name your screens",
           "popups": "Popups: define popups to send by name"
@@ -139,14 +139,14 @@
       },
       "devices": {
         "title": "Name your devices",
-        "description": "Every device that has opened Home Assistant with Easy Alert Popups ({count} listed, newest first). Give one a name to send popups to it alone with devices: [the name], for example kitchen-tablet. Empty = the name it gives itself (shown first in each line).",
+        "description": "Every device that has opened Home Assistant with Easy Alerts & Popups ({count} listed, newest first). Give one a name to send popups to it alone with devices: [the name], for example kitchen-tablet. Empty = the name it gives itself (shown first in each line).",
         "data": {
           "forget_old": "Forget devices not seen for 30 days"
         }
       },
       "popups": {
         "title": "Popups",
-        "description": "Popups defined here are sent from any automation with just their name:\n\naction: easy_alert_popups.show\ndata:\n  popup: doorbell\n\nAnything else in the action overrides the saved setting. {count} defined. Choose one to change it, or add a new one."
+        "description": "Popups defined here are sent from any automation with just their name:\n\naction: easy_alerts.show\ndata:\n  popup: doorbell\n\nAnything else in the action overrides the saved setting. {count} defined. Choose one to change it, or add a new one."
       },
       "popup": {
         "title": "Popup: {name}",
@@ -182,7 +182,15 @@
   "issues": {
     "stale_card": {
       "title": "Easy Alert Card is installed twice, and the separate copy is older",
-      "description": "A separately installed Easy Alert Card ({theirs}, at {path}) is older than the one Easy Alert Popups includes ({ours}), so Easy Alert Popups uses its own copy and took the older one off your dashboard resources. Remove Easy Alert Card in HACS (Easy Alert Popups provides it), or update it. Then restart Home Assistant."
+      "description": "A separately installed Easy Alert Card ({theirs}, at {path}) is older than the one Easy Alerts & Popups includes ({ours}), so Easy Alerts & Popups uses its own copy and took the older one off your dashboard resources. Remove Easy Alert Card in HACS (Easy Alerts & Popups provides it), or update it. Then restart Home Assistant."
+    },
+    "old_action_name": {
+      "title": "An automation uses the old action name",
+      "description": "Easy Alert Popups is now Easy Alerts & Popups. `{old}.show` and `{old}.close` still work for now, but change them to `{new}.show` and `{new}.close` in your automations and scripts."
+    },
+    "migrated_from_easy_alert_popups": {
+      "title": "Easy Alert Popups is now Easy Alerts & Popups",
+      "description": "Your popups, device names, snoozes and settings were moved over, and the old Easy Alert Popups entry was removed. Restart Home Assistant once to finish, then reload your screens (a wall tablet too). If the folder {folder} is still there, you can delete it. Change `easy_alert_popups.show` to `easy_alerts.show` in your automations (the old name still works for now)."
     }
   },
   "selector": {

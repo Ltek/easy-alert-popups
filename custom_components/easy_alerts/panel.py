@@ -1,5 +1,5 @@
 """The admin page (a panel): popups, devices, activity, settings. Shown in the sidebar unless switched off; always
-behind the integration's Configure (config_panel_domain) and at /easy-alert-popups. Admins only."""
+behind the integration's Configure (config_panel_domain) and at /easy-alerts. Admins only."""
 
 from __future__ import annotations
 
@@ -29,15 +29,15 @@ async def async_register_panel(hass: HomeAssistant) -> None:
         await panel_custom.async_register_panel(
             hass,
             frontend_url_path=PANEL_URL_PATH,
-            webcomponent_name="easy-alert-popups-panel",
-            sidebar_title="Easy Alert Popups" if hub.sidebar else None,
+            webcomponent_name="easy-alerts-panel",
+            sidebar_title="Easy Alerts & Popups" if hub.sidebar else None,
             sidebar_icon="mdi:message-alert-outline" if hub.sidebar else None,
             module_url=f"{URL_BASE}/{PANEL_FILE}?v={VERSION}&m={bust}",
             require_admin=True,
             config_panel_domain=DOMAIN,
         )
     except Exception as err:  # noqa: BLE001 - no frontend (tests, safe mode): the actions still work
-        _LOGGER.warning("Easy Alert Popups: admin page not registered: %s", err)
+        _LOGGER.warning("Easy Alerts & Popups: admin page not registered: %s", err)
 
 
 def async_remove_panel(hass: HomeAssistant) -> None:
