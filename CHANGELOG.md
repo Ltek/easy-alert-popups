@@ -1,5 +1,15 @@
 # Changelog
 
+## v2026.12.06.11
+
+- **Toasts and corners** (`easy_alerts.show`): `position` can be a corner (`top-left`, `top-right`, `bottom-left`, `bottom-right`) as well as top, centre or bottom, for banners and popups; `margin` sets the space from the edge; `modal: false` shows a popup without a backdrop, so the page underneath stays usable; a banner's `width` (px) makes it a toast.
+- **`section:`** shows one section of a sections view, found by its heading, so one hidden view can hold every popup. The popup is titled with the heading, and each section is snoozed on its own.
+- **Banners:** `image:` (an address, or an entity's picture such as a poster or a snapshot), an icon that's a picture (a source's logo), and `tap:` to open a page (also a popup's title bar).
+- **A critical banner shows over an open popup at once**; other banners still wait for the popup to close.
+- **Popup history:** the Activity tab's history (sends, closes, snoozes; the last 300) is now kept across restarts, with a Clear button.
+- The admin page's popup editor has a **Placement** group (position, edge margin, width, backdrop, tap opens) and the section, icon and image fields.
+- Bundles Easy Alert Card **v2026.12.06.76**.
+
 ## v2026.12.05.10
 
 - **Renamed: Easy Alert Popups is now Easy Alerts & Popups (Ltek)**, domain `easy_alerts`: actions `easy_alerts.show` / `.close`, event `easy_alerts_closed`, the page at `/easy-alerts`. To Home Assistant it's a new integration: add **Easy Alerts & Popups** once after updating (README, "Updating from Easy Alert Popups"). It imports your popups, device names, snoozes and settings, removes the old entry, and Repairs says to restart once.

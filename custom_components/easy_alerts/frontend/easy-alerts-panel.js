@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.05.10
+// Version: v2026.12.06.11
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -26,12 +26,26 @@ const until = (t) => {
 };
 
 /** The cards of a dashboard view as one card, like Easy Alert Card's view popups. */
-function viewToCard(conf, vref) {
+/** A section's heading (its heading card), or "" */
+const secHeading = (sec) => String((sec?.cards || []).find((c) => c?.type === "heading")?.heading ?? "").trim();
+const HISTORY_KEPT = 300;
+function viewToCard(conf, vref, section = "") {
   const views = Array.isArray(conf?.views) ? conf.views : [];
   const view = views.find((v) => v?.path === vref) ?? (/^\d+$/.test(vref) ? views[Number(vref)] : undefined);
   if (!view) return null;
-  const cards = [...(view.cards || [])];
-  for (const sec of view.sections || []) cards.push(...(sec?.cards || []));
+  const want = String(section || "").trim().toLowerCase();
+  let cards;
+  if (want) { // one section, by its heading (as the card does)
+    const sec = (view.sections || []).find((x) => secHeading(x).toLowerCase() === want);
+    if (!sec) return { card: { type: "markdown", content: `No section “${section}” in this view (sections: ${(view.sections || []).map(secHeading).filter(Boolean).join(", ") || "none with a heading"}).` } };
+    cards = [...sec.cards];
+    const shownS = cards.filter((c) => c && c.type && c.type !== "heading");
+    if (!shownS.length) return null;
+    return { card: shownS.length === 1 ? shownS[0] : { type: "vertical-stack", cards: shownS }, title: secHeading(sec) };
+  } else {
+    cards = [...(view.cards || [])];
+    for (const sec of view.sections || []) cards.push(...(sec?.cards || []));
+  }
   const shown = cards.filter((c) => c && c.type && !(view.sections && c.type === "heading"));
   if (!shown.length) return null;
   return { card: shown.length === 1 ? shown[0] : { type: "vertical-stack", cards: shown }, title: view.title };
@@ -235,10 +249,13 @@ class EasyAlertPopupsPanel extends HTMLElement {
               `<button class="${mode === k ? "on" : ""}" data-act="mode" data-v="${k}">${l}</button>`).join("")}</div>`)}
             ${mode === "view" ? row("Dashboard view", this._combo("view", "Search your dashboards…"),
               p.view ? `<a href="/${esc(p.view)}" target="_top">Open it</a> · <a href="/${esc(p.view)}?edit=1" target="_top">Edit its cards</a> in the dashboard editor; the popup follows.`
-                : "Build the popup as a dashboard view (a dashboard for popups can be hidden from the sidebar), then pick it here.") : ""}
+                : "Build the popup as a dashboard view (a dashboard for popups can be hidden from the sidebar), then pick it here.")
+              + row("Section", input("section", "all of the view"), "In a sections view: only the section with this heading, so one view can hold every popup. Empty = the whole view.") : ""}
             ${mode === "card" ? `<div class="frow col"><label>Cards</label><textarea data-f="__cardtext" rows="10" spellcheck="false" placeholder="type: picture-entity&#10;entity: camera.front_door&#10;camera_view: live">${esc(e.cardText)}</textarea></div>
               <div class="hint ${e.cardErr ? "errtxt" : ""}" id="carderr">${esc(e.cardErr || "Any card YAML, like a dashboard card's code editor.")}</div>` : ""}
-            ${mode === "banner" ? row("Message", input("message", "Someone is at the front door")) + row("Theme", input("theme", "warning"), "An Easy Alert Card theme for the banner's look: info, warning, emergency, motion…") + row("Title", input("title"), "A second line under the message.") : ""}
+            ${mode === "banner" ? row("Message", input("message", "Someone is at the front door")) + row("Theme", input("theme", "warning"), "An Easy Alert Card theme for the banner's look: info, warning, emergency, motion…") + row("Title", input("title"), "A second line under the message.")
+              + row("Icon", input("icon", "mdi:bell"), "An icon (mdi:…), an emoji, or a picture's address (a source's logo).")
+              + row("Image", input("image", "/local/poster.jpg"), "A picture under the message: an address, or an entity (a camera, a media player's poster).") : ""}
             ${mode !== "banner" ? `
               ${check("hide_title", "Hide the header (no title bar; the ✕ floats in the corner)")}
               ${p.hide_title ? "" : row("Title", input("title", mode === "view" ? (viewOpt ? "the view's title" : "") : ""), "Empty: the view's title. An automation can give the time.")}` : ""}
@@ -262,6 +279,15 @@ class EasyAlertPopupsPanel extends HTMLElement {
             ${mode !== "banner" && (p.phones || []).length ? row("Phones' picture", this._combo("phone_image", "Default: the first camera in it")) : ""}
           </section>
 
+          <section class="grp">
+            <h4>Placement</h4>
+            ${row("Position", `<select data-f="position"><option value="">${mode === "banner" ? "Top (default)" : "Centre (default)"}</option>${[["top-left", "Top left"], ["top", "Top"], ["top-right", "Top right"], ["center", "Centre"], ["bottom-left", "Bottom left"], ["bottom", "Bottom"], ["bottom-right", "Bottom right"]].map(([v, l]) => `<option value="${v}" ${p.position === v ? "selected" : ""}>${l}</option>`).join("")}</select>`)}
+            ${row("Edge margin", `${input("margin", mode === "banner" ? "0" : "16", "number")}<span class="unit">px</span>`, "Space from the screen edge, in a corner or against an edge.")}
+            ${mode === "banner" ? row("Width", `${input("width", "520", "text")}<span class="unit">px</span>`, "At most this wide. A narrow banner in a corner looks like a toast.") : ""}
+            ${mode !== "banner" ? check("modal", "Dim the page behind it (off: a toast, the page stays usable)", true) : ""}
+            ${row("Tap opens", input("tap", "/lovelace/media"), mode === "banner" ? "Tapping the banner opens this page." : "Tapping the title bar opens this page.")}
+          </section>
+
           ${mode !== "banner" ? `<section class="grp">
             <h4>Size and screen</h4>
             ${row("Width", input("width", "100"), "A share of the screen, or e.g. 600px")}
@@ -279,7 +305,7 @@ data:
         </div>
         <div class="side">
           <div class="pv-head">Preview</div>
-          <div class="pv-frame">${p.hide_title ? "" : `<div class="pv-title">${esc(p.title || (mode === "view" ? viewOpt?.label?.split(" › ").pop() : "") || "")}</div>`}<div id="pv"></div></div>
+          <div class="pv-frame">${p.hide_title ? "" : `<div class="pv-title">${esc(p.title || (mode === "view" ? (p.section || viewOpt?.label?.split(" › ").pop()) : "") || "")}</div>`}<div id="pv"></div></div>
           <div class="hint">Close to how it looks; on a screen it's sized to fit, and cameras keep their shape.</div>
         </div>
       </div>`;
@@ -357,9 +383,10 @@ data:
         <div class="muted">${s.kind === "popup" ? "Popup" : "Card alert"} · ${esc(until(s.until))}</div></div>
         <button class="btn small" data-act="unsnooze" data-kind="${s.kind}" data-v="${esc(s.key)}">Unsnooze</button></div>`).join("")}</div>`
         : `<div class="muted">Nothing is snoozed.</div>`}
-      <h3>Recent <button class="btn small" data-act="reload">Refresh</button></h3>
+      <h3>History <button class="btn small" data-act="reload">Refresh</button>${act.length ? ` <button class="btn small" data-act="clear-history">Clear</button>` : ""}</h3>
+      <div class="muted">Every popup and banner sent, closed and snoozed (the last ${HISTORY_KEPT}), kept across restarts.</div>
       ${act.length ? `<div class="list">${act.map((a) => `<div class="item"><div class="ico">${icon[a.kind] || "•"}</div><div class="grow">${line(a)}</div><div class="muted nowrap">${esc(ago(a.t))}</div></div>`).join("")}</div>`
-        : `<div class="muted">Nothing yet since Home Assistant started.</div>`}`;
+        : `<div class="muted">Nothing yet.</div>`}`;
   }
 
   _renderSettings() {
@@ -391,7 +418,7 @@ data:
     const [dash, vref] = String(p.view).replace(/^\//, "").split("/");
     let conf = this._dashConf[dash];
     if (!conf) { try { conf = this._dashConf[dash] = await this._ws({ type: "lovelace/config", url_path: dash === "lovelace" ? null : dash }); } catch (_) { return { type: "markdown", content: `Dashboard “${dash}” not found.` }; } }
-    return viewToCard(conf, vref ?? "0")?.card || { type: "markdown", content: `No view “${vref}” on “${dash}”.` };
+    return viewToCard(conf, vref ?? "0", p.section)?.card || { type: "markdown", content: `No view “${vref}” on “${dash}”.` };
   }
 
   async _renderPreview() {
@@ -445,12 +472,15 @@ data:
       if (v === "" || v == null || (Array.isArray(v) && !v.length)) continue;
       if (mode !== "view" && k === "view") continue;
       if (mode !== "card" && k === "card") continue;
-      if (mode !== "banner" && (k === "message" || k === "theme")) continue;
-      if (["duration", "snooze"].includes(k)) { const n = Number(v); if (!Number.isFinite(n)) continue; out[k] = n; continue; }
+      if (mode !== "banner" && ["message", "theme", "icon", "image"].includes(k)) continue;
+      if (mode !== "view" && k === "section") continue;
+      if (mode === "banner" && k === "modal") continue;
+      if (["duration", "snooze", "margin"].includes(k)) { const n = Number(v); if (!Number.isFinite(n)) continue; out[k] = n; continue; }
       if (["width", "height"].includes(k) && /^\d+(\.\d+)?$/.test(String(v))) { out[k] = Number(v); continue; }
       out[k] = v;
     }
     if (out.wake === true) delete out.wake;
+    if (out.modal === true) delete out.modal;
     if (out.dismissible === true) delete out.dismissible;
     if (out.hide_title !== true) delete out.hide_title;
     if (out.close_all !== true) delete out.close_all;
@@ -524,6 +554,10 @@ data:
       return;
     }
     if (act === "dev-forget") { if (!confirm("Forget this device? It's listed again when it next connects.")) return; await this._ws({ type: `${DOMAIN}/device_label`, device_id: v, forget: true }); this._reload(); return; }
+    if (act === "clear-history") {
+      if (!confirm("Clear the popup history?")) return;
+      await this._ws({ type: `${DOMAIN}/admin/activity_clear` }); this._reload(); this._toast("History cleared."); return;
+    }
     if (act === "unsnooze") { await this._ws({ type: `${DOMAIN}/admin/unsnooze`, kind: b.dataset.kind, key: v }); this._reload(); return; }
     if (act === "save-defaults") {
       const defaults = {};

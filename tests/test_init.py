@@ -496,3 +496,45 @@ async def test_no_migration_without_old(hass: HomeAssistant) -> None:
 
     await _setup(hass)
     assert ir.async_get(hass).async_get_issue(DOMAIN, "migrated_from_easy_alert_popups") is None
+
+
+async def test_phase_4b_fields(hass: HomeAssistant) -> None:
+    """Corners, margin, no backdrop, a section, an image, tap: passed to the screens; a section has its own snooze."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "Kitchen", "d-tab", "kitchen-tablet", got.append))
+    await hass.services.async_call(DOMAIN, "show", {"view": "eac-popups/all", "section": "Doorbell", "position": "Top-Right",
+                                                   "margin": 12, "modal": False, "tap": "/lovelace/0"}, blocking=True)
+    m = got[-1]
+    assert (m["position"], m["margin"], m["modal"], m["section"], m["tap"]) == ("top-right", 12, False, "Doorbell", "/lovelace/0")
+    assert m["snooze"]["key"] == "view:eac-popups/all#doorbell", "each section is snoozed on its own"
+    await hass.services.async_call(DOMAIN, "show", {"message": "Movie added", "image": "media_player.tv", "width": 410,
+                                                   "position": "bottom-left"}, blocking=True)
+    assert (got[-1]["image"], got[-1]["width"], got[-1]["position"]) == ("media_player.tv", 410, "bottom-left")
+    with pytest.raises(Exception):  # noqa: B017 - voluptuous' Invalid, wrapped by HA
+        await hass.services.async_call(DOMAIN, "show", {"message": "x", "position": "middle"}, blocking=True)
+
+
+async def test_popup_history_saved_and_cleared(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
+    """Phase 4: the Activity tab's history survives a restart; admins can clear it."""
+    hass_storage["easy_alerts.devices"] = {"version": 1, "minor_version": 1, "key": "easy_alerts.devices",
+        "data": {"activity": [{"t": 1, "kind": "show", "popup_id": "doorbell", "screens": 1}]}}
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    assert list(hub.activity)[0]["popup_id"] == "doorbell", "loaded from before the restart"
+    await hass.services.async_call(DOMAIN, "show", {"message": "x", "id": "wash"}, blocking=True)
+    assert [a.get("popup_id") for a in hub.activity] == ["wash", "doorbell"]
+    from datetime import timedelta  # noqa: PLC0415
+
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed  # noqa: PLC0415
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=40))
+    await hass.async_block_till_done()
+    saved = hass_storage["easy_alerts.devices"]["data"]["activity"]
+    assert [a.get("popup_id") for a in saved] == ["wash", "doorbell"], "saved"
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/activity_clear"})
+    assert (await client.receive_json())["success"]
+    assert list(hub.activity) == []

@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.05.75
+// Version: v2026.12.06.76
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.05.75";
+const CARD_VERSION = "2026.12.06.76";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2536,6 +2536,10 @@ const _ATC_OVERLAY = (() => {
       #eac-overlay-root.eac-ov-top    { top: 0; }
       #eac-overlay-root.eac-ov-bottom { bottom: 0; }
       #eac-overlay-root.eac-ov-center { top: 50%; transform: translateY(-50%); }
+      .eac-ov-h-left .eac-ov-toast  { margin-left: 0; margin-right: auto; }
+      .eac-ov-h-right .eac-ov-toast { margin-left: auto; margin-right: 0; }
+      .eac-ov-icon img { width: 26px; height: 26px; object-fit: contain; border-radius: 4px; display: block; }
+      .eac-ov-toast.eac-ov-tap { cursor: pointer; }
       .eac-ov-toast {
         pointer-events: auto; position: relative;
         display: flex; align-items: center; gap: 12px;
@@ -2639,6 +2643,9 @@ const _ATC_OVERLAY = (() => {
         display: flex; align-items: center; justify-content: center; box-sizing: border-box;
       }
       #eac-popup-root:not([open]) { display: none; }
+      #eac-popup-root.eac-pp-nomodal { pointer-events: none; }
+      #eac-popup-root.eac-pp-nomodal .eac-pp-panel { pointer-events: auto; }
+      .eac-pp-head.eac-pp-tap { cursor: pointer; }
       .eac-pp-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.55); }
       .eac-pp-panel {
         position: relative; display: flex; flex-direction: column; box-sizing: border-box;
@@ -2677,7 +2684,31 @@ const _ATC_OVERLAY = (() => {
       if (!_root) { _root = document.createElement("div"); _root.id = "eac-overlay-root"; }
       _host().appendChild(_root);
     }
-    _root.className = `eac-ov-${pos === "bottom" ? "bottom" : pos === "center" ? "center" : "top"}`;
+    const p = _ovPos(pos);
+    _root.className = `eac-ov-${_ovVert(p)}${p.endsWith("-left") ? " eac-ov-h-left" : p.endsWith("-right") ? " eac-ov-h-right" : ""}`;
+  }
+
+  // Where a banner or popup sits: one of seven places (corners, top / bottom edge, centre)
+  const _POS = ["top-left", "top", "top-right", "center", "bottom-left", "bottom", "bottom-right"];
+  function _ovPos(p, dflt = "top") { const v = String(p || "").toLowerCase().replace(/_/g, "-"); return _POS.includes(v) ? v : dflt; }
+  const _ovVert = (p) => (p === "center" ? "center" : p.startsWith("bottom") ? "bottom" : "top");
+  /** Opens a page: a Home Assistant path (/lovelace/0) in this window, a web address in a new tab. */
+  function _ovOpen(path) {
+    const t = String(path || "").trim();
+    if (!t) return;
+    try {
+      if (/^https?:\/\//i.test(t)) { window.open(t, "_blank", "noopener"); return; }
+      const p = t.startsWith("/") ? t : `/${t}`;
+      window.history.pushState(null, "", p);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    } catch (_) {}
+  }
+  /** An image to show: a web or /local address, or an entity's picture (a camera snapshot, a media poster). */
+  function _ovImage(hass, v) {
+    const t = String(v || "").trim();
+    if (!t) return null;
+    if (/^[a-z_]+\.[\w]+$/i.test(t)) return hass?.states?.[t]?.attributes?.entity_picture || null;
+    return /^(https?:\/\/|\/)/i.test(t) ? t : null;
   }
 
   // Space between the banner and the screen edge. overlay_safe_area (default on) adds the
@@ -2686,12 +2717,12 @@ const _ATC_OVERLAY = (() => {
   function _applyEdges(cfg) {
     const safe = cfg.overlay_safe_area !== false;
     const off = Math.max(0, Math.min(300, Number(cfg.overlay_edge_offset) || 0));
-    const pos = cfg.overlay_position === "bottom" ? "bottom" : cfg.overlay_position === "center" ? "center" : "top";
+    const p = _ovPos(cfg.overlay_position), pos = _ovVert(p);
     const ins = (side) => (safe ? `env(safe-area-inset-${side}, 0px)` : "0px");
     _root.style.paddingTop = `calc(12px + ${ins("top")}${pos === "top" ? ` + ${off}px` : ""})`;
     _root.style.paddingBottom = `calc(12px + ${ins("bottom")}${pos === "bottom" ? ` + ${off}px` : ""})`;
-    _root.style.paddingLeft = `calc(16px + ${ins("left")})`;
-    _root.style.paddingRight = `calc(16px + ${ins("right")})`;
+    _root.style.paddingLeft = `calc(16px + ${ins("left")}${p.endsWith("-left") ? ` + ${off}px` : ""})`;
+    _root.style.paddingRight = `calc(16px + ${ins("right")}${p.endsWith("-right") ? ` + ${off}px` : ""})`;
   }
 
   // Editor previews show the banner above the open edit dialog: HA's dialogs can sit in
@@ -2915,7 +2946,7 @@ const _ATC_OVERLAY = (() => {
     const cs = getComputedStyle(body);
     const padV = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
     const padH = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-    const panelH = panel.style.height ? panel.clientHeight : window.innerHeight;
+    const panelH = panel.style.height ? panel.clientHeight : (parseFloat(getComputedStyle(panel).maxHeight) || window.innerHeight);
     const availH = panelH - (head ? head.offsetHeight : 0) - padV;
     const contentH = p.el.offsetHeight;
     const innerW = body.clientWidth - padH;
@@ -3039,6 +3070,7 @@ const _ATC_OVERLAY = (() => {
     hass = hass || _getHass();
     const rank = _PRIO_RANK[cat] ?? 2;
     const sig = JSON.stringify(cfg.overlay_card) + "|" + [cfg.overlay_title, cfg.overlay_width, cfg.overlay_height,
+      cfg.overlay_modal, cfg.overlay_popup_position, cfg.overlay_popup_margin, cfg.overlay_tap,
       cfg.overlay_close_button, cfg.overlay_tap_outside, cfg.overlay_dismissible, cfg.overlay_duration, cfg.overlay_hold_screensaver, cfg.overlay_fit].join("|");
     if (_ppOpen() && _pp.sig === sig) { // the same popup: keep it (and its streams), refresh the title
       const tEl = _pp.panel.querySelector(".eac-pp-title");
@@ -3070,11 +3102,22 @@ const _ATC_OVERLAY = (() => {
     const h = cfg.overlay_height == null || cfg.overlay_height === "" ? "" : _ppSize(cfg.overlay_height, "vh"); // "" = as tall as the card
     const full = w === "100vw" && h === "100vh";
     const title = _ppTitle(cfg, msg, hass);
-    root.innerHTML = `<div class="eac-pp-backdrop"></div><div class="eac-pp-panel eac-pp-sizing${full ? " eac-pp-full" : ""}" role="dialog" aria-modal="true">` +
+    const modal = cfg.overlay_modal !== false; // false: no backdrop, the page underneath stays usable (a toast)
+    // Its own place (pushed popups; a card's overlay_position is the banners' setting)
+    const ppos = _ovPos(cfg.overlay_popup_position, "center");
+    if (!modal) root.className = "eac-pp-nomodal";
+    if (ppos !== "center") { // placed against an edge or in a corner, the edge margin away
+      const v = _ovVert(ppos), m = Math.max(0, Math.min(300, Number(cfg.overlay_popup_margin ?? 16) || 0));
+      root.style.alignItems = v === "top" ? "flex-start" : "flex-end";
+      root.style.justifyContent = ppos.endsWith("-left") ? "flex-start" : ppos.endsWith("-right") ? "flex-end" : "center";
+      root.style.padding = `calc(${m}px + env(safe-area-inset-top, 0px)) calc(${m}px + env(safe-area-inset-right, 0px)) calc(${m}px + env(safe-area-inset-bottom, 0px)) calc(${m}px + env(safe-area-inset-left, 0px))`;
+    }
+    root.innerHTML = (modal ? `<div class="eac-pp-backdrop"></div>` : "") + `<div class="eac-pp-panel eac-pp-sizing${full ? " eac-pp-full" : ""}" role="dialog" aria-modal="${modal}">` +
       (title ? `<div class="eac-pp-head"><span class="eac-pp-title"></span></div>` : "") +
       `<div class="eac-pp-body"></div></div>`;
     const panel = root.querySelector(".eac-pp-panel");
     panel.style.width = w; panel.style.maxWidth = w; if (h) panel.style.height = h;
+    if (ppos !== "center") { const m = Number(cfg.overlay_popup_margin ?? 16) || 0; panel.style.maxWidth = `min(${w}, calc(100vw - ${2 * m}px))`; panel.style.maxHeight = `calc(100vh - ${2 * m}px)`; }
     if (title) panel.querySelector(".eac-pp-title").textContent = title;
     if (cfg.__eapSnooze?.key) { // Easy Alerts & Popups: mute this popup for a while, on every screen
       const z = document.createElement("button");
@@ -3096,8 +3139,13 @@ const _ATC_OVERLAY = (() => {
       b.addEventListener("click", (e) => { e.stopPropagation(); _ppClose("button"); });
       (title ? panel.querySelector(".eac-pp-head") : panel).appendChild(b);
     }
-    if (dismissible && cfg.overlay_tap_outside !== false) {
+    if (modal && dismissible && cfg.overlay_tap_outside !== false) {
       root.querySelector(".eac-pp-backdrop").addEventListener("click", () => _ppClose("tap_outside"));
+    }
+    if (cfg.overlay_tap && title) { // tapping the title bar opens a page
+      const hd = panel.querySelector(".eac-pp-head");
+      hd.classList.add("eac-pp-tap");
+      hd.addEventListener("click", (e) => { if (e.target.closest?.("button")) return; _ppClose("tap"); _ovOpen(cfg.overlay_tap); });
     }
     const body = root.querySelector(".eac-pp-body");
     _host().appendChild(root);
@@ -3156,7 +3204,8 @@ const _ATC_OVERLAY = (() => {
     // Supersede: while a popup is open, only banners from cards inside it (or editor previews) paint.
     // A card's own banners show again after it closes (the watcher checks again); a pushed one is
     // sent once, so the newest waits here and shows when the popup closes.
-    if (_ppOpen() && !cfg?.__eacInside) {
+    // A critical banner doesn't wait: it shows over the popup at once.
+    if (_ppOpen() && !cfg?.__eacInside && cat !== "critical") {
       if (cfg?.__eacPush) _ppPendingPush = [icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, cameraLive, camHass, camState, counterText];
       return;
     }
@@ -3252,10 +3301,21 @@ const _ATC_OVERLAY = (() => {
       wrapper.style.cssText = `width:100%;border-radius:${8 * scale}px;margin-top:${6 * scale}px;flex-shrink:0;overflow:hidden;line-height:0;background:#000;`;
       const img = document.createElement("img");
       img.src = cameraUrl;
-      img.style.cssText = "width:100%;display:block;";
+      // A pushed image (a poster, a logo) stays a thumbnail; a camera snapshot keeps the banner's width
+      img.style.cssText = cfg.__eacImage ? `display:block;margin:0 auto;max-width:100%;max-height:${200 * scale}px;object-fit:contain;` : "width:100%;display:block;";
+      if (cfg.__eacImage) wrapper.style.background = "transparent";
       img.onerror = () => wrapper.remove();
       wrapper.appendChild(img);
       toast.insertBefore(wrapper, bar || null);
+    }
+    if (cfg.overlay_banner_width != null && cfg.overlay_banner_width !== "") { // a set width (a corner toast, 410px)
+      const raw = String(cfg.overlay_banner_width).trim(); // a plain number is px here
+      const bw = /^\d+(\.\d+)?$/.test(raw) ? `${raw}px` : /^\d+(\.\d+)?(px|vw|%|rem|em)$/.test(raw) ? raw : "520px";
+      toast.style.maxWidth = `min(${bw}, calc(100vw - 24px))`;
+    }
+    if (cfg.overlay_tap) { // tapping the banner opens a page (not the ✕)
+      toast.classList.add("eac-ov-tap");
+      toast.addEventListener("click", (e) => { if (e.target.closest?.(".eac-ov-close")) return; _hide(); _ovOpen(cfg.overlay_tap); });
     }
     _root.style.display = "";
     _root.appendChild(toast);
@@ -3554,6 +3614,9 @@ const _ATC_OVERLAY = (() => {
       ...(d.snooze?.key ? { __eapSnooze: { key: String(d.snooze.key), minutes: Number(d.snooze.minutes) || 30 } } : {}),
       ...(d.duration != null ? { overlay_duration: Number(d.duration) } : {}),
       ...(d.position ? { overlay_position: String(d.position) } : {}),
+      ...(d.margin != null ? { overlay_edge_offset: Number(d.margin) } : {}),
+      ...(d.modal === false ? { overlay_modal: false } : {}),
+      ...(d.tap ? { overlay_tap: String(d.tap) } : {}),
       ...(d.dismissible === false ? { overlay_dismissible: false } : {}),
       ...(d.wake != null ? { overlay_wake: !!d.wake } : {}),
     };
@@ -3561,13 +3624,15 @@ const _ATC_OVERLAY = (() => {
     const pcat = _atcPrioWord(d.priority) || (THEME_META[d.theme] || {}).category || "info";
     const popup = (card, title) => {
       const cfg = { ...base, overlay_content: "card", overlay_card: card, overlay_title: title,
+        ...(d.position ? { overlay_popup_position: String(d.position) } : {}),
+        ...(d.margin != null ? { overlay_popup_margin: Number(d.margin) } : {}),
         overlay_width: d.width, overlay_height: d.height, ...(d.wake == null ? { overlay_wake: true } : {}) };
       _paint("", pcat, "", String(d.message ?? ""), cfg, d.theme, "", null, false, hass, null);
     };
     // hide_title: no title bar at all (not the view's title either); the ✕ floats in the corner
     if (d.card && typeof d.card === "object" && d.card.type) { popup(d.card, d.hide_title ? "" : d.title); return; }
     if (d.view) { // a dashboard view, read from Home Assistant now: edits show the next time
-      _viewCard(hass, String(d.view))
+      _viewCard(hass, String(d.view), d.section)
         .then(({ card, title }) => popup(card, d.hide_title ? "" : (d.title ?? title)))
         .catch((e) => popup({ type: "markdown", content: `**Easy Alert Card:** ${String(e?.message || e).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}` }, d.title));
       return;
@@ -3577,11 +3642,14 @@ const _ATC_OVERLAY = (() => {
     const meta = THEME_META[d.theme] || {};
     const cat = pcat;
     const tLang = T[(hass?.language || "en").split("-")[0]] || T.en;
-    const rawIcon = d.icon || meta.icon || "🔔";
-    const icon = /^[\w-]+:/.test(rawIcon) ? `<ha-icon icon="${String(rawIcon).replace(/"/g, "")}"></ha-icon>` : _ovEsc(rawIcon);
+    const rawIcon = String(d.icon || meta.icon || "🔔");
+    const iconImg = /^(https?:\/\/|\/)/i.test(rawIcon) ? rawIcon : null; // a picture (a source's logo)
+    const icon = iconImg ? `<img src="${_ovEsc(iconImg)}" alt="">`
+      : /^[\w-]+:/.test(rawIcon) ? `<ha-icon icon="${rawIcon.replace(/"/g, "")}"></ha-icon>` : _ovEsc(rawIcon);
     const badge = d.badge === false ? "" : _ovEsc(d.badge || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
     _currentWatcherAlert = null;
-    _paint(icon, cat, badge, _ovEsc(msg), base, d.theme, d.title && d.message ? _ovEsc(String(d.title)) : "", null, false, hass, null);
+    const bcfg = { ...base, ...(d.width != null && d.width !== "" ? { overlay_banner_width: d.width } : {}), ...(d.image ? { __eacImage: true } : {}) };
+    _paint(icon, cat, badge, _ovEsc(msg), bcfg, d.theme, d.title && d.message ? _ovEsc(String(d.title)) : "", _ovImage(hass, d.image), false, hass, null);
   }
   /**
    * "dashboard/view": the cards of that dashboard view, as one vertical stack. dashboard is the
@@ -3589,7 +3657,7 @@ const _ATC_OVERLAY = (() => {
    * (0 = the first). Masonry and panel views give their cards, sections views every section's
    * cards in order. Read with lovelace/config, which any login that can open the dashboard may use.
    */
-  async function _viewCard(hass, ref) {
+  async function _viewCard(hass, ref, section) {
     const m = /^\/?([^/]+)\/([^/]+)\/?$/.exec(ref.trim());
     if (!m) throw new Error(`view "${ref}": write it as dashboard/view, e.g. eac-popups/doorbell`);
     const [, dash, vref] = m;
@@ -3601,12 +3669,24 @@ const _ATC_OVERLAY = (() => {
     const view = views.find((v) => v?.path === vref) ?? (/^\d+$/.test(vref) ? views[Number(vref)] : undefined);
     if (!view) throw new Error(`no view "${vref}" on dashboard "${dash}" (views: ${views.map((v, i) => v?.path || i).join(", ") || "none"})`);
     const cards = [];
-    if (Array.isArray(view.cards)) cards.push(...view.cards);
-    if (Array.isArray(view.sections)) for (const sec of view.sections) if (Array.isArray(sec?.cards)) cards.push(...sec.cards);
+    const sname = section == null ? "" : String(section).trim();
+    let secTitle = ""; // a section's popup is titled with its heading
+    if (sname) { // one section of a sections view, found by its heading
+      const secs = Array.isArray(view.sections) ? view.sections : [];
+      const head = (sec) => (sec?.cards || []).find((c) => c?.type === "heading")?.heading;
+      const sec = secs.find((x) => String(head(x) ?? "").trim().toLowerCase() === sname.toLowerCase());
+      if (!sec) throw new Error(`no section "${sname}" in view "${vref}" (sections: ${secs.map(head).filter(Boolean).join(", ") || "none with a heading"})`);
+      cards.push(...sec.cards);
+      secTitle = String(head(sec)).trim();
+    } else {
+      if (Array.isArray(view.cards)) cards.push(...view.cards);
+      if (Array.isArray(view.sections)) for (const sec of view.sections) if (Array.isArray(sec?.cards)) cards.push(...sec.cards);
+    }
     // A sections view's heading cards title its sections; in a popup they'd only take room.
     const shown = cards.filter((c) => c && typeof c === "object" && c.type && !(view.sections && c.type === "heading"));
+    if (sname && !shown.length) throw new Error(`section "${sname}" has no cards besides its heading`);
     if (!shown.length) throw new Error(`view "${vref}" has no cards`);
-    return { card: shown.length === 1 ? shown[0] : { type: "vertical-stack", cards: shown }, title: view.title };
+    return { card: shown.length === 1 ? shown[0] : { type: "vertical-stack", cards: shown }, title: secTitle || view.title };
   }
   // Closing from a button in the popup: tap_action { action: fire-dom-event, easy_alert: close }.
   // Home Assistant sends that as an ll-custom event. From an automation: the easy_alert_close event.
@@ -4196,7 +4276,7 @@ const _ATC_OVERLAY = (() => {
     _fitWidth: _ppFitWidth,
     _prepCard: (card, hass) => Promise.resolve(_ppPrepCard(card, hass)),
     _report: (ev) => _onReport(ev),
-    _viewCard: (hass, ref) => _viewCard(hass, ref),
+    _viewCard: (hass, ref, section) => _viewCard(hass, ref, section),
     // This device's name for Easy Alerts & Popups' devices: target (editor, Overlay page)
     deviceName: () => { try { return localStorage.getItem(_EAP_NAME_KEY) || ""; } catch (_) { return ""; } },
     defaultDeviceName: () => _deviceName(),

@@ -11,7 +11,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 
-from .const import DEVICE_KEEP_DAYS, MAX_DEVICES, MAX_SHAPES, OLD_STORE_KEY, STORE_KEY, STORE_VERSION
+from .const import ACTIVITY_KEPT, DEVICE_KEEP_DAYS, MAX_DEVICES, MAX_SHAPES, OLD_STORE_KEY, STORE_KEY, STORE_VERSION
 
 
 @dataclass
@@ -46,7 +46,7 @@ class Hub:
     card_version: str = ""
     imported: bool = False
     settings: dict[str, Any] = field(default_factory=dict)  # sidebar, defaults {duration, snooze, priority}
-    activity: deque = field(default_factory=lambda: deque(maxlen=100))  # recent sends and closes (memory only)
+    activity: deque = field(default_factory=lambda: deque(maxlen=ACTIVITY_KEPT))  # popup history, newest first (saved)
     _next: int = 0
     _store: Store | None = None
 
@@ -67,6 +67,7 @@ class Hub:
         self.snoozed = {k: float(v) for k, v in (data.get("snoozed") or {}).items() if float(v) > now}
         self.named = {str(k): dict(v) for k, v in (data.get("named") or {}).items() if isinstance(v, dict)}
         self.settings = dict(data.get("settings") or {})
+        self.activity = deque((a for a in data.get("activity") or [] if isinstance(a, dict)), maxlen=ACTIVITY_KEPT)
         sy = data.get("sync") or {}
         self.sync = {"snooze": {k: v for k, v in (sy.get("snooze") or {}).items() if float(v) > now * 1000},
                      "dismiss": dict(sy.get("dismiss") or {})}
@@ -76,7 +77,7 @@ class Hub:
         if self._store:
             self._store.async_delay_save(
                 lambda: {"devices": self.devices, "shapes": self.shapes, "snoozed": self.snoozed, "named": self.named,
-                         "sync": self.sync, "settings": self.settings}, delay)
+                         "sync": self.sync, "settings": self.settings, "activity": list(self.activity)}, delay)
 
     # ── Screens ───────────────────────────────────────────────────────────────
     @callback
@@ -201,6 +202,12 @@ class Hub:
     def log(self, **entry: Any) -> None:
         """Remember a send or a close for the admin page's Activity (newest first there)."""
         self.activity.appendleft({"t": int(time.time()), **{k: v for k, v in entry.items() if v not in (None, "", [])}})
+        self._save(30)
+
+    @callback
+    def clear_activity(self) -> None:
+        self.activity.clear()
+        self._save(1)
 
     @callback
     def unsnooze(self, kind: str, key: str) -> bool:

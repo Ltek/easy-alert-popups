@@ -33,10 +33,32 @@ show:
           max: 3600
           unit_of_measurement: s
           mode: box
+    section:
+      example: Doorbell
+      selector:
+        text:
     position:
       selector:
         select:
-          options: [top, center, bottom]
+          options: [top-left, top, top-right, center, bottom-left, bottom, bottom-right]
+    margin:
+      selector:
+        number:
+          min: 0
+          max: 300
+          unit_of_measurement: px
+          mode: box
+    modal:
+      selector:
+        boolean:
+    image:
+      example: media_player.living_room
+      selector:
+        text:
+    tap:
+      example: /lovelace/media
+      selector:
+        text:
     width:
       selector:
         text:

@@ -49,7 +49,12 @@ SHOW_SCHEMA = vol.Schema(
         vol.Optional("badge"): vol.Any(cv.string, bool),
         vol.Optional("priority"): vol.All(cv.string, vol.Lower, vol.In(_PRIORITIES)),
         vol.Optional("duration"): vol.All(vol.Coerce(float), vol.Range(min=0, max=86400)),
-        vol.Optional("position"): vol.In(["top", "center", "bottom"]),
+        vol.Optional("position"): vol.All(cv.string, vol.Lower, vol.In(["top-left", "top", "top-right", "center", "bottom-left", "bottom", "bottom-right"])),
+        vol.Optional("margin"): vol.All(vol.Coerce(float), vol.Range(min=0, max=300)),
+        vol.Optional("modal"): cv.boolean,
+        vol.Optional("section"): cv.string,
+        vol.Optional("image"): cv.string,
+        vol.Optional("tap"): cv.string,
         vol.Optional("width"): _SIZE,
         vol.Optional("height"): _SIZE,
         vol.Optional("dismissible"): cv.boolean,
@@ -66,7 +71,7 @@ SHOW_SCHEMA = vol.Schema(
 CLOSE_SCHEMA = vol.Schema({vol.Optional("id"): vol.All(cv.string, vol.Length(max=64)), **_TARGETS})
 
 _SHOW_FIELDS = ("view", "card", "title", "message", "theme", "icon", "badge", "priority", "duration", "position",
-                "width", "height", "dismissible", "wake", "hide_title")
+                "width", "height", "dismissible", "wake", "hide_title", "margin", "modal", "section", "image", "tap")
 
 
 def _hub(hass: HomeAssistant) -> Hub:
@@ -81,7 +86,7 @@ def snooze_key(d: dict[str, Any]) -> str:
     if d.get("id"):
         return f"id:{d['id']}"
     if d.get("view"):
-        return f"view:{d['view']}"
+        return f"view:{d['view']}" + (f"#{d['section'].strip().casefold()}" if d.get("section") else "")
     if d.get("card"):
         return "card:" + hashlib.sha1(json.dumps(d["card"], sort_keys=True).encode()).hexdigest()[:12]  # noqa: S324
     return ""
@@ -102,7 +107,7 @@ def _cameras(node: Any, out: list[str]) -> list[str]:
     return out
 
 
-async def _view_cameras(hass: HomeAssistant, ref: str) -> list[str]:
+async def _view_cameras(hass: HomeAssistant, ref: str, section: str | None = None) -> list[str]:
     """The cameras on a dashboard view (for the phone notification's picture)."""
     try:
         from homeassistant.components.lovelace.const import LOVELACE_DATA  # noqa: PLC0415
@@ -115,6 +120,12 @@ async def _view_cameras(hass: HomeAssistant, ref: str) -> list[str]:
         view = next((v for v in views if v.get("path") == vref), None)
         if view is None and vref.isdigit() and int(vref) < len(views):
             view = views[int(vref)]
+        if section and view:  # only that section (by its heading)
+            want = section.strip().casefold()
+            for sec in view.get("sections") or []:
+                head = next((c.get("heading") for c in sec.get("cards") or [] if c.get("type") == "heading"), None)
+                if str(head or "").strip().casefold() == want:
+                    return _cameras(sec, [])
         return _cameras(view or {}, [])
     except Exception as err:  # noqa: BLE001 - only the picture is lost
         _LOGGER.debug("Easy Alerts & Popups: view %s not read: %s", ref, err)
@@ -125,7 +136,7 @@ async def _notify_phones(hass: HomeAssistant, d: dict[str, Any], phones: list[st
     """Send a lock-screen notification to each phone; returns the ones sent."""
     image = d.get("phone_image")
     if not image:
-        cams = _cameras(d["card"], []) if d.get("card") else await _view_cameras(hass, d["view"]) if d.get("view") else []
+        cams = _cameras(d["card"], []) if d.get("card") else await _view_cameras(hass, d["view"], d.get("section")) if d.get("view") else []
         image = cams[0] if cams else None
     title = d.get("title") or ("Popup" if d.get("view") or d.get("card") else "Alert")
     data: dict[str, Any] = {"ttl": 0, "priority": "high", "tag": f"easy_alerts_{d.get('id') or 'popup'}"}

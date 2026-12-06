@@ -17,12 +17,13 @@ from .hub import Hub
 
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_\-]{0,40}$")
 _POPUP_KEYS = ("view", "card", "title", "message", "theme", "priority", "duration", "snooze", "close_all", "users",
-               "devices", "phones", "phone_image", "width", "height", "dismissible", "wake", "position", "hide_title")
+               "devices", "phones", "phone_image", "width", "height", "dismissible", "wake", "position", "hide_title",
+               "margin", "modal", "section", "image", "icon", "tap")
 
 
 @callback
 def async_register(hass: HomeAssistant) -> None:
-    for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml):
+    for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml, ws_activity_clear):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -157,3 +158,11 @@ def ws_yaml(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
         connection.send_result(msg["id"], {"value": value})
     else:
         connection.send_result(msg["id"], {"text": dump(msg.get("value")) if msg.get("value") is not None else ""})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/activity_clear"})
+@websocket_api.require_admin
+@callback
+def ws_activity_clear(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    _hub(hass).clear_activity()
+    connection.send_result(msg["id"], {})

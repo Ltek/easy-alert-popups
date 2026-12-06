@@ -84,13 +84,18 @@ A banner instead of a popup: give only a `message` (and a `theme`, e.g. `warning
 | Field | Default | |
 |---|---|---|
 | `view` | | A dashboard view: `dashboard/view` (`lovelace` = the default dashboard; the view's path or its number) |
+| `section` | the whole view | With a sections view: only the section with this heading (`Doorbell`), so one hidden view can hold every popup |
 | `card` | | Any card config, instead of a view |
 | `message` | | A banner's text (with no view or card) |
 | `title` | the view's title | The popup's title bar, or the banner's second line |
-| `theme`, `icon`, `badge` | | The banner's look |
+| `theme`, `icon`, `badge` | | The banner's look. `icon` can also be a picture's address (a source's logo) |
+| `image` | | A banner's picture under the message: an address (`/local/…`, `https://…`) or an entity whose picture to show (a camera, a media player's poster) |
+| `tap` | | Tapping the banner, or a popup's title bar, opens this page: a dashboard path (`/lovelace/media`) or a web address |
 | `duration` | popup 30, banner 8 | Seconds before it closes on its own; `0` = until closed |
-| `position` | `top` | Banner position: `top`, `center`, `bottom` |
-| `width`, `height` | 100, the cards' height | Popup size: a number is a share of the screen, or e.g. `600px` |
+| `position` | banner `top`, popup `center` | `top-left`, `top`, `top-right`, `center`, `bottom-left`, `bottom`, `bottom-right` |
+| `margin` | banner 0, popup 16 | Space from the screen edge in px, in a corner or against an edge |
+| `modal` | `true` | Popups: `false` = no dark backdrop, and the page underneath stays usable (a toast) |
+| `width`, `height` | 100, the cards' height | Popup size: a number is a share of the screen, or e.g. `600px`. A banner's `width` is in px (`410`); default 520 |
 | `dismissible` | `true` | `false`: no ✕, tap outside or Escape; it closes after its duration |
 | `priority` | `info` | `critical`, `warning`, `info`, `low`. A newer popup replaces the open one unless the open one is higher; a lower one waits and shows when that one closes (if it hasn't expired). Also a banner's badge |
 | `id` | | A name for this popup (`doorbell`): what its Snooze button mutes, and what `close` can close on its own |
@@ -113,6 +118,27 @@ the doorbell automation can reach the tablet, the PC and your phone with one act
 The popup fits the screen: it's as tall as its cards, and narrower when they'd be taller than the screen, so
 cameras show whole with room around them to tap outside. Give each camera picture its `aspect_ratio` and it opens
 at exactly the picture's size from the first time.
+
+A toast in the corner, for example when a film is added (Mediarr), with its poster:
+
+```yaml
+- action: easy_alerts.show
+  data:
+    message: "{{ trigger.event.data.title }} was added"
+    title: Plex
+    icon: /local/logos/plex.png
+    image: "{{ trigger.event.data.poster }}"
+    position: top-right
+    width: 410
+    duration: 10
+    tap: /lovelace/media
+```
+
+The same as a popup that holds any card: give `card:` (or `view:`) with `position: top-right`, `width: 410px` and
+`modal: false`, and the page underneath stays usable.
+
+A critical banner (`priority: critical`) shows at once, even over an open popup. Other banners wait until the popup
+closes.
 
 ### Close it
 

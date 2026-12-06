@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.05.75
+// Version: v2026.12.06.76
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-view") || customElements.get("ha-card")
@@ -17,7 +17,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.05.75";
+const CARD_VERSION = "2026.12.06.76";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2110,7 +2110,13 @@ const ET = {
     overlay_safe_area: "Keep clear of the notch and status bar",
     overlay_safe_area_help: "Places the banner inside the area the phone reports as safe: below the notch and status bar, above the home bar. No effect on screens without one.",
     overlay_edge_offset: "Extra space from the screen edge (px)",
-    overlay_edge_offset_help: "Moves the banner further from the top (or bottom) edge. Use it if the banner still sits under the status bar on your phone. Empty = none.",
+    overlay_pos_top_left: "Top left",
+    overlay_pos_top_right: "Top right",
+    overlay_pos_bottom_left: "Bottom left",
+    overlay_pos_bottom_right: "Bottom right",
+    overlay_banner_width: "Banner width",
+    overlay_banner_width_help: "At most this wide: px (410), or with a unit (50vw). Empty = 520px. Narrow banners in a corner look like a toast.",
+    overlay_edge_offset_help: "Moves the banner further from the top (or bottom) edge, and from the side in a corner. Use it if the banner still sits under the status bar on your phone. Empty = none.",
     card_height_fill: "Fill the card height",
     card_height_fill_help: "Stretch every alert to the full fixed height, so short and long alerts are the same size and line up with neighbouring cards. Off = the alert keeps its own height, centered. (Vertical layout always fills.)",
     tri_on: "On",
@@ -8155,11 +8161,20 @@ class EasyAlertCardEditor extends LitElement {
               <select class="native-select"
                 @change="${(e) => this._fireConfig({ ...this._config, overlay_position: e.target.value })}"
               >
-                <option value="top"    ?selected="${pos === "top"}">${this._t("overlay_pos_top")}</option>
-                <option value="center" ?selected="${pos === "center"}">${this._t("overlay_pos_center")}</option>
-                <option value="bottom" ?selected="${pos === "bottom"}">${this._t("overlay_pos_bottom")}</option>
+                ${["top-left", "top", "top-right", "center", "bottom-left", "bottom", "bottom-right"].map((v) => html`
+                  <option value="${v}" ?selected="${pos === v}">${this._t(`overlay_pos_${v.replace("-", "_")}`)}</option>`)}
               </select>
             </div>
+            <ha-input
+              .label="${this._t("overlay_banner_width")}"
+              .value="${cfg.overlay_banner_width != null ? String(cfg.overlay_banner_width) : ""}"
+              placeholder="520px"
+              @change="${(e) => {
+                const raw = String(e.target.value).trim();
+                this._fireConfig({ ...this._config, overlay_banner_width: raw === "" ? undefined : (/^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw) });
+              }}"
+            ></ha-input>
+            <div class="helper-text">${this._t("overlay_banner_width_help")}</div>
             <ha-input
               type="number"
               .label="${this._t("overlay_duration")}"

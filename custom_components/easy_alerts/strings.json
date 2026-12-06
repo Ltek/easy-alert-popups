@@ -19,6 +19,10 @@
           "name": "Dashboard view",
           "description": "A dashboard view as the popup: dashboard/view, e.g. eac-popups/doorbell. Each screen reads it when the popup comes, so edits show the next time."
         },
+        "section": {
+          "name": "Section",
+          "description": "With a sections view: only the section with this heading (e.g. Doorbell). The heading itself isn't shown."
+        },
         "card": {
           "name": "Card",
           "description": "Any card config as the popup (instead of a view)."
@@ -48,12 +52,20 @@
           "description": "Seconds before it closes on its own: popups 30, banners 8 by default; 0 = until closed."
         },
         "position": {
-          "name": "Banner position",
-          "description": "Where a banner shows."
+          "name": "Position",
+          "description": "Where it shows: a corner, the top or bottom edge, or the centre. Banners default to the top, popups to the centre."
+        },
+        "margin": {
+          "name": "Edge margin",
+          "description": "Space between it and the screen edge, in px (corners and edges). Popups default to 16."
+        },
+        "modal": {
+          "name": "Backdrop",
+          "description": "Popups: off = no dark backdrop and the page underneath stays usable (a toast). Default on."
         },
         "width": {
           "name": "Width",
-          "description": "Popup width: a number is a share of the screen (100 = all of it), or e.g. 600px."
+          "description": "A popup: a share of the screen (80) or a size (600px). A banner: px (410) or a size; default 520px."
         },
         "height": {
           "name": "Height",
@@ -106,6 +118,14 @@
         "hide_title": {
           "name": "Hide the header",
           "description": "No title bar (the view's title isn't used either); the ✕ floats in the corner."
+        },
+        "image": {
+          "name": "Image",
+          "description": "Banners: a picture under the message: a URL (/local/…, https://…) or an entity whose picture to show (a camera, a media player's poster)."
+        },
+        "tap": {
+          "name": "Tap opens",
+          "description": "Tapping the banner (or a popup's title bar) opens this page: a dashboard path (/lovelace/media) or a web address."
         }
       }
     },
