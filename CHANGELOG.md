@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.06.12
+
+- **Faster pages:** Easy Alert Card is split in two. The part every page loads (popups, banners, the shared alert engine) is 237 KB instead of 716 KB. The alert-list card (482 KB) loads only on a dashboard that has the card, on a dashboard being edited, or in a popup that holds one. Nothing to change: `custom:easy-alert-card` and its settings stay the same.
+- Easy Alert Card **v2026.12.06.77**.
+
 ## v2026.12.06.11
 
 - **Toasts and corners** (`easy_alerts.show`): `position` can be a corner (`top-left`, `top-right`, `bottom-left`, `bottom-right`) as well as top, centre or bottom, for banners and popups; `margin` sets the space from the edge; `modal: false` shows a popup without a backdrop, so the page underneath stays usable; a banner's `width` (px) makes it a toast.

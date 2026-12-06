@@ -154,14 +154,15 @@ async def test_card_and_loader_registered(hass: HomeAssistant, monkeypatch) -> N
     hass.data[f"{DOMAIN}_frontend"].pop("views", None)
     hass.http = type("H", (), {"register_view": staticmethod(lambda v: views.append(v.url))})()
     await frontend_setup.async_register_frontend(hass)
-    assert set(views) == {"/easy_alerts/easy-alert-card.js", "/easy_alerts/easy-alert-card-editor.js",
+    assert set(views) == {"/easy_alerts/easy-alert-card.js", "/easy_alerts/easy-alert-card-body.js", "/easy_alerts/easy-alert-card-editor.js",
                           "/easy_alerts/easy-alerts-loader.js", "/easy_alerts/easy-alerts-panel.js"}, "editor and page served too"
     loader = [u for u in added if "easy-alerts-loader.js" in u]
     assert len(loader) == 1, added
     assert "card=/easy_alerts/easy-alert-card.js" in loader[0], ("no /local in tests: our own URL", loader[0])
     await frontend_setup.async_register_frontend(hass)
     assert len([u for u in added if "loader" in u]) == 1, "a reload keeps one loader"
-    assert (Path(hass.config.path("www")) / "easy_alerts" / "easy-alert-card-editor.js").is_file(), "copied to www"
+    for f in ("easy-alert-card-editor.js", "easy-alert-card-body.js"):
+        assert (Path(hass.config.path("www")) / "easy_alerts" / f).is_file(), f"{f} copied to www"
 
 
 class _Res:
@@ -230,10 +231,18 @@ def test_frontend_files_bundled() -> None:
     from pathlib import Path  # noqa: PLC0415
 
     fe = Path(__file__).parent.parent / "custom_components" / "easy_alerts" / "frontend"
-    for name in ("easy-alert-card.js", "easy-alert-card-editor.js", "easy-alerts-loader.js", "easy-alerts-panel.js"):
+    names = ("easy-alert-card.js", "easy-alert-card-body.js", "easy-alert-card-editor.js", "easy-alerts-loader.js",
+             "easy-alerts-panel.js")
+    for name in names:
         assert (fe / name).is_file(), f"{name} missing from frontend/"
     card = (fe / "easy-alert-card.js").read_text(encoding="utf-8")
-    assert "./easy-alert-card-editor.js" in card, "the card still loads its editor from the file next to it"
+    body = (fe / "easy-alert-card-body.js").read_text(encoding="utf-8")
+    assert "./easy-alert-card-body.js" in card, "the card file loads the card's body from the file next to it"
+    assert "./easy-alert-card-editor.js" in body, "the body loads the editor from the file next to it"
+
+    from custom_components.easy_alerts.frontend_setup import SERVED  # noqa: PLC0415
+
+    assert "easy-alert-card-body.js" in SERVED, "the body is served"
 
 
 async def test_why_none_and_device_labels(hass: HomeAssistant, hass_ws_client) -> None:
