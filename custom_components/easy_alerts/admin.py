@@ -24,7 +24,7 @@ _POPUP_KEYS = ("view", "card", "title", "message", "theme", "priority", "duratio
 @callback
 def async_register(hass: HomeAssistant) -> None:
     for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml, ws_activity_clear,
-                ws_profile_save, ws_profile_delete):
+                ws_profile_save, ws_profile_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -216,3 +216,65 @@ def ws_profile_save(hass: HomeAssistant, connection: websocket_api.ActiveConnect
 def ws_profile_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     _hub(hass).set_profile(msg["name"], None)
     connection.send_result(msg["id"])
+
+
+# ── Import Easy Alert Cards from the dashboards into profiles (importer.py) ────────────────────────────────
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/import_scan"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_import_scan(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The dry run: every Easy Alert Card that has its own settings, and what it would become. Changes nothing."""
+    from . import importer  # noqa: PLC0415
+
+    res = await importer.async_scan(hass, set(_hub(hass).profiles))
+    res["backups"] = await importer.async_backups(hass)
+    connection.send_result(msg["id"], res)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/admin/import_apply",
+        vol.Required("items"): [vol.Schema({
+            vol.Required("dashboard"): str, vol.Required("path"): list, vol.Required("sig"): str,
+            vol.Required("name"): vol.All(str, vol.Strip, vol.Lower), vol.Optional("where"): str,
+        }, extra=vol.REMOVE_EXTRA)],
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_import_apply(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    from . import importer  # noqa: PLC0415
+
+    if not msg["items"]:
+        connection.send_error(msg["id"], "nothing", "Choose at least one card.")
+        return
+    try:
+        res = await importer.async_apply(hass, msg["items"], _hub(hass))
+    except ValueError as err:
+        connection.send_error(msg["id"], "import_failed", str(err))
+        return
+    connection.send_result(msg["id"], res)
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/import_backups"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_import_backups(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    from . import importer  # noqa: PLC0415
+
+    connection.send_result(msg["id"], await importer.async_backups(hass))
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/import_restore", vol.Required("backup"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_import_restore(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    from . import importer  # noqa: PLC0415
+
+    try:
+        done = await importer.async_restore(hass, msg["backup"])
+    except ValueError as err:
+        connection.send_error(msg["id"], "restore_failed", str(err))
+        return
+    _hub(hass).log(kind="restore", title=f"dashboards restored from {msg['backup']}: {', '.join(done)}")
+    connection.send_result(msg["id"], {"dashboards": done})

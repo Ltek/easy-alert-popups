@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.06.13
+// Version: v2026.12.06.14
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -199,7 +199,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       ${this._msg ? `<div class="msg ${this._msg.err ? "err" : ""}">${esc(this._msg.text)}<button class="icon" data-act="msg-x">✕</button></div>` : ""}
       <div class="body">${!st ? `<div class="muted">Loading…</div>` : st.error ? `<div class="msg err">${esc(st.error)}</div>`
         : this._tab === "popups" ? (this._edit ? this._renderEditor() : this._renderPopups())
-        : this._tab === "profiles" ? (this._pe ? this._renderProfileEditor() : this._renderProfiles())
+        : this._tab === "profiles" ? (this._pe ? this._renderProfileEditor() : this._imp ? this._renderImport() : this._renderProfiles())
         : this._tab === "devices" ? this._renderDevices()
         : this._tab === "activity" ? this._renderActivity() : this._renderSettings()}${foot}</div>`;
     if (this._edit) this._renderPreview();
@@ -224,6 +224,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       <div class="row-head">
         <div class="muted">A profile is an Easy Alert Card's alerts, rule sets and look, kept here. Put the card on any
           dashboard with <code>profile: &lt;name&gt;</code> and nothing else: every card using a profile follows its changes.</div>
+        <button class="btn" data-act="imp-scan" title="See what an import would do; nothing changes until you apply it">Import from dashboards</button>
         <button class="btn primary" data-act="prof-new">${ICON.plus} New profile</button>
       </div>
       ${pr.length ? `<div class="list">${pr.map(([name, c]) => `
@@ -232,6 +233,71 @@ class EasyAlertPopupsPanel extends HTMLElement {
           <button class="btn" data-act="prof-edit" data-v="${esc(name)}">Edit</button>
         </div>`).join("")}</div>`
         : `<div class="empty">No profiles yet. <button class="btn primary" data-act="prof-new">${ICON.plus} New profile</button></div>`}`;
+  }
+
+  // ── Import: the dashboards' Easy Alert Cards into profiles (a dry run first) ──
+  _renderImport() {
+    const im = this._imp;
+    if (im.loading) return `<div class="muted">Looking through the dashboards…</div>`;
+    if (im.done) {
+      const d = im.done;
+      return `
+        <div class="toolbar"><button class="btn" data-act="imp-close">${ICON.back} Profiles</button></div>
+        <h3>Imported</h3>
+        <div>${d.cards} card(s) now use ${d.profiles.length} profile(s): <b>${d.profiles.map(esc).join(", ")}</b>, on ${d.dashboards.map(esc).join(", ")}.</div>
+        <div class="muted">The dashboards as they were are saved in <code>${esc(d.backup_path)}</code> in your configuration folder.
+          Reload your screens (a wall tablet too) to see the change.</div>
+        <div style="margin-top:12px"><button class="btn" data-act="imp-restore" data-v="${esc(d.backup)}">Undo: put the dashboards back</button></div>`;
+    }
+    const cards = im.cards || [];
+    const can = cards.filter((c) => c.can_change);
+    const row = (c, i) => `
+      <div class="item imp">
+        <input type="checkbox" data-imp="${i}" ${c.can_change && im.pick[i] ? "checked" : ""} ${c.can_change ? "" : "disabled"}>
+        <div class="grow">
+          <div class="name">${esc(c.dashboard_title)} <span class="muted">› ${esc(c.where)}</span></div>
+          <div class="muted">${c.alerts} alert(s)${c.rule_sets ? ` · ${c.rule_sets} rule set(s)` : ""}${c.overlay ? ` · ${c.overlay}` : ""}${c.can_change ? "" : " · a YAML dashboard: change it by hand"}</div>
+        </div>
+        <label class="impname muted">Profile <input data-impname="${i}" value="${esc(im.names[i])}" ${c.can_change ? "" : "disabled"}></label>
+      </div>`;
+    const picked = cards.filter((c, i) => c.can_change && im.pick[i]);
+    const nProf = new Set(picked.map((c) => im.names[cards.indexOf(c)])).size;
+    return `
+      <div class="toolbar">
+        <button class="btn" data-act="imp-close">${ICON.back} Profiles</button>
+        <div class="grow"></div>
+        <button class="btn accent" data-act="imp-apply" ${picked.length ? "" : "disabled"}>Import ${picked.length} card(s)</button>
+      </div>
+      <h3>Import from dashboards</h3>
+      <div class="muted">A dry run: nothing has changed yet. Each card below has its own settings. Importing saves them as a
+        profile and leaves the card with just <code>profile: &lt;name&gt;</code>, in the same place on its dashboard. Cards with
+        the same settings get the same name, so they share one profile. Every dashboard that changes is backed up first, and
+        you can put it back afterwards.</div>
+      ${cards.length ? `<div class="list" style="margin-top:12px">${cards.map(row).join("")}</div>
+        <div class="muted" style="margin-top:8px">${picked.length} card(s) chosen → ${nProf} profile(s).${cards.length - can.length ? ` ${cards.length - can.length} on YAML dashboards can't be changed here.` : ""}</div>`
+        : `<div class="empty">No Easy Alert Card with its own settings on your dashboards.</div>`}
+      ${(im.backups || []).length ? `<h3>Earlier imports</h3><div class="list">${im.backups.map((b) => `<div class="item"><div class="grow">${esc(b.id.replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/, "$1-$2-$3 $4:$5"))}<div class="muted">${esc(b.dashboards.join(", "))}</div></div>
+        <button class="btn small" data-act="imp-restore" data-v="${esc(b.id)}">Put these dashboards back</button></div>`).join("")}</div>` : ""}`;
+  }
+
+  async _importScan() {
+    this._imp = { loading: true }; this._render();
+    try {
+      const r = await this._ws({ type: `${DOMAIN}/admin/import_scan` });
+      this._imp = { cards: r.cards, backups: r.backups, pick: r.cards.map((c) => c.can_change), names: r.cards.map((c) => c.name) };
+    } catch (err) { this._imp = null; this._toast(err?.message || String(err), true); }
+    this._render();
+  }
+
+  async _importApply() {
+    const im = this._imp, cards = im.cards;
+    const items = cards.map((c, i) => ({ c, i })).filter(({ c, i }) => c.can_change && im.pick[i])
+      .map(({ c, i }) => ({ dashboard: c.dashboard, path: c.path, sig: c.sig, name: im.names[i], where: c.where }));
+    const names = [...new Set(items.map((x) => x.name))];
+    if (!confirm(`Import ${items.length} card(s) into ${names.length} profile(s) (${names.join(", ")})? The dashboards are backed up first.`)) return;
+    try { const r = await this._ws({ type: `${DOMAIN}/admin/import_apply`, items }); this._imp = { done: r }; await this._reload(); }
+    catch (err) { this._toast(err?.message || String(err), true); }
+    this._render();
   }
 
   _renderProfileEditor() {
@@ -654,9 +720,18 @@ data:
     if (act === "menu") { this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })); return; }
     if (act === "tab") {
       if (this._pe?.dirty && !confirm("Leave the profile without saving?")) return;
-      this._tab = v; this._edit = null; this._pe = null; this._render(); if (v !== "popups") this._reload(); return;
+      this._tab = v; this._edit = null; this._pe = null; this._imp = null; this._render(); if (v !== "popups") this._reload(); return;
     }
     if (act === "prof-new") { this._openProfile("", null); return; }
+    if (act === "imp-scan") { this._importScan(); return; }
+    if (act === "imp-close") { this._imp = null; this._render(); return; }
+    if (act === "imp-apply") { this._importApply(); return; }
+    if (act === "imp-restore") {
+      if (!confirm("Put these dashboards back as they were before that import? Changes made to them since are lost. Profiles stay.")) return;
+      try { const r = await this._ws({ type: `${DOMAIN}/admin/import_restore`, backup: v }); this._toast(`Put back: ${r.dashboards.join(", ") || "nothing"}. Reload your screens.`); this._importScan(); }
+      catch (err) { this._toast(err?.message || String(err), true); }
+      return;
+    }
     if (act === "prof-edit") { this._openProfile(v, this._state.profiles?.[v]); return; }
     if (act === "prof-back") { if (this._pe?.dirty && !confirm("Leave without saving?")) return; this._pe = null; this._render(); return; }
     if (act === "prof-save") { await this._profileSave(); this._render(); return; }
@@ -705,6 +780,7 @@ data:
 
   _onInput(ev) {
     const t = ev.target;
+    if (t.dataset.impname != null && this._imp?.names) { this._imp.names[Number(t.dataset.impname)] = t.value.trim().toLowerCase(); return; }
     if (t.dataset.pf === "name" && this._pe) {
       this._pe.name = t.value.trim().toLowerCase(); this._pe.dirty = true; this._profileSaveState();
       const c = this._root.getElementById("pcode"); if (c) c.textContent = `type: custom:easy-alert-card\nprofile: ${this._pe.name || "wall"}`;
@@ -744,6 +820,8 @@ data:
 
   async _onChange(ev) {
     const t = ev.target;
+    if (t.dataset.imp != null && this._imp?.pick) { this._imp.pick[Number(t.dataset.imp)] = t.checked; this._render(); return; }
+    if (t.dataset.impname != null && this._imp?.names) { this._render(); return; }
     if (t.dataset.dev) { await this._ws({ type: `${DOMAIN}/device_label`, device_id: t.dataset.dev, label: t.value.trim() }); this._toast(t.value.trim() ? `Named “${t.value.trim()}”.` : "Name cleared."); this._reload(); return; }
     if (t.dataset.set === "sidebar") { try { await this._ws({ type: `${DOMAIN}/admin/settings`, sidebar: t.checked }); await this._reload(); this._toast(t.checked ? "Shown in the sidebar." : "Hidden from the sidebar."); } catch (err) { this._toast(err?.message || String(err), true); } return; }
     if (!this._edit) return;
@@ -906,6 +984,10 @@ const STYLE = `
     .toolbar { top: 92px; }
     .tbl th:nth-child(2), .tbl td:nth-child(2), .tbl th:nth-child(4), .tbl td:nth-child(4) { display: none; }
   }
+  .item.imp > input[type="checkbox"] { width: auto; flex: 0 0 auto; margin: 0; }
+  .item.imp > .grow { flex: 1 1 auto; min-width: 0; }
+  .impname { display: flex; align-items: center; gap: 8px; white-space: nowrap; flex: 0 0 auto; }
+  .impname input { width: 170px; }
 `;
 
 if (!customElements.get("easy-alerts-panel")) customElements.define("easy-alerts-panel", EasyAlertPopupsPanel);

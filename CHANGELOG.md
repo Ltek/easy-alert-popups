@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.06.14
+
+- **Import from dashboards** (Profiles tab): turns the Easy Alert Cards that have their own settings into profiles. It starts as a dry run listing each card, where it is and the profile it would become (cards with the same settings share one); nothing changes until you press Import. Every dashboard it changes is backed up to `easy_alerts_backups/` first, each card keeps its place on the dashboard, and **Put these dashboards back** undoes it.
+- **"Already shown" is shared:** a Home Assistant notification shown as a banner on one screen is remembered by the integration, so a screen opened later (or reloaded) doesn't show it again. Screens that are open when it arrives all still show it.
+- Easy Alert Card **v2026.12.06.79**.
+
 ## v2026.12.06.13
 
 - **Profiles:** an Easy Alert Card's alerts, rule sets, themes and look, kept by the integration. Make and edit them on the Easy Alerts & Popups page → **Profiles**, with the card's own editor and a live preview. A card on any dashboard needs only `type: custom:easy-alert-card` and `profile: <name>`; every card using a profile follows its changes at once, on every screen and login, without a reload.

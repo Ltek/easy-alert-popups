@@ -11,7 +11,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 
-from .const import ACTIVITY_KEPT, DEVICE_KEEP_DAYS, MAX_DEVICES, MAX_SHAPES, OLD_STORE_KEY, STORE_KEY, STORE_VERSION
+from .const import SHOWN_KEEP_DAYS, SHOWN_MAX, ACTIVITY_KEPT, DEVICE_KEEP_DAYS, MAX_DEVICES, MAX_SHAPES, OLD_STORE_KEY, STORE_KEY, STORE_VERSION
 
 
 @dataclass
@@ -43,7 +43,8 @@ class Hub:
     popups: dict[str, dict[str, Any]] = field(default_factory=dict)  # recent sends: id → {close_all, view}
     named: dict[str, dict[str, Any]] = field(default_factory=dict)   # popups defined in Settings: name → defaults
     profiles: dict[str, dict[str, Any]] = field(default_factory=dict)  # Easy Alert Card settings: name → card config
-    sync: dict[str, dict[str, Any]] = field(default_factory=lambda: {"snooze": {}, "dismiss": {}})  # card snoozes
+    # card snoozes, dismissals and the notifications already shown as banners (key → when, ms)
+    sync: dict[str, dict[str, Any]] = field(default_factory=lambda: {"snooze": {}, "dismiss": {}, "shown": {}})
     card_version: str = ""
     imported: bool = False
     settings: dict[str, Any] = field(default_factory=dict)  # sidebar, defaults {duration, snooze, priority}
@@ -72,7 +73,9 @@ class Hub:
         self.activity = deque((a for a in data.get("activity") or [] if isinstance(a, dict)), maxlen=ACTIVITY_KEPT)
         sy = data.get("sync") or {}
         self.sync = {"snooze": {k: v for k, v in (sy.get("snooze") or {}).items() if float(v) > now * 1000},
-                     "dismiss": dict(sy.get("dismiss") or {})}
+                     "dismiss": dict(sy.get("dismiss") or {}),
+                     "shown": {k: float(v) for k, v in (sy.get("shown") or {}).items()
+                               if float(v) > (now - SHOWN_KEEP_DAYS * 86400) * 1000}}
 
     @callback
     def _save(self, delay: float = 10) -> None:
@@ -268,6 +271,13 @@ class Hub:
             dm.clear()
         elif action == "persistent_dismiss" and key:
             pass  # nothing kept: the other screens drop their latch when they get it
+        elif action == "shown" and key:  # a notification shown as a banner: not again on a screen opened later
+            sh = self.sync.setdefault("shown", {})
+            if key in sh:
+                return False  # already known: nothing to tell the other screens
+            sh[key] = now_ms
+            while len(sh) > SHOWN_MAX:
+                sh.pop(next(iter(sh)))
         else:
             return False
         for k in [k for k, v in sn.items() if float(v) <= now_ms]:

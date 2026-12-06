@@ -198,6 +198,14 @@ without a reload. In the dashboard's card editor, a card with a profile shows on
 edit it; choose **None** to copy the profile's settings onto that card and edit them there. Cards without a
 `profile` keep their own settings, as before.
 
+### Import your existing cards
+
+Profiles → **Import from dashboards** lists every Easy Alert Card that still has its own settings, with the profile
+each would become (cards with the same settings share one). This is a dry run: nothing changes until you press
+**Import**. Then every dashboard it changes is saved to `easy_alerts_backups/<time>/` in your configuration folder,
+the settings become profiles, and each card is left with just `profile: <name>` in the same place. **Put these
+dashboards back** under Earlier imports undoes it. Cards on YAML dashboards are listed but have to be changed by hand.
+
 ## Devices
 
 Name your devices once, from any computer: the Easy Alerts & Popups page → **Devices** lists every device that has

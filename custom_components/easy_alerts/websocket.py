@@ -166,7 +166,7 @@ def ws_snooze(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     {
         vol.Required("type"): f"{DOMAIN}/sync",
         vol.Required("data"): vol.Schema({
-            vol.Required("action"): vol.In(["snooze", "unsnooze", "dismiss", "undismiss_all", "persistent_dismiss"]),
+            vol.Required("action"): vol.In(["snooze", "unsnooze", "dismiss", "undismiss_all", "persistent_dismiss", "shown"]),
             vol.Optional("key"): vol.All(str, vol.Length(max=500)),
             vol.Optional("expiry"): vol.Coerce(float),
             vol.Optional("lsc"): vol.All(str, vol.Length(max=64)),

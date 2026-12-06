@@ -10,7 +10,7 @@ OLD_DOMAIN: Final = "easy_alert_popups"
 OLD_STORE_KEY: Final = f"{OLD_DOMAIN}.devices"
 ISSUE_OLD_ACTION: Final = "old_action_name"
 ISSUE_MIGRATED: Final = "migrated_from_easy_alert_popups"
-VERSION: Final = "2026.12.06.13"
+VERSION: Final = "2026.12.06.14"
 
 # The bundled card and the small loader on every page
 CARD_FILE: Final = "easy-alert-card.js"
@@ -30,6 +30,8 @@ STORE_KEY: Final = f"{DOMAIN}.devices"
 STORE_VERSION: Final = 1
 DEVICE_KEEP_DAYS: Final = 90
 MAX_DEVICES: Final = 200
+SHOWN_MAX: Final = 500  # notifications already shown, kept for every screen
+SHOWN_KEEP_DAYS: Final = 7
 ACTIVITY_KEPT: Final = 300  # popup history kept (sends, closes, snoozes)
 MAX_SHAPES: Final = 300
 

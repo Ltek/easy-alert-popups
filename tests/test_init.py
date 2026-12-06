@@ -578,3 +578,77 @@ async def test_profiles(hass: HomeAssistant, hass_ws_client, hass_read_only_acce
     assert (await admin.receive_json())["success"] and hub.profiles == {} and got[-1]["profiles"] == {}
     await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
     assert (await admin.receive_json())["result"]["profiles"] == {}
+
+
+async def test_already_shown_shared(hass: HomeAssistant, hass_ws_client) -> None:
+    """Phase 5 step 2: a notification shown as a banner on one screen is remembered for every screen, once."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "Kitchen", "d-tab", "kitchen-tablet", got.append))
+    client = await hass_ws_client(hass)
+    data = {"action": "shown", "key": "persistent_notification.x@2026-12-06T01:00:00", "deviceId": "pc"}
+    await client.send_json_auto_id({"type": f"{DOMAIN}/sync", "data": data})
+    assert (await client.receive_json())["success"]
+    assert got[-1] == {"type": "sync", "data": data}, "the other screens hear of it"
+    n = len(got)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/sync", "data": data})
+    assert (await client.receive_json())["success"]
+    assert len(got) == n, "a second report isn't sent again"
+    _, hello = await _ws(hass, hass_ws_client, device_id="d2", device_name="later")
+    assert list(hello["sync"]["shown"]) == [data["key"]], "a page opened later gets it in its hello"
+
+
+async def test_import_from_dashboards(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
+    """Phase 5 step 3: scan (changes nothing), apply (backup, profiles, cards become profile: <name>), restore."""
+    assert await async_setup_component(hass, "lovelace", {})
+    await _setup(hass)
+    client = await hass_ws_client(hass)
+
+    async def ws(**m):
+        await client.send_json_auto_id(m)
+        return await client.receive_json()
+
+    card = {"type": "custom:easy-alert-card", "alerts": [{"entity": "light.k", "state": "on", "message": "K"}],
+            "grid_options": {"columns": 6}}
+    other = {"type": "custom:easy-alert-card", "alerts": [{"entity": "lock.front", "state": "unlocked", "message": "L"}]}
+    assert (await ws(type="lovelace/dashboards/create", url_path="dash-wall", title="Wall", mode="storage"))["success"]
+    wall = {"views": [{"title": "Main", "path": "main", "sections": [{"type": "grid", "cards": [
+        {"type": "heading", "heading": "Alerts"}, card, {"type": "vertical-stack", "cards": [other]}]}]}]}
+    home = {"views": [{"title": "Home", "cards": [card, {"type": "custom:easy-alert-card", "profile": "x"}]}]}
+    assert (await ws(type="lovelace/config/save", url_path="dash-wall", config=wall))["success"]
+    assert (await ws(type="lovelace/config/save", url_path=None, config=home))["success"]
+
+    scan = (await ws(type=f"{DOMAIN}/admin/import_scan"))["result"]
+    cards = scan["cards"]
+    assert len(cards) == 3, "the card already using a profile isn't listed"
+    by = {(c["dashboard"], c["where"]): c for c in cards}
+    w1 = by[("dash-wall", "view “Main” › section “Alerts” › card 2")]
+    w2 = by[("dash-wall", "view “Main” › section “Alerts” › card 3 › card 1")]
+    h1 = by[("lovelace", "view “Home” › card 1")]
+    assert w1["name"] == h1["name"] != w2["name"], "the same settings get the same name"
+    assert scan["same"] == 1
+    assert (await ws(type="lovelace/config", url_path="dash-wall"))["result"] == wall, "the scan changed nothing"
+
+    items = [{k: c[k] for k in ("dashboard", "path", "sig", "name")} for c in cards]
+    items[[c["where"] for c in cards].index(w2["where"])]["name"] = "locks"
+    res = (await ws(type=f"{DOMAIN}/admin/import_apply", items=items))["result"]
+    assert sorted(res["profiles"]) == sorted({w1["name"], "locks"}) and res["cards"] == 3
+    hub = hass.data[DOMAIN]
+    assert hub.profiles[w1["name"]] == {"alerts": card["alerts"]}, "settings into the profile; layout stays on the card"
+    new_wall = (await ws(type="lovelace/config", url_path="dash-wall"))["result"]
+    sec = new_wall["views"][0]["sections"][0]["cards"]
+    assert sec[1] == {"type": "custom:easy-alert-card", "profile": w1["name"], "grid_options": {"columns": 6}}
+    assert sec[2]["cards"][0] == {"type": "custom:easy-alert-card", "profile": "locks"}
+    assert (await ws(type="lovelace/config", url_path=None))["result"]["views"][0]["cards"][1]["profile"] == "x"
+    backup = Path(hass.config.path("easy_alerts_backups", res["backup"]))
+    assert (backup / "dash-wall.json").is_file() and (backup / "lovelace.json").is_file()
+
+    # a second apply of the old scan is refused: the cards changed
+    r = await ws(type=f"{DOMAIN}/admin/import_apply", items=items)
+    assert r["error"]["code"] == "import_failed" and "changed since the scan" in r["error"]["message"]
+    # undo
+    r = (await ws(type=f"{DOMAIN}/admin/import_restore", backup=res["backup"]))["result"]
+    assert sorted(r["dashboards"]) == ["dash-wall", "lovelace"]
+    assert (await ws(type="lovelace/config", url_path="dash-wall"))["result"] == wall
+    assert (await ws(type=f"{DOMAIN}/admin/import_restore", backup="../x"))["error"]["code"] == "restore_failed"

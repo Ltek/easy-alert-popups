@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.06.78
+// Version: v2026.12.06.79
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.06.78";
+const CARD_VERSION = "2026.12.06.79";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -3512,6 +3512,8 @@ const _ATC_OVERLAY = (() => {
         _eapOn = !!m.enabled;
         _eapTries = 0;
         if (m.sync) _syncStateMerge(m.sync);
+        // Already shown before this page opened: don't show again
+        for (const k of Object.keys(m.sync?.shown || {})) _ovShownNotif.add(k);
         _camRatiosMerge(m.shapes);
         _eapSetProfiles(m.profiles);
         _eapNewerCard(m.card_version);
@@ -3519,6 +3521,11 @@ const _ATC_OVERLAY = (() => {
       }
       if (m?.type === "shapes") { _camRatiosMerge(m.shapes); return; }
       if (m?.type === "profiles") { _eapSetProfiles(m.profiles); return; }
+      if (m?.type === "sync" && m.data?.action === "shown") { // a notification shown on another screen
+        if (m.data.key && !_ovShownElsewhere.has(m.data.key)) _ovShownElsewhere.set(m.data.key, Date.now());
+        while (_ovShownElsewhere.size > 500) _ovShownElsewhere.delete(_ovShownElsewhere.keys().next().value);
+        return;
+      }
       if (m?.type === "sync") { // a snooze / dismiss on any screen: every card on this page applies it
         try { window.dispatchEvent(new CustomEvent("eac-sync", { detail: m.data || {} })); } catch (_) {}
         return;
@@ -3785,9 +3792,19 @@ const _ATC_OVERLAY = (() => {
   // Notifications the overlay already showed (entity + send time). When the connection to HA
   // comes back, HA lists the bell's notifications again; these don't fire a second time.
   const _ovShownNotif = new Set();
+  // Shown on another screen (Easy Alerts & Popups): key → when this page heard of it. Counts as shown here only after
+  // 30 s, so a notification arriving now still shows on every open screen; a page opened later doesn't show it again.
+  const _ovShownElsewhere = new Map();
   const _ovNotifKey = (eid, es) => (es?.attributes?.notification_type ? `${eid}@${es.attributes.created_at || ""}` : "");
+  function _ovWasShown(key) {
+    if (!key) return false;
+    if (_ovShownNotif.has(key)) return true;
+    const at = _ovShownElsewhere.get(key);
+    return at != null && Date.now() - at > 30000;
+  }
   function _ovMarkShown(key) {
     if (!key) return;
+    if (!_ovShownNotif.has(key) && _eapOn) _eapSend({ type: `${_eapPfx}/sync`, data: { action: "shown", key, deviceId: _deviceId() } });
     _ovShownNotif.add(key);
     if (_ovShownNotif.size > 500) _ovShownNotif.delete(_ovShownNotif.values().next().value);
   }
@@ -3798,7 +3815,7 @@ const _ATC_OVERLAY = (() => {
   const _OV_ROT_MAX = 10;
   function _ovFilterRotationItems(hass, a, i, reg, tLang) {
     const matches = _findAllFilterMatches(hass, a)
-      .filter(([eid, es]) => !_ovTooOld(reg.config, a, es) && !_ovShownNotif.has(_ovNotifKey(eid, es)) && !_ovMuted(hass, a, eid));
+      .filter(([eid, es]) => !_ovTooOld(reg.config, a, es) && !_ovWasShown(_ovNotifKey(eid, es)) && !_ovMuted(hass, a, eid));
     if (!matches.length) return [];
     const cat     = _atcCat(a);
     const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "🔔";
@@ -4185,7 +4202,7 @@ const _ATC_OVERLAY = (() => {
               if (notifiedEids.has(eid)) continue;
               if (_ovMuted(hass, a, eid)) continue;
               const nKey = _ovNotifKey(eid, fes);
-              if (_ovTooOld(reg.config, a, fes) || (nKey && _ovShownNotif.has(nKey))) { notifiedEids.add(eid); continue; }
+              if (_ovTooOld(reg.config, a, fes) || (nKey && _ovWasShown(nKey))) { notifiedEids.add(eid); continue; }
               const key = id + ":" + eid + ":" + i;
               if (_isDupe(key)) { notifiedEids.add(eid); continue; }
               if (firedFilter) break; // one overlay per tick; remaining entities fire on next ticks
