@@ -6,8 +6,9 @@ Pushes popups and banners onto every open Home Assistant screen: wall tablets, p
 admin or not**. A popup can be any cards, live cameras, or a whole **dashboard view** you design in the normal
 editor. On Kiosk Satellite tablets it stops the screensaver and turns the screen on first.
 
-It comes with [Easy Alert Card](https://github.com/Ltek/easy-alert-card), which draws the popups and banners. You
-don't have to add the card to a dashboard: the integration loads it on every page.
+It comes with **Easy Alert Card**, which draws the popups and banners, and is also a card you can put on any dashboard
+(alerts, rule sets, themes: see [docs/easy-alert-card.md](docs/easy-alert-card.md)). You don't have to add the card
+to a dashboard for popups: the integration loads it on every page.
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Ltek&repository=easy-alert-popups&category=integration)
 
