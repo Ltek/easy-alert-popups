@@ -3,15 +3,17 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.06.77
+// Version: v2026.12.06.78
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
 // Guard: if HA custom elements aren't registered yet (cold first load race),
 // re-inject this script after ha-card is defined rather than crashing silently.
-const _atcBase = customElements.get("ha-panel-lovelace") ||
-                 customElements.get("hui-view") ||
-                 customElements.get("ha-card");
+// The first of these whose base class has Lit's html (hui-view's doesn't, and pages outside a dashboard, such as
+// the Easy Alerts & Popups page, have no ha-panel-lovelace)
+const _atcBase = ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
+  .find((c) => c && typeof Object.getPrototypeOf(c)?.prototype?.html === "function") ||
+  customElements.get("ha-panel-lovelace") || customElements.get("hui-view") || customElements.get("ha-card");
 if (!_atcBase) {
   customElements.whenDefined("ha-card").then(() => {
     if (!customElements.get("easy-alert-card")) {
@@ -36,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.06.77";
+const CARD_VERSION = "2026.12.06.78";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2337,6 +2339,10 @@ function _atcShownHistory(list, config) {
 // reaches the same matcher through this namespace instead of keeping its own copy —
 // the editor's entity preview then always agrees with what the card shows.
 globalThis.__easyAlertShared = Object.freeze({
+  // Profiles kept by Easy Alerts & Popups (a card with profile: <name> shows one)
+  profile: (name) => _ATC_OVERLAY.profile(name),
+  profiles: () => _ATC_OVERLAY.profiles(),
+  profilesKnown: () => _ATC_OVERLAY.profilesKnown(),
   notifications: _ATC_NOTIFY,
   legacyFilterDef: _atcLegacyFilterDef,
   migrateConfig: _atcMigrateConfig,
@@ -3494,6 +3500,12 @@ const _ATC_OVERLAY = (() => {
   // The integration's name: easy_alerts (Easy Alerts & Popups), easy_alert_popups before 2026.12.05. Each refused
   // subscribe tries the other name, so the card works with either version.
   let _eapPfx = "easy_alerts";
+  // Profiles from Easy Alerts & Popups (in its hello, and again whenever one changes). null until it has said.
+  let _eapProfiles = null;
+  function _eapSetProfiles(p) {
+    _eapProfiles = p && typeof p === "object" ? p : {};
+    try { window.dispatchEvent(new CustomEvent("eac-profiles")); } catch (_) {}
+  }
   function _eapOnMessage(m) {
     try {
       if (m?.type === "hello") {
@@ -3501,10 +3513,12 @@ const _ATC_OVERLAY = (() => {
         _eapTries = 0;
         if (m.sync) _syncStateMerge(m.sync);
         _camRatiosMerge(m.shapes);
+        _eapSetProfiles(m.profiles);
         _eapNewerCard(m.card_version);
         return;
       }
       if (m?.type === "shapes") { _camRatiosMerge(m.shapes); return; }
+      if (m?.type === "profiles") { _eapSetProfiles(m.profiles); return; }
       if (m?.type === "sync") { // a snooze / dismiss on any screen: every card on this page applies it
         try { window.dispatchEvent(new CustomEvent("eac-sync", { detail: m.data || {} })); } catch (_) {}
         return;
@@ -4289,6 +4303,9 @@ const _ATC_OVERLAY = (() => {
       } catch (_) {}
     },
     integrationOn: () => _eapOn,
+    profile: (name) => { const p = _eapProfiles?.[String(name || "").trim().toLowerCase()]; return p ? JSON.parse(JSON.stringify(p)) : null; },
+    profiles: () => Object.keys(_eapProfiles || {}).sort(),
+    profilesKnown: () => _eapProfiles !== null,
     /** Send a snooze / dismiss through Easy Alerts & Popups; false when it isn't there (use the event). */
     syncSend: (data) => { if (!_eapOn || !_eapConn) return false; _eapSend({ type: `${_eapPfx}/sync`, data }); return true; },
     closePopup: () => _ppClose(),
@@ -4444,6 +4461,7 @@ _eacRestoreOverlayRegs();
 // dashboard (most of the code: its rendering, styles and slides) is easy-alert-card-body.js, loaded only on a
 // dashboard that uses it, on any dashboard being edited (to add one), or in a popup that holds one. Home Assistant
 // waits for a card that's defined late and draws it then.
+globalThis.__easyAlertCardLoad = () => _EAC_BODY.load(); // the card's body (the Easy Alerts & Popups page uses it)
 globalThis.__easyAlertCore = Object.freeze({ LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY });
 const _EAC_BODY = (() => {
   let loading = null, timer = null, seen = null;

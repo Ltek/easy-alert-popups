@@ -182,6 +182,22 @@ Change the popup on the page and every automation using it follows. **▶ Test h
 using. The name is also the popup's `id`, so its Snooze button and `close` with `id: doorbell`
 work without more setup.
 
+## Profiles
+
+A profile is an Easy Alert Card's alerts, rule sets, themes and look, kept by the integration instead of in a
+dashboard. Make one on the Easy Alerts & Popups page → **Profiles** → **New profile**, with the card's own editor and
+a live preview, then put the card on any dashboard with nothing else:
+
+```yaml
+type: custom:easy-alert-card
+profile: wall
+```
+
+Every card using a profile follows its changes at once, on every screen and for every login (a wall tablet too),
+without a reload. In the dashboard's card editor, a card with a profile shows only the profile picker and a link to
+edit it; choose **None** to copy the profile's settings onto that card and edit them there. Cards without a
+`profile` keep their own settings, as before.
+
 ## Devices
 
 Name your devices once, from any computer: the Easy Alerts & Popups page → **Devices** lists every device that has

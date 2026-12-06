@@ -23,7 +23,8 @@ _POPUP_KEYS = ("view", "card", "title", "message", "theme", "priority", "duratio
 
 @callback
 def async_register(hass: HomeAssistant) -> None:
-    for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml, ws_activity_clear):
+    for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml, ws_activity_clear,
+                ws_profile_save, ws_profile_delete):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -46,6 +47,7 @@ def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         "card_source": "bundled" if fe.get("card_url") else "separate",
         "stale_card": dict(issue.translation_placeholders or {}) if issue else None,
         "popups": hub.named,
+        "profiles": hub.profiles,
         "devices": hub.device_list(),
         "open_screens": len(hub.screens),
         "activity": list(hub.activity),
@@ -166,3 +168,51 @@ def ws_yaml(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
 def ws_activity_clear(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     _hub(hass).clear_activity()
     connection.send_result(msg["id"], {})
+
+
+_PROFILE_MAX = 1_000_000  # bytes of JSON: far more than any card's settings
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/admin/profile_save",
+        vol.Required("name"): str,
+        vol.Optional("old_name"): vol.Any(str, None),
+        vol.Required("config"): dict,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_profile_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Save a profile: an Easy Alert Card's settings, shown by every card with profile: <name>."""
+    import json  # noqa: PLC0415
+
+    hub = _hub(hass)
+    name = msg["name"].strip().lower()
+    old = (msg.get("old_name") or "").strip().lower() or None
+    if not _NAME_RE.match(name):
+        connection.send_error(msg["id"], "bad_name", "Use lower case letters, numbers, _ or - (e.g. wall).")
+        return
+    if name != old and name in hub.profiles:
+        connection.send_error(msg["id"], "name_taken", f'A profile named "{name}" exists.')
+        return
+    try:
+        size = len(json.dumps(msg["config"]))
+    except (TypeError, ValueError):
+        connection.send_error(msg["id"], "invalid", "The settings can't be saved (not plain data).")
+        return
+    if size > _PROFILE_MAX:
+        connection.send_error(msg["id"], "too_big", "These settings are too large to save.")
+        return
+    if old and old != name:
+        hub.profiles.pop(old, None)
+    hub.set_profile(name, msg["config"])
+    connection.send_result(msg["id"], {"name": name})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/profile_delete", vol.Required("name"): str})
+@websocket_api.require_admin
+@callback
+def ws_profile_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    _hub(hass).set_profile(msg["name"], None)
+    connection.send_result(msg["id"])

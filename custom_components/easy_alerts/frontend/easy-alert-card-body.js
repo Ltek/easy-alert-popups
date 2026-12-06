@@ -2,7 +2,7 @@
  * Easy Alert Card (Ltek): the card itself (the alert list on a dashboard)
  * Loaded by easy-alert-card.js where it's needed; it takes the shared code from there.
  */
-// Version: v2026.12.06.77
+// Version: v2026.12.06.78
 const { LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
 
 // ---------------------------------------------------------------------------
@@ -182,6 +182,12 @@ class EasyAlertCard extends LitElement {
    * Uses import.meta.url so the correct URL (including HACS tag) is forwarded.
    */
   static async getConfigElement() {
+    // A small wrapper: for a card with a profile, only the profile picker; otherwise the full editor
+    return document.createElement("easy-alert-card-config");
+  }
+
+  /** The full editor (also used on the Easy Alerts & Popups page to edit profiles). */
+  static async loadEditor() {
     try {
       const _mainUrl = new URL(import.meta.url);
       const _hacstag = _mainUrl.searchParams.get("hacstag");
@@ -192,6 +198,7 @@ class EasyAlertCard extends LitElement {
       return document.createElement("easy-alert-card-editor");
     } catch (error) {
       console.error("Easy Alert Card editor not found:", error);
+      return null;
     }
   }
 
@@ -199,6 +206,15 @@ class EasyAlertCard extends LitElement {
 
   setConfig(config) {
     if (!config) throw new Error("Easy Alert Card: invalid configuration");
+    // profile: <name>: the settings come from Easy Alerts & Popups (made on its page); the card's own are not used
+    this._profileName = config.profile ? String(config.profile).trim().toLowerCase() : null;
+    if (this._profileName) {
+      this._profileRaw = config;
+      const p = globalThis.__easyAlertShared?.profile?.(this._profileName);
+      this._profileSig = JSON.stringify(p);
+      this._profileMissing = !p;
+      config = p ? { ...p, type: config.type, profile: this._profileName } : { type: config.type, profile: this._profileName, alerts: [] };
+    } else this._profileMissing = false;
     this._configSig = _atcConfigSig(config);
     this._config = {
       cycle_interval: 5,
@@ -2906,6 +2922,14 @@ class EasyAlertCard extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this._mounted = true;
+    // A profile changed (or first arrived): show its new settings
+    this._onProfiles ??= () => {
+      if (!this._profileName || !this._profileRaw) return;
+      const sig = JSON.stringify(globalThis.__easyAlertShared?.profile?.(this._profileName));
+      if (sig !== this._profileSig || this._profileMissing) { this.setConfig(this._profileRaw); this.requestUpdate(); }
+    };
+    window.addEventListener("eac-profiles", this._onProfiles);
+    this._onProfiles(); // the profiles may have arrived before this card was on the page
     if (!this._svResizeObs && typeof ResizeObserver === "function") {
       this._svResizeObs = new ResizeObserver(() => this._syncSvMarquee());
     }
@@ -2946,6 +2970,7 @@ class EasyAlertCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._mounted = false;
+    if (this._onProfiles) window.removeEventListener("eac-profiles", this._onProfiles);
     try { this._svResizeObs?.disconnect(); } catch (_) {}
     if (this._notifyUnsub) { this._notifyUnsub(); this._notifyUnsub = null; }
     if (this._previewListener) { window.removeEventListener("eac-editor-preview", this._previewListener); this._previewListener = null; }
@@ -3019,7 +3044,8 @@ class EasyAlertCard extends LitElement {
     // Completely remove card from layout when hidden (no active alerts, no clear card, no snooze bar).
     // Exception: if card_border is enabled OR dashboard is in edit mode, keep visible so the placeholder shows.
     const isEditMode = _isEditMode();
-    const isHidden = this._activeAlerts.length === 0 &&
+    const isHidden = !(this._profileName && this._profileMissing) && // a missing profile shows its notice
+                     this._activeAlerts.length === 0 &&
                      !this._config?.show_when_clear &&
                      !(this._snoozedCount > 0 && this._config?.show_snooze_bar !== false) &&
                      !(this._dismissedCount > 0 && this._config?.show_dismiss_bar !== false) &&
@@ -4956,6 +4982,12 @@ class EasyAlertCard extends LitElement {
 
   render() {
     if (!this._config) return html``;
+    if (this._profileName && this._profileMissing) {
+      const sh = globalThis.__easyAlertShared;
+      const why = !sh?.profilesKnown?.() ? "waiting for Easy Alerts & Popups…"
+        : `no profile named “${this._profileName}”${sh.profiles().length ? ` (profiles: ${sh.profiles().join(", ")})` : ""}. Make it on the Easy Alerts & Popups page → Profiles.`;
+      return html`<ha-card><div style="padding:16px;opacity:.75">Easy Alert Card: ${why}</div></ha-card>`;
+    }
 
     // No active alerts
     if (this._activeAlerts.length === 0) {
@@ -10740,6 +10772,70 @@ class EasyAlertCard extends LitElement {
     `;
   }
 }
+
+// ---------------------------------------------------------------------------
+// The card's editor on a dashboard: with a profile, just the profile picker (the settings are edited on the
+// Easy Alerts & Popups page); without one, the full editor, with a profile picker above it.
+// ---------------------------------------------------------------------------
+class EasyAlertCardConfig extends HTMLElement {
+  set hass(h) { this._hass = h; if (this._ed) this._ed.hass = h; }
+  set lovelace(l) { this._lovelace = l; if (this._ed) this._ed.lovelace = l; }
+  connectedCallback() {
+    this._onProfiles ??= () => { if (this._cfg) this.setConfig(this._cfg); };
+    window.addEventListener("eac-profiles", this._onProfiles);
+  }
+  disconnectedCallback() { window.removeEventListener("eac-profiles", this._onProfiles); }
+  _fire(config) { this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true })); }
+  setConfig(cfg) {
+    this._cfg = cfg || {};
+    const sh = globalThis.__easyAlertShared, names = sh?.profiles?.() || [];
+    const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const cur = this._cfg.profile ? String(this._cfg.profile).trim().toLowerCase() : "";
+    if (!this._bar) {
+      this._bar = document.createElement("div");
+      this._bar.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:4px 0 12px;font-size:14px;";
+      this.prepend(this._bar);
+      this._bar.addEventListener("change", (e) => {
+        if (e.target.dataset.f !== "profile") return;
+        const v = e.target.value;
+        if (v) this._fire({ type: this._cfg.type || "custom:easy-alert-card", profile: v });
+        else { // stop using the profile: keep its settings on this card, to edit here
+          const p = sh?.profile?.(cur) || {};
+          this._fire({ ...p, type: this._cfg.type || "custom:easy-alert-card" });
+        }
+      });
+    }
+    const opts = [...new Set([...names, ...(cur ? [cur] : [])])];
+    const known = sh?.profilesKnown?.();
+    this._bar.innerHTML = !known && !cur ? "" : `
+      <label style="font-weight:500">Profile</label>
+      <select data-f="profile" style="min-width:160px;padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color,#444);background:var(--card-background-color);color:var(--primary-text-color)">
+        <option value="">None: this card's own settings${cur ? " (copies the profile's)" : ""}</option>
+        ${opts.map((n) => `<option value="${esc(n)}" ${n === cur ? "selected" : ""}>${esc(n)}${names.includes(n) ? "" : " (not found)"}</option>`).join("")}
+      </select>
+      <a href="/easy-alerts?tab=profiles${cur ? `&profile=${encodeURIComponent(cur)}` : ""}" target="_top" style="color:var(--primary-color)">${cur ? "Edit this profile" : "Profiles"}</a>`;
+    if (cur) {
+      if (this._ed) { this._ed.remove(); this._ed = null; }
+      if (!this._note) { this._note = document.createElement("div"); this._note.style.cssText = "opacity:.75;font-size:13px;line-height:1.4;"; this.appendChild(this._note); }
+      this._note.textContent = names.includes(cur)
+        ? "This card shows the profile's alerts and look. Change them on the Easy Alerts & Popups page: every card using this profile follows."
+        : (known ? `No profile named “${cur}” yet: make it on the Easy Alerts & Popups page → Profiles.` : "Waiting for Easy Alerts & Popups…");
+      return;
+    }
+    if (this._note) { this._note.remove(); this._note = null; }
+    if (this._ed) { this._ed.setConfig(this._cfg); return; }
+    const want = this._cfg;
+    customElements.get("easy-alert-card").loadEditor().then((ed) => {
+      if (!ed || this._ed || this._cfg !== want && this._cfg.profile) return;
+      this._ed = ed;
+      if (this._hass) ed.hass = this._hass;
+      if (this._lovelace) ed.lovelace = this._lovelace;
+      ed.setConfig(this._cfg);
+      this.appendChild(ed);
+    });
+  }
+}
+if (!customElements.get("easy-alert-card-config")) customElements.define("easy-alert-card-config", EasyAlertCardConfig);
 
 // ---------------------------------------------------------------------------
 // Registration

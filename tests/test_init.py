@@ -547,3 +547,34 @@ async def test_popup_history_saved_and_cleared(hass: HomeAssistant, hass_ws_clie
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/activity_clear"})
     assert (await client.receive_json())["success"]
     assert list(hub.activity) == []
+
+
+async def test_profiles(hass: HomeAssistant, hass_ws_client, hass_read_only_access_token, hass_storage) -> None:
+    """Phase 5: profiles are saved by admins, sent to every screen (any login) in hello and on each change."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "Kitchen", "d-tab", "kitchen-tablet", got.append))
+    admin = await hass_ws_client(hass)
+    cfg = {"type": "custom:easy-alert-card", "profile": "x", "alerts": [{"entity": "light.k", "state": "on", "message": "On"}]}
+    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "Wall", "config": cfg})
+    r = await admin.receive_json()
+    assert r["success"] and r["result"] == {"name": "wall"}
+    assert hub.profiles == {"wall": {"alerts": cfg["alerts"]}}, "type and profile aren't kept"
+    assert got[-1] == {"type": "profiles", "profiles": hub.profiles}, "open screens get it at once"
+    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "bad name!", "config": {}})
+    assert (await admin.receive_json())["error"]["code"] == "bad_name"
+    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "wall", "config": {}})
+    assert (await admin.receive_json())["error"]["code"] == "name_taken", "a new profile can't take a used name"
+    # a non-admin page (the tablet) gets profiles in its hello, but can't change them
+    client, hello = await _ws(hass, hass_ws_client, user=hass_read_only_access_token, device_id="d2", device_name="tab")
+    assert hello["profiles"] == {"wall": {"alerts": cfg["alerts"]}}
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "x", "config": {}})
+    assert (await client.receive_json())["error"]["code"] == "unauthorized"
+    # rename keeps it; delete removes it; both reach the screens
+    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "kitchen", "old_name": "wall", "config": {"alerts": []}})
+    assert (await admin.receive_json())["success"] and set(hub.profiles) == {"kitchen"}
+    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_delete", "name": "kitchen"})
+    assert (await admin.receive_json())["success"] and hub.profiles == {} and got[-1]["profiles"] == {}
+    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
+    assert (await admin.receive_json())["result"]["profiles"] == {}

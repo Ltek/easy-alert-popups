@@ -42,6 +42,7 @@ class Hub:
     snoozed: dict[str, float] = field(default_factory=dict)
     popups: dict[str, dict[str, Any]] = field(default_factory=dict)  # recent sends: id → {close_all, view}
     named: dict[str, dict[str, Any]] = field(default_factory=dict)   # popups defined in Settings: name → defaults
+    profiles: dict[str, dict[str, Any]] = field(default_factory=dict)  # Easy Alert Card settings: name → card config
     sync: dict[str, dict[str, Any]] = field(default_factory=lambda: {"snooze": {}, "dismiss": {}})  # card snoozes
     card_version: str = ""
     imported: bool = False
@@ -66,6 +67,7 @@ class Hub:
         now = time.time()
         self.snoozed = {k: float(v) for k, v in (data.get("snoozed") or {}).items() if float(v) > now}
         self.named = {str(k): dict(v) for k, v in (data.get("named") or {}).items() if isinstance(v, dict)}
+        self.profiles = {str(k): dict(v) for k, v in (data.get("profiles") or {}).items() if isinstance(v, dict)}
         self.settings = dict(data.get("settings") or {})
         self.activity = deque((a for a in data.get("activity") or [] if isinstance(a, dict)), maxlen=ACTIVITY_KEPT)
         sy = data.get("sync") or {}
@@ -77,7 +79,8 @@ class Hub:
         if self._store:
             self._store.async_delay_save(
                 lambda: {"devices": self.devices, "shapes": self.shapes, "snoozed": self.snoozed, "named": self.named,
-                         "sync": self.sync, "settings": self.settings, "activity": list(self.activity)}, delay)
+                         "sync": self.sync, "settings": self.settings, "activity": list(self.activity),
+                         "profiles": self.profiles}, delay)
 
     # ── Screens ───────────────────────────────────────────────────────────────
     @callback
@@ -236,6 +239,17 @@ class Hub:
         else:
             self.named[name] = {k: v for k, v in conf.items() if v not in (None, "", [], {})}
         self._save(1)
+
+    # ── Profiles: an Easy Alert Card's settings, kept here; a card with profile: <name> shows them ──
+    @callback
+    def set_profile(self, name: str, conf: dict[str, Any] | None) -> None:
+        """Add, change (conf) or delete (None) a profile; every open screen gets the new list at once."""
+        if conf is None:
+            self.profiles.pop(name, None)
+        else:
+            self.profiles[name] = {k: v for k, v in conf.items() if k not in ("type", "profile")}
+        self._save(1)
+        self.send({"type": "profiles", "profiles": self.profiles}, [], [])
 
     # ── Card snoozes and dismissals, the same on every screen ─────────────────
     @callback

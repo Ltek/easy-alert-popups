@@ -9,6 +9,9 @@ The card comes with the **Easy Alerts & Popups** integration ([README](../README
 the card is there on every device. This page describes the card itself: alerts, rule sets, themes and its editor.
 Every setting is also listed in [the YAML reference](easy-alert-card-yaml.md).
 
+**Profiles:** instead of settings on each card, a card can show a profile kept by Easy Alerts & Popups
+(`profile: wall`), made on its page; see the integration's [README](../README.md#profiles).
+
 Card history up to v2026.12.06.76 in [easy-alert-card-changelog.md](easy-alert-card-changelog.md); after that, in
 the integration's [CHANGELOG.md](../CHANGELOG.md).
 

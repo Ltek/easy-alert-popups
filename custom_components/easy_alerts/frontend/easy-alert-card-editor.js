@@ -3,9 +3,11 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.06.77
+// Version: v2026.12.06.78
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
+  ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
+    .find((c) => c && typeof Object.getPrototypeOf(c)?.prototype?.html === "function") ||
   customElements.get("ha-panel-lovelace") || customElements.get("hui-view") || customElements.get("ha-card")
 );
 const html = LitElement.prototype.html;
@@ -17,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.06.77";
+const CARD_VERSION = "2026.12.06.78";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js

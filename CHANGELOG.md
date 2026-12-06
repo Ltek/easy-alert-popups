@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.06.13
+
+- **Profiles:** an Easy Alert Card's alerts, rule sets, themes and look, kept by the integration. Make and edit them on the Easy Alerts & Popups page → **Profiles**, with the card's own editor and a live preview. A card on any dashboard needs only `type: custom:easy-alert-card` and `profile: <name>`; every card using a profile follows its changes at once, on every screen and login, without a reload.
+- The dashboard's card editor shows only a profile picker for a card with a profile (with a link to edit it), and a profile picker above the full editor for one without. **None** copies the profile's settings onto the card.
+- Easy Alert Card's editor now also works on pages outside a dashboard.
+- Easy Alert Card **v2026.12.06.78**.
+
 ## v2026.12.06.12
 
 - **Faster pages:** Easy Alert Card is split in two. The part every page loads (popups, banners, the shared alert engine) is 237 KB instead of 716 KB. The alert-list card (482 KB) loads only on a dashboard that has the card, on a dashboard being edited, or in a popup that holds one. Nothing to change: `custom:easy-alert-card` and its settings stay the same.

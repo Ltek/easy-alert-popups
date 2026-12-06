@@ -57,7 +57,7 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     connection.subscriptions[msg_id] = remove
     connection.send_result(msg_id)
     send({"type": "hello", "enabled": hub.enabled, "version": VERSION, "card_version": hub.card_version,
-          "device_label": hub.label(msg["device_id"]), "shapes": hub.shapes, "sync": hub.sync})
+          "device_label": hub.label(msg["device_id"]), "shapes": hub.shapes, "sync": hub.sync, "profiles": hub.profiles})
     if hub.enabled:  # an update without a restart: the first page after it refreshes the card's copy and resource
         from .frontend_setup import async_refresh_frontend  # noqa: PLC0415
 

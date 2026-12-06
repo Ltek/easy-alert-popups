@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.06.12
+// Version: v2026.12.06.13
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -71,6 +71,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const first = !this._hass;
     this._hass = h;
     if (this._pv) try { this._pv.hass = h; } catch (_) {}
+    if (this._pe) for (const x of [this._pe.el, this._pe.pv]) try { if (x) x.hass = h; } catch (_) {}
     if (first) this._init();
   }
   get hass() { return this._hass; }
@@ -104,6 +105,13 @@ class EasyAlertPopupsPanel extends HTMLElement {
     this._inited = true;
     await this._reload();
     this._loadPickers();
+    // A link from a card's editor: ?tab=profiles&profile=<name>
+    try {
+      const q = new URLSearchParams(location.search);
+      if (q.get("tab")) { this._tab = q.get("tab"); this._render(); }
+      const pn = q.get("profile");
+      if (this._tab === "profiles" && pn) this._openProfile(pn, this._state?.profiles?.[pn] || null);
+    } catch (_) {}
     this._poll = setInterval(() => { if (this._tab === "activity" || this._tab === "devices") this._reload(); }, 8000);
   }
 
@@ -181,7 +189,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const foot = `<div class="foot"><a class="star" href="https://github.com/Ltek/easy-alert-popups" target="_blank" rel="noopener">⭐ Star on GitHub</a>
       <a class="issue" href="https://github.com/Ltek/easy-alert-popups/issues" target="_blank" rel="noopener">🐛 Report an issue</a></div>`;
     const st = this._state;
-    const tabs = [["popups", "Popups"], ["devices", "Devices"], ["activity", "Activity"], ["settings", "Settings"]];
+    const tabs = [["popups", "Popups"], ["profiles", "Profiles"], ["devices", "Devices"], ["activity", "Activity"], ["settings", "Settings"]];
     this._main.innerHTML = `
       <div class="top">
         ${this._narrow ? `<button class="icon menu" data-act="menu" title="Menu">${ICON.menu}</button>` : ""}
@@ -191,9 +199,125 @@ class EasyAlertPopupsPanel extends HTMLElement {
       ${this._msg ? `<div class="msg ${this._msg.err ? "err" : ""}">${esc(this._msg.text)}<button class="icon" data-act="msg-x">✕</button></div>` : ""}
       <div class="body">${!st ? `<div class="muted">Loading…</div>` : st.error ? `<div class="msg err">${esc(st.error)}</div>`
         : this._tab === "popups" ? (this._edit ? this._renderEditor() : this._renderPopups())
+        : this._tab === "profiles" ? (this._pe ? this._renderProfileEditor() : this._renderProfiles())
         : this._tab === "devices" ? this._renderDevices()
         : this._tab === "activity" ? this._renderActivity() : this._renderSettings()}${foot}</div>`;
     if (this._edit) this._renderPreview();
+    if (this._pe && this._tab === "profiles") { // the editor and preview elements live on across redraws
+      const ed = this._root.getElementById("pe-ed"), pv = this._root.getElementById("pe-pv");
+      if (ed) ed.replaceChildren(this._pe.el || Object.assign(document.createElement("div"), { className: "muted pad", textContent: this._pe.err || "Loading the editor…" }));
+      if (pv && this._pe.pv) pv.replaceChildren(this._pe.pv);
+    }
+  }
+
+  // ── Profiles: an Easy Alert Card's alerts and look, kept here; a card shows one with profile: <name> ─────
+  _renderProfiles() {
+    const pr = Object.entries(this._state.profiles || {}).sort(([a], [b]) => a.localeCompare(b));
+    const desc = (c) => {
+      const n = (c.alerts || []).length, parts = [`${n} alert${n === 1 ? "" : "s"}`];
+      if ((c.rule_sets || []).length) parts.push(`${c.rule_sets.length} rule set${c.rule_sets.length === 1 ? "" : "s"}`);
+      if (c.overlay_mode) parts.push(c.overlay_content === "card" ? "popups" : "banners");
+      if (c.theme) parts.push(`theme ${c.theme}`);
+      return parts.join(" · ");
+    };
+    return `
+      <div class="row-head">
+        <div class="muted">A profile is an Easy Alert Card's alerts, rule sets and look, kept here. Put the card on any
+          dashboard with <code>profile: &lt;name&gt;</code> and nothing else: every card using a profile follows its changes.</div>
+        <button class="btn primary" data-act="prof-new">${ICON.plus} New profile</button>
+      </div>
+      ${pr.length ? `<div class="list">${pr.map(([name, c]) => `
+        <div class="item">
+          <div class="grow"><div class="name">${esc(name)}</div><div class="muted">${esc(desc(c))}</div></div>
+          <button class="btn" data-act="prof-edit" data-v="${esc(name)}">Edit</button>
+        </div>`).join("")}</div>`
+        : `<div class="empty">No profiles yet. <button class="btn primary" data-act="prof-new">${ICON.plus} New profile</button></div>`}`;
+  }
+
+  _renderProfileEditor() {
+    const e = this._pe, saved = !e.dirty && e.old_name;
+    return `
+      <div class="editor ${this._narrow ? "narrow" : ""}">
+        <div class="form">
+          <div class="toolbar">
+            <button class="btn" data-act="prof-back">${ICON.back} Profiles</button>
+            <div class="grow"></div>
+            <button class="btn ${saved ? "saved" : "accent"}" data-act="prof-save" id="psavebtn">${saved ? "Saved" : "Save"}</button>
+            ${e.old_name ? `<button class="btn" data-act="prof-dup">Duplicate</button>
+              <button class="btn icon-btn del" data-act="prof-del" title="Delete this profile">${ICON.trash}</button>` : ""}
+          </div>
+          <section class="grp">
+            <h4>Profile</h4>
+            <div class="frow"><label>Name</label><div class="fctl"><input data-pf="name" value="${esc(e.name)}" placeholder="wall"></div></div>
+            <div class="hint">On a dashboard:</div>
+            <pre class="code" id="pcode">type: custom:easy-alert-card
+profile: ${esc(e.name || "wall")}</pre>
+          </section>
+          <section class="grp"><h4>Alerts and look</h4><div id="pe-ed"></div></section>
+        </div>
+        <div class="side">
+          <div class="pv-head">Preview</div>
+          <div class="pv-frame"><div id="pe-pv"></div></div>
+          <div class="hint">The card as it looks now. Banners and popups aren't shown here: use the editor's test buttons.</div>
+        </div>
+      </div>`;
+  }
+
+  async _openProfile(name, cfg) {
+    const conf = { type: "custom:easy-alert-card", ...(cfg || { alerts: [] }) };
+    delete conf.profile;
+    this._pe = { old_name: cfg ? name : null, name: name || "", config: conf, dirty: !cfg, el: null, pv: null, err: "" };
+    const pe = this._pe;
+    this._render();
+    try {
+      for (let i = 0; i < 40 && !globalThis.__easyAlertCardLoad; i++) await new Promise((r) => setTimeout(r, 250));
+      if (!globalThis.__easyAlertCardLoad) throw new Error("Easy Alert Card isn't loaded on this page: reload the page.");
+      await globalThis.__easyAlertCardLoad();
+      const Card = customElements.get("easy-alert-card");
+      const el = Card && await Card.loadEditor();
+      if (!el) throw new Error("The card's editor didn't load.");
+      if (this._pe !== pe) return;
+      el.hass = this._hass;
+      el.setConfig(pe.config);
+      el.addEventListener("config-changed", (ev) => {
+        ev.stopPropagation();
+        const c = ev.detail?.config;
+        if (!c || this._pe !== pe) return;
+        pe.config = c; pe.dirty = true;
+        try { el.setConfig(c); } catch (_) {}
+        this._profileSaveState(); this._profilePreview();
+      });
+      pe.el = el;
+      pe.pv = document.createElement("easy-alert-card");
+      this._profilePreview();
+    } catch (err) { pe.err = err?.message || String(err); }
+    this._render();
+  }
+
+  _profilePreview() {
+    const pe = this._pe;
+    if (!pe?.pv) return;
+    try { pe.pv.setConfig({ ...pe.config, type: "custom:easy-alert-card", overlay_mode: false }); pe.pv.hass = this._hass; } catch (_) {}
+  }
+
+  _profileSaveState() {
+    const b = this._root.getElementById("psavebtn");
+    if (!b || !this._pe) return;
+    const saved = !this._pe.dirty && this._pe.old_name;
+    b.textContent = saved ? "Saved" : "Save";
+    b.classList.toggle("saved", !!saved); b.classList.toggle("accent", !saved);
+  }
+
+  async _profileSave() {
+    const pe = this._pe;
+    const config = { ...pe.config }; delete config.type; delete config.profile;
+    try {
+      const r = await this._ws({ type: `${DOMAIN}/admin/profile_save`, name: pe.name, old_name: pe.old_name, config });
+      pe.old_name = r.name; pe.name = r.name; pe.dirty = false;
+      await this._reload();
+      this._toast(`Saved “${r.name}”. Every card with profile: ${r.name} shows it now.`);
+      return true;
+    } catch (err) { this._toast(err?.message || String(err), true); return false; }
   }
 
   _renderPopups() {
@@ -528,7 +652,20 @@ data:
     if (!b) return;
     const act = b.dataset.act, v = b.dataset.v;
     if (act === "menu") { this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })); return; }
-    if (act === "tab") { this._tab = v; this._edit = null; this._render(); if (v !== "popups") this._reload(); return; }
+    if (act === "tab") {
+      if (this._pe?.dirty && !confirm("Leave the profile without saving?")) return;
+      this._tab = v; this._edit = null; this._pe = null; this._render(); if (v !== "popups") this._reload(); return;
+    }
+    if (act === "prof-new") { this._openProfile("", null); return; }
+    if (act === "prof-edit") { this._openProfile(v, this._state.profiles?.[v]); return; }
+    if (act === "prof-back") { if (this._pe?.dirty && !confirm("Leave without saving?")) return; this._pe = null; this._render(); return; }
+    if (act === "prof-save") { await this._profileSave(); this._render(); return; }
+    if (act === "prof-dup") { const pe = this._pe; await this._openProfile("", null); this._pe.name = `${pe.name}_copy`; this._pe.config = JSON.parse(JSON.stringify(pe.config)); try { this._pe.el?.setConfig(this._pe.config); } catch (_) {} this._profilePreview(); this._render(); return; }
+    if (act === "prof-del") {
+      if (!confirm(`Delete the profile “${this._pe.old_name}”? Cards using it show a notice instead.`)) return;
+      await this._ws({ type: `${DOMAIN}/admin/profile_delete`, name: this._pe.old_name });
+      this._pe = null; await this._reload(); this._toast("Deleted."); return;
+    }
     if (act === "msg-x") { this._msg = null; this._render(); return; }
     if (act === "reload") { this._reload(); return; }
     if (act === "new") { this._newEdit(null, {}); return; }
@@ -568,6 +705,11 @@ data:
 
   _onInput(ev) {
     const t = ev.target;
+    if (t.dataset.pf === "name" && this._pe) {
+      this._pe.name = t.value.trim().toLowerCase(); this._pe.dirty = true; this._profileSaveState();
+      const c = this._root.getElementById("pcode"); if (c) c.textContent = `type: custom:easy-alert-card\nprofile: ${this._pe.name || "wall"}`;
+      return;
+    }
     if (t.dataset.q) { this._q[t.dataset.q] = t.value; this._open = t.dataset.q; this._renderCombo(t.dataset.q); return; }
     if (!this._edit) return;
     const f = t.dataset.f;
