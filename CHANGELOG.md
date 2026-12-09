@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.09.17
+
+- **Easy Alert Card uses the banner library:** the card's Banners page has a **Banner** picker (`overlay_banner`) for the look, place, size and timing of all its banners, and each alert in its list can pick its own (`banner`). The position, width, size, duration and edge settings now live in the library banner instead of the card.
+- Existing looks move over: a profile's own banner look becomes a library banner by itself (named after the profile); a dashboard card with one shows it under "This card's own look", with **Move to the banner library**. Until then it keeps working as before.
+- Every screen gets the library and its changes at once (any login).
+- Easy Alert Card **v2026.12.09.81**.
+
 ## v2026.12.09.16
 
 - **Banner library** (new **Banners** tab): every banner look (all 64 themes) drawn as screens show it; start from one, set the icon, badge, picture, size, position, width, priority, duration and tap, with a live preview, and save it under a name. **Show Preview** (this screen) and **Test Send** (every open screen).

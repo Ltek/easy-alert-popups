@@ -26,6 +26,11 @@ class Screen:
     card_version: str = ""
 
 
+# A card's own banner look (before the banner library) → the library banner's setting
+LOOK_KEYS = {"overlay_position": "position", "overlay_edge_offset": "margin", "overlay_banner_width": "width",
+             "overlay_scale": "scale", "overlay_duration": "duration", "overlay_dismissible": "dismissible"}
+
+
 def _norm(value: str) -> str:
     return str(value or "").strip().casefold()
 
@@ -78,6 +83,12 @@ class Hub:
             for k in moved:
                 self.banners.setdefault(k, self.named.pop(k))
             if moved:
+                self._save(1)
+        # Profiles that still carry their own banner look get a library banner for it (once per profile)
+        for k in list(self.profiles):
+            new = self._look_to_library(k, self.profiles[k])
+            if new is not self.profiles[k]:
+                self.profiles[k] = new
                 self._save(1)
         self.settings = dict(data.get("settings") or {})
         self.activity = deque((a for a in data.get("activity") or [] if isinstance(a, dict)), maxlen=ACTIVITY_KEPT)
@@ -254,13 +265,31 @@ class Hub:
         self._save(1)
 
     # ── Profiles: an Easy Alert Card's settings, kept here; a card with profile: <name> shows them ──
+    def _look_to_library(self, name: str, conf: dict[str, Any]) -> dict[str, Any]:
+        """A profile's own banner look (from before the library) becomes a library banner it uses. The same
+        dict comes back when there's nothing to move."""
+        if not conf.get("overlay_mode") or conf.get("overlay_content") == "card" or conf.get("overlay_banner"):
+            return conf
+        look = {to: conf[k] for k, to in LOOK_KEYS.items() if conf.get(k) is not None}
+        if look.get("dismissible") is not False:
+            look.pop("dismissible", None)
+        if not look:
+            return conf
+        bname, n = name, 2
+        while bname in self.banners:
+            bname, n = f"{name}-{n}", n + 1
+        self.banners[bname] = look
+        self.send({"type": "banners", "banners": self.banners}, [], [])
+        return {**{k: v for k, v in conf.items() if k not in LOOK_KEYS}, "overlay_banner": bname}
+
     @callback
     def set_profile(self, name: str, conf: dict[str, Any] | None) -> None:
         """Add, change (conf) or delete (None) a profile; every open screen gets the new list at once."""
         if conf is None:
             self.profiles.pop(name, None)
         else:
-            self.profiles[name] = {k: v for k, v in conf.items() if k not in ("type", "profile")}
+            self.profiles[name] = self._look_to_library(
+                name, {k: v for k, v in conf.items() if k not in ("type", "profile")})
         self._save(1)
         self.send({"type": "profiles", "profiles": self.profiles}, [], [])
 
@@ -272,6 +301,7 @@ class Hub:
         else:
             self.banners[name] = {k: v for k, v in conf.items() if v not in (None, "", [], {})}
         self._save(1)
+        self.send({"type": "banners", "banners": self.banners}, [], [])
 
     # ── Card snoozes and dismissals, the same on every screen ─────────────────
     @callback

@@ -684,3 +684,26 @@ async def test_banner_library(hass: HomeAssistant, hass_ws_client, hass_storage)
     assert (await client.receive_json())["success"] and "mail" not in hub.banners
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
     assert set((await client.receive_json())["result"]["banners"]) == {"washer"}
+
+
+async def test_profiles_banner_look_moves_to_library(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
+    """Step 2: a profile's own banner look becomes a library banner it uses; screens get the library."""
+    hass_storage["easy_alerts.devices"] = {"version": 1, "minor_version": 1, "key": "easy_alerts.devices",
+        "data": {"banners_moved": True, "banners": {"wall": {"theme": "info"}},
+                 "profiles": {"wall": {"overlay_mode": True, "overlay_position": "bottom", "overlay_scale": 2,
+                                       "overlay_dismissible": True, "alerts": []},
+                              "pops": {"overlay_mode": True, "overlay_content": "card", "overlay_position": "top"}}}}
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    assert hub.profiles["wall"] == {"overlay_mode": True, "alerts": [], "overlay_banner": "wall-2"}
+    assert hub.banners["wall-2"] == {"position": "bottom", "scale": 2}, "a name already used gets a number"
+    assert hub.profiles["pops"]["overlay_position"] == "top", "popup profiles are left alone"
+    _, hello = await _ws(hass, hass_ws_client, device_id="d", device_name="tab")
+    assert set(hello["banners"]) == {"wall", "wall-2"}
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "K", "d2", "x", got.append))
+    hub.set_profile("new", {"overlay_mode": True, "overlay_duration": 0})
+    assert hub.profiles["new"]["overlay_banner"] == "new" and hub.banners["new"] == {"duration": 0}
+    assert got[0]["type"] == "banners" and "new" in got[0]["banners"], "screens hear of the new banner"
+    hub.set_banner("mail", {"theme": "info"})
+    assert got[-1] == {"type": "banners", "banners": hub.banners}

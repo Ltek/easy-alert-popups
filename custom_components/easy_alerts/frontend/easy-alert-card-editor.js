@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.09.80
+// Version: v2026.12.09.81
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.09.80";
+const CARD_VERSION = "2026.12.09.81";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2116,6 +2116,17 @@ const ET = {
     overlay_pos_top_right: "Top right",
     overlay_pos_bottom_left: "Bottom left",
     overlay_pos_bottom_right: "Bottom right",
+    banner_pick: "Banner",
+    banner_default: "Default look (top, 8 s)",
+    banner_missing: "not in the library",
+    banner_pick_help: "The look, place and timing of this card's banners, from the banner library. Each alert below can pick its own.",
+    banner_library: "Make and edit banners: Easy Alerts & Popups → Banners",
+    banner_pick_alert: "This alert's banner (from the library)",
+    banner_card: "Card's banner",
+    banner_own_title: "This card's own look (older setting)",
+    banner_own_help: "Set here before the banner library. Move it to the library to edit it there and use it on other cards too.",
+    banner_move: "Move to the banner library",
+    banner_move_failed: "Couldn't save it to the library:",
     overlay_banner_width: "Banner width",
     overlay_banner_width_help: "At most this wide: px (410), or with a unit (50vw). Empty = 520px. Narrow banners in a corner look like a toast.",
     overlay_edge_offset_help: "Moves the banner further from the top (or bottom) edge, and from the side in a corner. Use it if the banner still sits under the status bar on your phone. Empty = none.",
@@ -8158,6 +8169,11 @@ class EasyAlertCardEditor extends LitElement {
           </div>
           <div class="overlay-how-it-works">💡 ${this._t("overlay_how_works")}</div>
           <div class="overlay-controls">
+            ${this._renderBannerPicker(cfg)}
+            ${this._ownLook(cfg) ? html`
+            <div class="rs-section-title" style="margin-top:12px">${this._t("banner_own_title")}</div>
+            <div class="helper-text">${this._t("banner_own_help")}</div>
+            <ha-button @click="${() => this._moveLookToLibrary()}">${this._t("banner_move")}</ha-button>
             <div class="native-select-wrap">
               <label class="native-select-label">${this._t("overlay_position")}</label>
               <select class="native-select"
@@ -8199,7 +8215,7 @@ class EasyAlertCardEditor extends LitElement {
                 `)}
               </select>
             </div>
-            <div class="helper-text">${this._t("overlay_scale_help")}</div>
+            <div class="helper-text">${this._t("overlay_scale_help")}</div>` : ""}
 
             <div style="display:flex;align-items:center;gap:12px;margin-top:14px">
               <div style="flex:1;min-width:0">
@@ -8211,7 +8227,7 @@ class EasyAlertCardEditor extends LitElement {
                 @change="${(e) => this._fireConfig({ ...this._config, overlay_safe_area: e.target.checked ? undefined : false })}"
               ></ha-checkbox>
             </div>
-            ${pos !== "center" ? html`
+            ${this._ownLook(cfg) && pos !== "center" ? html`
               <ha-input
                 type="number"
                 .label="${this._t("overlay_edge_offset")}"
@@ -8354,6 +8370,45 @@ class EasyAlertCardEditor extends LitElement {
     `;
   }
 
+  // ── The banner library (Easy Alerts & Popups page → Banners) ────────────────────────────────────────────
+  /** Keys of a card's own banner look, from before the library (each becomes a library banner's setting). */
+  static get LOOK_KEYS() { return { overlay_position: "position", overlay_edge_offset: "margin", overlay_banner_width: "width", overlay_scale: "scale", overlay_duration: "duration", overlay_dismissible: "dismissible" }; }
+  /** The card still has its own look and no library banner: show those settings, with a way to move them. */
+  _ownLook(cfg) { return !cfg.overlay_banner && Object.keys(EasyAlertCardEditor.LOOK_KEYS).some((k) => cfg[k] != null); }
+  _bannerNames() {
+    const sh = globalThis.__easyAlertShared;
+    if (!this._bnL) { this._bnL = () => this.requestUpdate(); window.addEventListener("eac-banners", this._bnL); window.addEventListener("eac-profiles", this._bnL); }
+    return sh?.banners?.() || [];
+  }
+  _renderBannerPicker(cfg) {
+    const names = this._bannerNames(), cur = cfg.overlay_banner || "";
+    const opts = [...new Set([...names, ...(cur ? [cur] : [])])];
+    return html`
+      <div class="native-select-wrap">
+        <label class="native-select-label">${this._t("banner_pick")}</label>
+        <select class="native-select" @change="${(e) => this._fireConfig({ ...this._config, overlay_banner: e.target.value || undefined })}">
+          <option value="" ?selected="${!cur}">${this._t("banner_default")}</option>
+          ${opts.map((n) => html`<option value="${n}" ?selected="${n === cur}">${n}${names.includes(n) ? "" : ` (${this._t("banner_missing")})`}</option>`)}
+        </select>
+      </div>
+      <div class="helper-text">${this._t("banner_pick_help")} <a href="/easy-alerts?tab=banners" target="_top">${this._t("banner_library")}</a></div>`;
+  }
+  /** Save this card's own look as a library banner, and use it. */
+  async _moveLookToLibrary() {
+    const cfg = this._config, K = EasyAlertCardEditor.LOOK_KEYS, b = {};
+    for (const [k, to] of Object.entries(K)) if (cfg[k] != null) b[to] = cfg[k];
+    if (b.dismissible !== false) delete b.dismissible;
+    const taken = new Set(this._bannerNames());
+    let name = "card-banner", n = 2;
+    while (taken.has(name)) name = `card-banner-${n++}`;
+    try {
+      const r = await this._hass.callWS({ type: "easy_alerts/admin/banner_save", name, banner: b });
+      const c = { ...cfg, overlay_banner: r.name };
+      for (const k of Object.keys(K)) delete c[k];
+      this._fireConfig(c);
+    } catch (e) { alert(`${this._t("banner_move_failed")} ${e?.message || e}`); }
+  }
+
   /** Overlay tab: every alert, in list order, with its Show in overlay switch. */
   _renderOverlayAlertList() {
     const alerts = this._config.alerts || [];
@@ -8369,6 +8424,12 @@ class EasyAlertCardEditor extends LitElement {
               () => this._updateAlert(i, { overlay: a.overlay !== false ? false : undefined }), false, a.overlay !== false ? "eac-icon--on" : "")}
             <span class="eac-ov-icon">${this._modeIcon(this._getAlertMode(i, a))}</span>
             <span class="eac-ov-name">${a.name || `${this._t("alert_num")} ${i + 1}`}</span>
+            ${this._bannerNames().length || a.banner ? html`
+              <select class="native-select eac-ov-banner" title="${this._t("banner_pick_alert")}"
+                @change="${(e) => this._updateAlert(i, { banner: e.target.value || undefined })}">
+                <option value="" ?selected="${!a.banner}">${this._t("banner_card")}</option>
+                ${[...new Set([...this._bannerNames(), ...(a.banner ? [a.banner] : [])])].map((n) => html`<option value="${n}" ?selected="${n === a.banner}">${n}</option>`)}
+              </select>` : ""}
             ${this._iconButton("mdi:play-outline", this._t("overlay_row_test"), () => this._testOverlay(a))}
           </div>`)}
       </div>`;
@@ -13472,6 +13533,7 @@ class EasyAlertCardEditor extends LitElement {
       .eac-ov-row .eac-icon--on { color: var(--primary-color, #03a9f4); }
       .eac-ov-row--hidden .eac-ov-name, .eac-ov-row--hidden .eac-ov-icon { opacity: 0.45; }
       .eac-ov-icon { --mdc-icon-size: var(--ltek-icon-sm); display: inline-flex; }
+      .eac-ov-banner { max-width: 150px; padding: 2px 6px; font-size: var(--ltek-fs-small); }
       .eac-ov-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .eac-scope-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 6px; vertical-align: middle; }
       .rs-chip--scope {

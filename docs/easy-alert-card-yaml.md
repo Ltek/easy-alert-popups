@@ -64,6 +64,7 @@ alerts:
 | `card_border` | `boolean` | `false` | Show the standard HA border around the card at all times |
 | `severity_border` | `boolean` | `true` | Show the 1px severity-colored border around each alert block. Set `false` to keep badge/icon color coding without the border. Width themeable via `--atc-severity-border-width`. |
 | `overlay_mode` | `boolean` | `false` | Show a floating banner when a new alert triggers — visible from any dashboard view |
+| `overlay_banner` | `string` | — | A banner from Easy Alerts & Popups' banner library, by name: its look, position, width, size and duration for this card's banners (instead of the settings below) |
 | `overlay_position` | `string` | `top` | Banner position: `top-left`, `top`, `top-right`, `center`, `bottom-left`, `bottom`, `bottom-right` |
 | `overlay_banner_width` | `number` / `string` | `520` | The banner's largest width: px (`410`) or with a unit (`50vw`) |
 | `overlay_duration` | `number` | `8` | Seconds before auto-dismiss (0 = manual close only) |
@@ -187,6 +188,7 @@ alerts:
 | `disable_animation` | `boolean` | `false` | Stop this alert's ambient animations (look key) |
 | `persistent` | `boolean` | `false` | Stays on the card after the condition clears, until dismissed with ✕ |
 | `overlay` | `boolean` | `true` | `false` keeps this alert out of the overlay banner |
+| `banner` | `string` | — | This alert's banner from the banner library (Easy Alerts & Popups), by name; empty = the card's `overlay_banner` |
 | `trigger_delay` | `number` | ❌ | Only alert if the condition holds for N seconds (like an automation's `for:`) |
 | `label_filter` / `area_filter` | `string\|list` | ❌ | *Legacy filters* — HA label / area; the editor converts them into a rule set |
 | `label_filter_exclude` | `string\|list` | ❌ | *Legacy filter* — skip entities that carry any of these HA labels, even when they match the other filters (AlertTicker 1.3.29); the editor converts it into the rule set too |

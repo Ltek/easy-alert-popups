@@ -195,6 +195,11 @@ stays and what tapping it opens, with a live preview. Save it under a name and s
     message: The washer is done
 ```
 
+Easy Alert Card's alerts use the library too: on the card's **Banners** page, **Banner** picks the look, place and
+timing for all its banners (`overlay_banner: <name>`), and each alert can pick its own (`banner: <name>`). A card
+or profile that still has its own banner look from before (position, width, size, duration) keeps working; profiles
+move theirs into the library by themselves, and a card's Banners page has **Move to the banner library**.
+
 Anything else in the action overrides the banner's settings. **Show Preview** shows it on the screen you're on,
 **Test Send** on every open screen. Popups defined before this that were only a banner moved to the library by
 themselves, and `popup: <name>` still finds them.
