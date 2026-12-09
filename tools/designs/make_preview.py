@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Builds the animated-designs preview (Easy Alerts & Popups, roadmap "Banner library and Animated designs" step 3).
 
-Our own designs and CSS, inspired by the look of Anashost/HA-Animated-cards (CC BY-NC-SA 4.0: nothing is copied
-from it). One banner per design in the new "Soft" style, grouped by family; controls for how long animations run
-(the first 2 seconds by default, always, or off), priority (how lively) and light / dark.
+Our own designs and CSS, made to look like Anashost/HA-Animated-cards (CC BY-NC-SA 4.0: its code is not used here,
+only the look): a large MDI icon shape that bleeds off the banner's top-left corner, a glow layer and a large soft
+halo around it (blended so it lights the banner), filters on the icon (drop-shadow, brightness, hue), and effects on
+the whole banner (liquid, frost, haze, light sweeps, rain, scan lines…). Calm when idle.
+
+Controls: how long animations run (the first 2 seconds by default, always, or off), priority (how lively), light /
+dark. Icons come from the Material Design Icons web font (the same icons Home Assistant uses).
 
     python3 tools/designs/make_preview.py            → tools/designs/preview.html
 """
@@ -11,420 +15,401 @@ from it). One banner per design in the new "Soft" style, grouped by family; cont
 from __future__ import annotations
 
 import html
-import json
 from pathlib import Path
 
 OUT = Path(__file__).with_name("preview.html")
+MDI_CSS = "https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css"
 
-# (family, name, emoji, colour "r,g,b", motion, message, second line, extra)
-# extra: None, ("level", value, unit, [(upto, band, "r,g,b"), ...]), ("fill", percent), ("bars", [percents]),
-#        ("progress", percent, "time left")
-RED, ORANGE, AMBER, YELLOW = "255,82,82", "255,145,0", "255,193,7", "255,214,0"
-GREEN, TEAL, CYAN, BLUE = "0,200,83", "29,233,182", "0,229,255", "68,138,255"
-PURPLE, PINK, GREY, WHITE = "179,136,255", "255,64,129", "158,158,158", "236,239,241"
+RED, ORANGE, DORANGE, AMBER, YELLOW = "244,67,54", "255,152,0", "255,87,34", "255,193,7", "255,235,59"
+GREEN, LGREEN, TEAL, CYAN, LBLUE = "76,175,80", "139,195,74", "0,150,136", "0,188,212", "3,169,244"
+BLUE, INDIGO, PURPLE, DPURPLE, PINK = "33,150,243", "63,81,181", "156,39,176", "103,58,183", "233,30,99"
+BROWN, GREY, WHITE = "121,85,72", "158,158,158", "230,236,240"
 
-T_C = [(16, "Cold", "68,138,255"), (19, "Cool", "0,229,255"), (24, "Comfortable", "0,200,83"),
-       (27, "Warm", "255,193,7"), (99, "Hot", "255,82,82")]
-T_F = [(61, "Cold", "68,138,255"), (66, "Cool", "0,229,255"), (75, "Comfortable", "0,200,83"),
-       (81, "Warm", "255,193,7"), (999, "Hot", "255,82,82")]
-HUM = [(30, "Dry", "255,193,7"), (60, "Comfortable", "0,200,83"), (70, "Humid", "0,229,255"), (100, "Wet", "68,138,255")]
-AQ_US = [(50, "Good", "0,200,83"), (100, "Moderate", "255,214,0"), (150, "Sensitive", "255,145,0"),
-         (200, "Unhealthy", "255,82,82"), (300, "Very unhealthy", "179,136,255"), (999, "Hazardous", "136,14,79")]
-AQ_EU = [(20, "Good", "0,200,83"), (40, "Fair", "29,233,182"), (50, "Moderate", "255,214,0"),
-         (100, "Poor", "255,145,0"), (150, "Very poor", "255,82,82"), (999, "Extremely poor", "179,136,255")]
-AQ_HOME = [(1, "Excellent", "0,200,83"), (2, "Good", "29,233,182"), (3, "Fair", "255,214,0"),
-           (4, "Poor", "255,145,0"), (9, "Bad", "255,82,82")]
-LUX = [(10, "Dark", "92,107,192"), (100, "Dim", "121,134,203"), (500, "Comfortable", "255,214,0"),
-       (2000, "Bright", "255,193,7"), (999999, "Sunlight", "255,145,0")]
-POLLEN = [(1, "Low", "0,200,83"), (2, "Moderate", "255,214,0"), (3, "High", "255,145,0"), (9, "Very high", "255,82,82")]
-CO2 = [(600, "Fresh", "0,200,83"), (1000, "OK", "29,233,182"), (1500, "Stuffy", "255,193,7"),
-       (2500, "High", "255,145,0"), (99999, "Ventilate now", "255,82,82")]
-VOC = [(220, "Good", "0,200,83"), (660, "Moderate", "255,214,0"), (2200, "High", "255,145,0"), (99999, "Bad", "255,82,82")]
-PRES = [(990, "Low (rain)", "68,138,255"), (1010, "Normal", "0,200,83"), (1025, "High (fair)", "255,193,7"),
-        (9999, "Very high", "255,145,0")]
-BOIL_C = [(30, "Cold", "68,138,255"), (45, "Warm", "255,193,7"), (99, "Hot", "255,82,82")]
-BOIL_F = [(86, "Cold", "68,138,255"), (113, "Warm", "255,193,7"), (999, "Hot", "255,82,82")]
+T_C = [(16, "Cold", BLUE), (19, "Cool", CYAN), (24, "Comfortable", GREEN), (27, "Warm", ORANGE), (99, "Hot", RED)]
+T_F = [(61, "Cold", BLUE), (66, "Cool", CYAN), (75, "Comfortable", GREEN), (81, "Warm", ORANGE), (999, "Hot", RED)]
+HUM = [(30, "Dry", AMBER), (60, "Comfortable", GREEN), (70, "Humid", CYAN), (100, "Wet", BLUE)]
+AQ_US = [(50, "Good", GREEN), (100, "Moderate", YELLOW), (150, "Sensitive", ORANGE), (200, "Unhealthy", RED),
+         (300, "Very unhealthy", PURPLE), (999, "Hazardous", "136,14,79")]
+AQ_EU = [(20, "Good", GREEN), (40, "Fair", LGREEN), (50, "Moderate", YELLOW), (100, "Poor", ORANGE),
+         (150, "Very poor", RED), (999, "Extremely poor", PURPLE)]
+AQ_HOME = [(1, "Excellent", GREEN), (2, "Good", LGREEN), (3, "Fair", YELLOW), (4, "Poor", ORANGE), (9, "Bad", RED)]
+LUX = [(10, "Dark", INDIGO), (100, "Dim", DPURPLE), (500, "Comfortable", YELLOW), (2000, "Bright", AMBER), (9e9, "Sunlight", ORANGE)]
+POLLEN = [(1, "Low", GREEN), (2, "Moderate", YELLOW), (3, "High", ORANGE), (9, "Very high", RED)]
+CO2 = [(600, "Fresh", GREEN), (1000, "OK", LGREEN), (1500, "Stuffy", AMBER), (2500, "High", ORANGE), (9e9, "Ventilate now", RED)]
+VOC = [(220, "Good", GREEN), (660, "Moderate", YELLOW), (2200, "High", ORANGE), (9e9, "Bad", RED)]
+PRES = [(990, "Low (rain)", BLUE), (1010, "Normal", GREEN), (1025, "High (fair)", AMBER), (9e9, "Very high", ORANGE)]
+BOIL_C = [(30, "Cold", BLUE), (45, "Warm", AMBER), (99, "Hot", RED)]
+BOIL_F = [(86, "Cold", BLUE), (113, "Warm", AMBER), (999, "Hot", RED)]
 
+# Recipes: what moves in a design. Parts: sh = the icon shape, g = glow (8 px out), h = halo (22 px out, lights the
+# banner), ic = the icon itself, cf = the whole banner. (keyframes, seconds[, extra CSS for that part])
+R: dict[str, dict[str, tuple]] = {
+    "ring":        {"sh": ("k-swing", .9), "g": ("g-ring", .9), "h": ("h-ripple", 1.8), "ic": ("i-glow", .9)},
+    "siren":       {"sh": ("k-pulse", .6), "g": ("g-police", .6, "steps(1)"), "h": ("h-police", .6, "steps(1)"), "cf": ("c-flash", .6)},
+    "siren-ring":  {"sh": ("k-pop", .9), "g": ("g-ring", .9), "h": ("h-breathe", 1.8), "cf": ("c-flash", .9)},
+    "shield":      {"sh": ("k-breathe", 2.6), "g": ("g-pulse", 2.6), "h": ("h-breathe", 3.2), "cf": ("c-sheen", 3.2)},
+    "lock":        {"sh": ("k-shake", 1.2), "g": ("g-pulse", 1.2), "h": ("h-ripple", 2.4), "ic": ("i-glow", 1.2)},
+    "door":        {"sh": ("k-door", 2), "g": ("g-pulse", 2), "h": ("h-stream", 2), "cf": ("c-sheen", 3)},
+    "garage":      {"sh": ("k-bob", 2), "g": ("g-pulse", 2), "cf": ("c-stripes", 1.2)},
+    "garage-lift": {"sh": ("k-bob", 1.6), "h": ("h-up", 1.6), "cf": ("c-sheen", 2.4), "g": ("g-pulse", 1.6)},
+    "motion":      {"sh": ("k-slide", .9), "g": ("g-ring", 1.6), "h": ("h-ripple", 1.6)},
+    "radar":       {"h": ("h-sweep", 1.6, "linear"), "g": ("g-pulse", 1.6), "ic": ("i-glow", 1.6)},
+    "sweep":       {"sh": ("k-slide", 1.4), "g": ("g-pulse", 1.4), "cf": ("c-sheen", 1.4)},
+    "buzz":        {"sh": ("k-buzz", .16), "g": ("g-strobe", .5), "h": ("h-stream", .9)},
+    "drip":        {"sh": ("k-bob", 1.2), "g": ("g-ring", 1.2), "h": ("h-breathe", 2.4), "cf": ("c-drip", 1.2)},
+    "flood":       {"sh": ("k-bob", 2), "h": ("h-breathe", 2.4), "cf": ("c-wave", 3, "linear")},
+    "mail":        {"sh": ("k-drop", 1.6), "g": ("g-ring", 1.6), "ic": ("i-glow", 1.6)},
+    "current":     {"g": ("g-pulse", .9), "h": ("h-stream", 1.4), "cf": ("c-flow", 1.2, "linear"), "ic": ("i-glow", .9)},
+    "power-pulse": {"sh": ("k-pulse", 1), "g": ("g-pulse", 1), "h": ("h-breathe", 2)},
+    "plug-glow":   {"g": ("g-pulse", 2.4), "h": ("h-breathe", 3), "ic": ("i-glow", 2.4)},
+    "charge":      {"sh": ("k-breathe", 1.6), "g": ("g-pulse", 1.6), "ic": ("i-glow", 1.6), "cf": ("c-wave", 2.6, "linear")},
+    "solar":       {"h": ("h-rays", 10, "linear"), "g": ("g-pulse", 2.4), "cf": ("c-sheen", 4), "ic": ("i-glow", 2.4)},
+    "spin":        {"sh": ("k-spin", 1.2, "linear"), "g": ("g-pulse", 1.2)},
+    "spin-fast":   {"sh": ("k-spin", .45, "linear"), "g": ("g-ring", 1.4), "h": ("h-stream", 1.6), "ic": ("i-glow", .45)},
+    "breeze":      {"sh": ("k-spin", 2.2, "linear"), "h": ("h-stream", 1.6), "g": ("g-pulse", 2.2), "cf": ("c-air", 2, "linear")},
+    "heat":        {"sh": ("k-breathe", 1.6), "g": ("g-warm", 1.6), "h": ("h-up", 1.6), "cf": ("c-haze", 4)},
+    "radiant":     {"sh": ("k-pulse", 1.8), "g": ("g-warm", 1.8), "h": ("h-breathe", 2.4), "cf": ("c-haze", 5)},
+    "flame":       {"sh": ("k-flick", 1.2), "g": ("g-warm", 1.6), "h": ("h-up", 2.4), "ic": ("i-flick", .9)},
+    "lamp":        {"g": ("g-pulse", 3), "h": ("h-breathe", 3), "ic": ("i-glow", 3)},
+    "lamp-sweep":  {"sh": ("k-rock", 2.6), "g": ("g-pulse", 2.6), "cf": ("c-cone", 2.6)},
+    "rgb":         {"h": ("h-rgb", 3, "linear"), "g": ("g-pulse", 1.5), "ic": ("i-hue", 3, "linear")},
+    "rgb-wave":    {"sh": ("k-pulse", 1.2), "h": ("h-rgb", 3, "linear"), "cf": ("c-hue", 4, "linear"), "ic": ("i-hue", 4, "linear")},
+    "beam":        {"g": ("g-pulse", 2), "ic": ("i-glow", 2), "cf": ("c-beam", 2)},
+    "screen":      {"g": ("g-tv", 3), "h": ("h-tv", 3), "cf": ("c-tv", 3)},
+    "scanline":    {"g": ("g-pulse", 1.6), "cf": ("c-scan", 1.6, "linear")},
+    "equalizer":   {"sh": ("k-pulse", .5), "h": ("h-ripple", 1), "cf": ("c-eq", .6)},
+    "signal":      {"g": ("g-ring", 1.4), "h": ("h-ripple", 1.4), "ic": ("i-blink", 1.4)},
+    "controller":  {"sh": ("k-buzz", .3), "g": ("g-pulse", 1.5), "h": ("h-rgb", 3, "linear"), "cf": ("c-sheen", 2.4)},
+    "joycon":      {"sh": ("k-rock", 1), "g": ("g-police", 1, "steps(1)"), "h": ("h-police", 1, "steps(1)")},
+    "rig":         {"h": ("h-rgb", 2.5, "linear"), "g": ("g-rainbow", 2.5, "linear"), "cf": ("c-hue", 6, "linear")},
+    "hdd":         {"g": ("g-pulse", 3), "cf": ("c-leds", 1.3, "steps(1)"), "ic": ("i-glow", 3)},
+    "server":      {"g": ("g-pulse", 2), "cf": ("c-leds", .8, "steps(1)"), "h": ("h-breathe", 3)},
+    "pixels":      {"g": ("g-pulse", 2), "cf": ("c-pixels", 1.6, "steps(16)"), "ic": ("i-glow", 2)},
+    "drum":        {"sh": ("k-spin", 1.4, "linear"), "g": ("g-pulse", 1.4), "h": ("h-breathe", 2.8)},
+    "bubbles":     {"sh": ("k-bob", 1.6), "g": ("g-pulse", 1.6), "cf": ("c-bubbles", 2.4, "linear")},
+    "drum-fast":   {"sh": ("k-spin", .4, "linear"), "g": ("g-ring", 1.2), "ic": ("i-buzz", .15), "h": ("h-stream", 1.2)},
+    "swash":       {"sh": ("k-rock", 1.1), "g": ("g-pulse", 2.2), "cf": ("c-swash", 1.1)},
+    "steam":       {"sh": ("k-bob", 1.8), "h": ("h-steam", 1.8), "cf": ("c-steam", 2.4, "linear"), "g": ("g-warm", 1.8)},
+    "frost":       {"g": ("g-pulse", 2.4), "ic": ("i-glow", 2.4), "cf": ("c-frost", 2.4), "h": ("h-breathe", 3)},
+    "frost-glass": {"g": ("g-pulse", 3), "cf": ("c-frost", 3), "h": ("h-breathe", 3.6), "sh": ("k-breathe", 3)},
+    "orbit":       {"sh": ("k-wobble", 1.2), "g": ("g-pulse", 1.5), "cf": ("c-path", 3, "linear")},
+    "printhead":   {"sh": ("k-slide", .9), "g": ("g-pulse", 1.8), "cf": ("c-build", 4, "steps(8)")},
+    "layers":      {"g": ("g-pulse", 2.2), "cf": ("c-build", 2.2, "steps(6)"), "h": ("h-breathe", 2.2)},
+    "paper":       {"sh": ("k-bob", 1.2), "g": ("g-pulse", 1.2), "cf": ("c-paper", 1.2)},
+    "ink":         {"g": ("g-strobe", .9), "ic": ("i-blink", .9)},
+    "ink-drop":    {"g": ("g-pulse", 1.2), "cf": ("c-drip", 1.2), "ic": ("i-glow", 1.2)},
+    "pump":        {"sh": ("k-pulse", .9), "g": ("g-ring", .9), "h": ("h-ripple", 1.8)},
+    "spray":       {"sh": ("k-rock", 1.2), "h": ("h-breathe", 2.4), "cf": ("c-rain", .9, "linear")},
+    "spray-corner": {"sh": ("k-rock", 1.2), "g": ("g-pulse", 1.2), "cf": ("c-rain", .9, "linear")},
+    "airflow":     {"sh": ("k-breathe", 3), "h": ("h-up", 1.6), "cf": ("c-air", 1.6, "linear")},
+    "shade":       {"sh": ("k-bob", 2.4), "g": ("g-pulse", 2.4), "cf": ("c-shade", 2.4)},
+    "curtain":     {"g": ("g-pulse", 2.4), "cf": ("c-curtain", 2.4)},
+    "level":       {"sh": ("k-breathe", 2.4), "g": ("g-pulse", 2.2), "h": ("h-breathe", 2.8)},
+    "level-wave":  {"g": ("g-pulse", 2.2), "h": ("h-breathe", 2.8), "cf": ("c-wave", 4, "linear")},
+    "level-haze":  {"sh": ("k-breathe", 3), "g": ("g-pulse", 2.6), "h": ("h-breathe", 3.2), "cf": ("c-haze", 4)},
+    "level-rise":  {"g": ("g-pulse", 2), "h": ("h-up", 2), "cf": ("c-haze", 4)},
+    "level-rays":  {"h": ("h-rays", 12, "linear"), "g": ("g-pulse", 2.4), "ic": ("i-glow", 2.4)},
+    "pollen":      {"g": ("g-pulse", 2.2), "h": ("h-breathe", 2.6), "cf": ("c-pollen", 4, "linear")},
+    "boil":        {"g": ("g-warm", 1.4), "h": ("h-up", 1.8), "cf": ("c-bubbles", 1.6, "linear")},
+    "tank":        {"g": ("g-pulse", 2.4), "cf": ("c-wave", 3.2, "linear"), "h": ("h-breathe", 3)},
+}
+
+# (family, name, mdi icon, colour, recipe, message, second line, extra)
 D = [
-    # ── Security ──
-    ("Security", "Doorbell", "🔔", RED, "ring", "Someone is at the front door", "Front door · just now", None),
-    ("Security", "Alarm", "🚨", RED, "siren", "Alarm triggered", "Living room motion", None),
-    ("Security", "Alarm (round)", "🚨", RED, "siren-ring", "Intruder alarm", "Back door opened while armed", None),
-    ("Security", "Alarm panel", "🛡️", GREEN, "shield", "Alarm armed: away", "All doors closed", None),
-    ("Security", "Lock", "🔒", GREEN, "lock", "Front door unlocked", "By keypad · 2 min ago", None),
-    ("Security", "Open door", "🚪", ORANGE, "door", "Patio door is open", "Open for 5 min", None),
-    ("Security", "Garage door", "🚗", ORANGE, "garage", "Garage door is opening", "Left door", None),
-    ("Security", "Garage door (lift)", "🅿️", AMBER, "garage-lift", "Garage door open", "Since 21:40", None),
-    ("Security", "Motion", "🚶", GREEN, "motion", "Motion in the hallway", "Just now", None),
-    ("Security", "Motion sensor", "👁️", GREEN, "radar", "Driveway motion", "Camera 2", None),
-    ("Security", "Motion sensor (sweep)", "🏃", TEAL, "sweep", "Someone in the garden", "Back yard", None),
-    ("Security", "Vibration", "📳", ORANGE, "buzz", "Vibration on the window", "Office window", None),
-    ("Security", "Water leak", "💧", BLUE, "drip", "Water leak under the sink", "Kitchen", None),
-    ("Security", "Water leak (flood)", "🌊", BLUE, "flood", "Water on the floor", "Laundry room", None),
-    ("Security", "Mailbox", "📬", AMBER, "mail", "The post has arrived", "Mailbox opened 10:42", None),
-    # ── Power and devices ──
-    ("Power and devices", "Smart plug", "🔌", YELLOW, "current", "Heater plug is on", "1,240 W", None),
-    ("Power and devices", "Smart plug (pulse)", "🔌", AMBER, "power-pulse", "Coffee machine on", "860 W", None),
-    ("Power and devices", "Plug", "🔌", GREEN, "plug-glow", "Charger plugged in", "12 W", None),
-    ("Power and devices", "Charger", "🔋", GREEN, "charge", "Car is charging", "64 % · 7.2 kW", ("fill", 64)),
-    ("Power and devices", "Solar panels", "☀️", AMBER, "solar", "Solar is producing", "4.6 kW", None),
-    ("Power and devices", "Fan", "🌀", BLUE, "spin", "Bedroom fan is on", "Speed 2", None),
-    ("Power and devices", "Fan (turbo)", "🌀", CYAN, "spin-fast", "Fan on high", "Speed 4", None),
-    ("Power and devices", "Fan (breeze)", "🌬️", TEAL, "breeze", "Ceiling fan on", "Low", None),
-    ("Power and devices", "Heater", "♨️", ORANGE, "heat", "Heater is on", "Office · 21 °C", None),
-    ("Power and devices", "Heater (radiant)", "🌡️", RED, "radiant", "Radiator heating", "Bathroom", None),
-    ("Power and devices", "Fireplace", "🔥", ORANGE, "flame", "Fireplace is lit", "Living room", None),
-    ("Power and devices", "Lamp", "💡", YELLOW, "lamp", "Porch light left on", "Since 06:00", None),
-    ("Power and devices", "Lamp (sweep)", "💡", AMBER, "lamp-sweep", "Reading lamp on", "Living room", None),
-    ("Power and devices", "LED strip", "💡", PINK, "rgb", "LED strip is on", "Rainbow", None),
-    ("Power and devices", "RGB lights", "🌈", PURPLE, "rgb-wave", "Party lights on", "Colour loop", None),
-    ("Power and devices", "Projector", "📽️", PURPLE, "beam", "Projector is on", "Theater · HDMI 1", None),
-    ("Power and devices", "TV", "📺", BLUE, "screen", "TV is on", "Living room", None),
-    ("Power and devices", "TV (scan)", "📺", CYAN, "scanline", "Android TV playing", "Plex", None),
-    ("Power and devices", "Speaker", "🔊", PURPLE, "equalizer", "Speaker playing", "Kitchen · Radio", None),
-    ("Power and devices", "Router", "📶", CYAN, "signal", "Internet is down", "Router offline 3 min", None),
-    ("Power and devices", "Console", "🎮", PURPLE, "controller", "PlayStation is on", "Den", None),
-    ("Power and devices", "Game handheld", "🕹️", RED, "joycon", "Switch is on", "Docked", None),
-    ("Power and devices", "Gaming PC", "🖥️", PINK, "rig", "Gaming PC is on", "GPU 71 °C", None),
-    ("Power and devices", "PC", "💻", BLUE, "hdd", "Office PC is on", "CPU 24 %", None),
-    ("Power and devices", "Home server", "🗄️", GREEN, "server", "Server backup running", "38 % done", None),
-    ("Power and devices", "LED clock", "⏰", ORANGE, "pixels", "Clock shows a message", "Bin day tomorrow", None),
-    # ── Appliances ──
-    ("Appliances", "Washing machine", "🫧", BLUE, "drum", "Washer running", "Rinse", ("progress", 62, "32 min left")),
-    ("Appliances", "Washing machine (bubbles)", "🫧", CYAN, "bubbles", "The washer is done", "Cotton 40°", None),
-    ("Appliances", "Washing machine (spin)", "👕", BLUE, "drum-fast", "Washer spinning", "1,400 rpm", ("progress", 88, "6 min left")),
-    ("Appliances", "Dishwasher", "🍽️", TEAL, "swash", "Dishwasher running", "Eco", ("progress", 40, "1 h 10 min left")),
-    ("Appliances", "Kettle", "☕", ORANGE, "steam", "Kettle boiled", "100 °C", None),
-    ("Appliances", "Fridge", "❄️", CYAN, "frost", "Freezer door open", "−14 °C and rising", None),
-    ("Appliances", "Fridge (frosted)", "🧊", CYAN, "frost-glass", "Fridge too warm", "7 °C", None),
-    ("Appliances", "Vacuum", "🧹", GREEN, "orbit", "Robot is cleaning", "Kitchen · 12 m²", None),
-    ("Appliances", "3D printer", "🖨️", AMBER, "printhead", "Print running", "Layer 112 of 300", ("progress", 37, "2 h 4 min left")),
-    ("Appliances", "3D printer (layers)", "🧱", ORANGE, "layers", "Print finished", "Benchy · 1 h 12 min", None),
-    ("Appliances", "Printer", "🖨️", BLUE, "paper", "Printing", "3 of 12 pages", None),
-    ("Appliances", "Printer ink (colours)", "🎨", PINK, "ink", "Ink is low", "Cyan 8 %", ("bars", [8, 54, 71, 33])),
-    ("Appliances", "Printer ink (drops)", "🎨", PURPLE, "ink-drop", "Order ink", "Magenta 5 %", ("bars", [62, 5, 48, 70])),
-    ("Appliances", "Printer ink (black)", "🖋️", GREY, "ink", "Black ink low", "11 %", ("bars", [11])),
-    ("Appliances", "Water pump", "💧", BLUE, "pump", "Pump running", "Well · 2.1 bar", None),
-    ("Appliances", "Sprinkler", "💦", BLUE, "spray", "Sprinklers on", "Front lawn · 8 min", None),
-    ("Appliances", "Sprinkler (corner)", "💦", TEAL, "spray-corner", "Watering", "Back garden", None),
-    ("Appliances", "Air purifier", "🌬️", TEAL, "airflow", "Purifier on", "Auto · PM2.5 12", None),
-    ("Appliances", "Roller shade", "🪟", AMBER, "shade", "Shades closing", "Bedroom", None),
-    ("Appliances", "Curtains", "🪟", PURPLE, "curtain", "Curtains opening", "Living room", None),
-    # ── Levels ──
-    ("Levels", "Temperature (°C)", "🌡️", None, "level", "Living room is warm", "", ("level", 26.4, "°C", T_C)),
-    ("Levels", "Temperature (°F)", "🌡️", None, "level", "Living room is warm", "", ("level", 79, "°F", T_F)),
-    ("Levels", "Humidity", "💧", None, "level-wave", "Bathroom is humid", "", ("level", 74, "%", HUM)),
-    ("Levels", "Air quality (home)", "🍃", None, "level-haze", "Air quality is poor", "", ("level", 4, "", AQ_HOME)),
-    ("Levels", "Air quality (EU)", "🏙️", None, "level-haze", "Outdoor air is poor", "Amsterdam", ("level", 72, "AQI", AQ_EU)),
-    ("Levels", "Air quality (US)", "🏭", None, "level-haze", "Unhealthy for sensitive groups", "", ("level", 132, "AQI", AQ_US)),
-    ("Levels", "CO₂", "🌫️", None, "level-rise", "Open a window", "Office", ("level", 1640, "ppm", CO2)),
-    ("Levels", "VOC", "🧪", None, "level-haze", "VOCs are high", "Workshop", ("level", 900, "ppb", VOC)),
-    ("Levels", "Pressure", "⏲️", None, "level", "Pressure falling", "Rain likely", ("level", 986, "mbar", PRES)),
-    ("Levels", "Light (lux)", "☀️", None, "level-rays", "It's getting dark", "Living room", ("level", 42, "lx", LUX)),
-    ("Levels", "Pollen: grass", "🌾", None, "pollen", "Grass pollen high", "Today", ("level", 3, "", POLLEN)),
-    ("Levels", "Pollen: trees", "🌳", None, "pollen", "Tree pollen moderate", "Today", ("level", 2, "", POLLEN)),
-    ("Levels", "Pollen: weeds", "🌿", None, "pollen", "Weed pollen low", "Today", ("level", 1, "", POLLEN)),
-    ("Levels", "Water boiler (°C)", "♨️", None, "boil", "Hot water ready", "Boiler", ("level", 58, "°C", BOIL_C)),
-    ("Levels", "Water boiler (°F)", "♨️", None, "boil", "Hot water ready", "Boiler", ("level", 136, "°F", BOIL_F)),
-    ("Levels", "Water tank", "🛢️", BLUE, "tank", "Rain tank is low", "18 %", ("fill", 18)),
-    ("Levels", "Fuel tank", "⛽", AMBER, "tank", "Heating oil low", "22 %", ("fill", 22)),
+    ("Security", "Doorbell", "bell-ring", RED, "ring", "Someone is at the front door", "Front door · just now", None),
+    ("Security", "Alarm", "alarm-light", PINK, "siren", "Alarm triggered", "Living room motion", None),
+    ("Security", "Alarm (round)", "shield-alert", RED, "siren-ring", "Intruder alarm", "Back door opened while armed", None),
+    ("Security", "Alarm panel", "shield-home", GREEN, "shield", "Alarm armed: away", "All doors closed", None),
+    ("Security", "Lock", "lock-open-variant", RED, "lock", "Front door unlocked", "By keypad · 2 min ago", None),
+    ("Security", "Open door", "door-open", ORANGE, "door", "Patio door is open", "Open for 5 min", None),
+    ("Security", "Garage door", "garage-open", ORANGE, "garage", "Garage door is opening", "Left door", None),
+    ("Security", "Garage door (lift)", "garage-alert", AMBER, "garage-lift", "Garage door open", "Since 21:40", None),
+    ("Security", "Motion", "motion-sensor", GREY, "motion", "Motion in the hallway", "Just now", None),
+    ("Security", "Motion sensor", "radar", RED, "radar", "Driveway motion", "Camera 2", None),
+    ("Security", "Motion sensor (sweep)", "walk", TEAL, "sweep", "Someone in the garden", "Back yard", None),
+    ("Security", "Vibration", "vibrate", RED, "buzz", "Vibration on the window", "Office window", None),
+    ("Security", "Water leak", "pipe-leak", BLUE, "drip", "Water leak under the sink", "Kitchen", None),
+    ("Security", "Water leak (flood)", "water-alert", BLUE, "flood", "Water on the floor", "Laundry room", ("fill", 28)),
+    ("Security", "Mailbox", "mailbox-up", ORANGE, "mail", "The post has arrived", "Mailbox opened 10:42", None),
+    ("Power and devices", "Smart plug", "power-plug", GREEN, "current", "Heater plug is on", "1,240 W", None),
+    ("Power and devices", "Smart plug (pulse)", "power-socket-eu", GREEN, "power-pulse", "Coffee machine on", "860 W", None),
+    ("Power and devices", "Plug", "power-socket-eu", LGREEN, "plug-glow", "Charger plugged in", "12 W", None),
+    ("Power and devices", "Charger", "ev-station", GREEN, "charge", "Car is charging", "64 % · 7.2 kW", ("fill", 64)),
+    ("Power and devices", "Solar panels", "solar-power-variant", AMBER, "solar", "Solar is producing", "4.6 kW", None),
+    ("Power and devices", "Fan", "fan", BLUE, "spin", "Bedroom fan is on", "Speed 2", None),
+    ("Power and devices", "Fan (turbo)", "fan", CYAN, "spin-fast", "Fan on high", "Speed 4", None),
+    ("Power and devices", "Fan (breeze)", "ceiling-fan", TEAL, "breeze", "Ceiling fan on", "Low", None),
+    ("Power and devices", "Heater", "heat-wave", DORANGE, "heat", "Heater is on", "Office · 21 °C", None),
+    ("Power and devices", "Heater (radiant)", "radiator", AMBER, "radiant", "Radiator heating", "Bathroom", None),
+    ("Power and devices", "Fireplace", "fire", DORANGE, "flame", "Fireplace is lit", "Living room", None),
+    ("Power and devices", "Lamp", "lamp", YELLOW, "lamp", "Porch light left on", "Since 06:00", None),
+    ("Power and devices", "Lamp (sweep)", "floor-lamp", AMBER, "lamp-sweep", "Reading lamp on", "Living room", None),
+    ("Power and devices", "LED strip", "led-strip-variant", BLUE, "rgb", "LED strip is on", "Rainbow", None),
+    ("Power and devices", "RGB lights", "led-on", PURPLE, "rgb-wave", "Party lights on", "Colour loop", None),
+    ("Power and devices", "Projector", "projector", PURPLE, "beam", "Projector is on", "Theater · HDMI 1", None),
+    ("Power and devices", "TV", "television", BLUE, "screen", "TV is on", "Living room", None),
+    ("Power and devices", "TV (scan)", "television-play", CYAN, "scanline", "Android TV playing", "Plex", None),
+    ("Power and devices", "Speaker", "speaker", PURPLE, "equalizer", "Speaker playing", "Kitchen · Radio", None),
+    ("Power and devices", "Router", "router-wireless", BLUE, "signal", "Internet is down", "Router offline 3 min", None),
+    ("Power and devices", "Console", "controller", PURPLE, "controller", "PlayStation is on", "Den", None),
+    ("Power and devices", "Game handheld", "nintendo-switch", RED, "joycon", "Switch is on", "Docked", None),
+    ("Power and devices", "Gaming PC", "desktop-tower", PINK, "rig", "Gaming PC is on", "GPU 71 °C", None),
+    ("Power and devices", "PC", "desktop-classic", BLUE, "hdd", "Office PC is on", "CPU 24 %", None),
+    ("Power and devices", "Home server", "server-network", GREEN, "server", "Server backup running", "38 % done", None),
+    ("Power and devices", "LED clock", "clock-digital", CYAN, "pixels", "Clock shows a message", "Bin day tomorrow", None),
+    ("Appliances", "Washing machine", "washing-machine", BLUE, "drum", "Washer running", "Rinse", ("progress", 62, "32 min left")),
+    ("Appliances", "Washing machine (bubbles)", "washing-machine", CYAN, "bubbles", "The washer is done", "Cotton 40°", None),
+    ("Appliances", "Washing machine (spin)", "washing-machine", BLUE, "drum-fast", "Washer spinning", "1,400 rpm", ("progress", 88, "6 min left")),
+    ("Appliances", "Dishwasher", "dishwasher", TEAL, "swash", "Dishwasher running", "Eco", ("progress", 40, "1 h 10 min left")),
+    ("Appliances", "Kettle", "kettle-steam", BROWN, "steam", "Kettle boiled", "100 °C", None),
+    ("Appliances", "Fridge", "fridge-industrial", CYAN, "frost", "Freezer door open", "−14 °C and rising", None),
+    ("Appliances", "Fridge (frosted)", "fridge-industrial-alert", LBLUE, "frost-glass", "Fridge too warm", "7 °C", None),
+    ("Appliances", "Vacuum", "robot-vacuum", BLUE, "orbit", "Robot is cleaning", "Kitchen · 12 m²", None),
+    ("Appliances", "3D printer", "printer-3d-nozzle", PURPLE, "printhead", "Print running", "Layer 112 of 300", ("progress", 37, "2 h 4 min left")),
+    ("Appliances", "3D printer (layers)", "printer-3d", PURPLE, "layers", "Print finished", "Benchy · 1 h 12 min", None),
+    ("Appliances", "Printer", "printer", AMBER, "paper", "Printing", "3 of 12 pages", None),
+    ("Appliances", "Printer ink (colours)", "printer-alert", PINK, "ink", "Ink is low", "Cyan 8 %", ("bars", [8, 54, 71, 33])),
+    ("Appliances", "Printer ink (drops)", "water", PURPLE, "ink-drop", "Order ink", "Magenta 5 %", ("bars", [62, 5, 48, 70])),
+    ("Appliances", "Printer ink (black)", "printer", WHITE, "ink", "Black ink low", "11 %", ("bars", [11])),
+    ("Appliances", "Water pump", "pump", BLUE, "pump", "Pump running", "Well · 2.1 bar", None),
+    ("Appliances", "Sprinkler", "sprinkler-variant", BLUE, "spray", "Sprinklers on", "Front lawn · 8 min", None),
+    ("Appliances", "Sprinkler (corner)", "sprinkler", TEAL, "spray-corner", "Watering", "Back garden", None),
+    ("Appliances", "Air purifier", "air-purifier", LBLUE, "airflow", "Purifier on", "Auto · PM2.5 12", None),
+    ("Appliances", "Roller shade", "roller-shade", AMBER, "shade", "Shades closing", "Bedroom", None),
+    ("Appliances", "Curtains", "curtains", PURPLE, "curtain", "Curtains opening", "Living room", None),
+    ("Levels", "Temperature (°C)", "thermometer", None, "level", "Living room is warm", "", ("level", 26.4, "°C", T_C)),
+    ("Levels", "Temperature (°F)", "thermometer", None, "level", "Living room is warm", "", ("level", 79, "°F", T_F)),
+    ("Levels", "Humidity", "water-percent", None, "level-wave", "Bathroom is humid", "", ("level", 74, "%", HUM)),
+    ("Levels", "Air quality (home)", "air-filter", None, "level-haze", "Air quality is poor", "", ("level", 4, "", AQ_HOME)),
+    ("Levels", "Air quality (EU)", "air-filter", None, "level-haze", "Outdoor air is poor", "Amsterdam", ("level", 72, "AQI", AQ_EU)),
+    ("Levels", "Air quality (US)", "air-filter", None, "level-haze", "Unhealthy for sensitive groups", "", ("level", 132, "AQI", AQ_US)),
+    ("Levels", "CO₂", "molecule-co2", None, "level-rise", "Open a window", "Office", ("level", 1640, "ppm", CO2)),
+    ("Levels", "VOC", "air-filter", None, "level-haze", "VOCs are high", "Workshop", ("level", 900, "ppb", VOC)),
+    ("Levels", "Pressure", "gauge", None, "level", "Pressure falling", "Rain likely", ("level", 986, "mbar", PRES)),
+    ("Levels", "Light (lux)", "brightness-5", None, "level-rays", "It's getting dark", "Living room", ("level", 42, "lx", LUX)),
+    ("Levels", "Pollen: grass", "grass", None, "pollen", "Grass pollen high", "Today", ("level", 3, "", POLLEN)),
+    ("Levels", "Pollen: trees", "forest", None, "pollen", "Tree pollen moderate", "Today", ("level", 2, "", POLLEN)),
+    ("Levels", "Pollen: weeds", "flower-pollen", None, "pollen", "Weed pollen low", "Today", ("level", 1, "", POLLEN)),
+    ("Levels", "Water boiler (°C)", "water-boiler", None, "boil", "Hot water ready", "Boiler", ("level", 58, "°C", BOIL_C)),
+    ("Levels", "Water boiler (°F)", "water-boiler", None, "boil", "Hot water ready", "Boiler", ("level", 136, "°F", BOIL_F)),
+    ("Levels", "Water tank", "water", BLUE, "tank", "Rain tank is low", "18 %", ("fill", 18)),
+    ("Levels", "Fuel tank", "barrel", AMBER, "tank", "Heating oil low", "22 %", ("fill", 22)),
 ]
 
 FAMILY_NOTE = {
-    "Security": "The alert's icon moves: rings, flashes, sweeps and shakes. Usually critical or warning.",
+    "Security": "The alert's icon moves, and its light rings, flashes or sweeps across the banner.",
     "Power and devices": "Something is on: spin, glow, flow, blink or beam.",
     "Appliances": "Running or done, with a progress bar where there is one.",
-    "Levels": "The colour, glow and band follow the value. The colour comes from the band, not the design.",
+    "Levels": "The colour, glow and band follow the value: the colour comes from the band.",
 }
 
 CSS = r"""
-:root { color-scheme: dark; }
 * { box-sizing: border-box; }
-body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  background: var(--background, #111418); color: var(--foreground, #e8eaed); }
-body.light { background: #f3f4f6; color: #1f2328; }
-.top { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+body { margin: 0; font: 14px/1.4 Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; background: #111315; color: #e8eaed; }
+body.light { background: #eef0f3; color: #1f2328; }
+.top { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
   padding: 12px 18px; background: inherit; border-bottom: 1px solid rgba(128,128,128,.25); }
-.top h1 { font-size: 17px; margin: 0 12px 0 0; font-weight: 600; }
+.top h1 { font-size: 17px; margin: 0 12px 0 0; font-weight: 500; }
 .top label { display: flex; gap: 6px; align-items: center; font-size: 13px; opacity: .9; }
 .top select, .top button { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 8px;
   border: 1px solid rgba(128,128,128,.4); background: transparent; color: inherit; cursor: pointer; }
 .top button.go { background: #039be5; border-color: #039be5; color: #fff; }
 .note { padding: 10px 18px 0; font-size: 12.5px; opacity: .7; max-width: 1100px; }
 main { padding: 6px 18px 40px; }
-h2 { font-size: 15px; margin: 26px 0 2px; color: #ffa726; font-weight: 600; }
+h2 { font-size: 15px; margin: 26px 0 2px; color: #ffa726; font-weight: 500; }
 .fam { font-size: 12.5px; opacity: .65; margin: 0 0 12px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; }
 .cell { display: flex; flex-direction: column; gap: 6px; }
 .cap { font-size: 11.5px; opacity: .55; padding-left: 4px; }
+.cap code { font-size: 11px; }
 
-/* ── The "Soft" banner ── */
-.bn { --c: 68,138,255; --i: 1; --s: 1; position: relative; overflow: hidden; display: flex; align-items: center;
-  gap: 14px; padding: 12px 14px 12px 12px; border-radius: 16px; min-height: 76px;
-  background: linear-gradient(135deg, rgba(var(--c), .16), rgba(var(--c), .05) 60%), #191d23;
-  border: 1px solid rgba(var(--c), .28); box-shadow: 0 6px 22px rgba(0,0,0,.35); color: #eef1f4; }
-body.light .bn { background: linear-gradient(135deg, rgba(var(--c), .18), rgba(var(--c), .06) 60%), #fff;
-  color: #1f2328; box-shadow: 0 4px 14px rgba(0,0,0,.08); }
-.ic { position: relative; flex: 0 0 auto; width: 52px; height: 52px; border-radius: 50%;
-  display: grid; place-items: center; background: rgba(var(--c), .2); }
-.em { font-size: 26px; line-height: 1; display: block; position: relative; z-index: 2; }
-.fx, .fx2 { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
+/* ── The banner: a card, clipped to its rounded edge, with a large icon shape bleeding off its corner ── */
+.bn { --c: 33,150,243; --i: 1; --sp: 1; position: relative; display: flex; align-items: center; gap: 12px;
+  min-height: 92px; padding: 14px 16px 14px 86px; border-radius: 14px; overflow: hidden; isolation: isolate;
+  clip-path: inset(0 round 14px); background: #1c1f23; color: #e8eaed; box-shadow: 0 8px 26px rgba(0,0,0,.4); cursor: pointer; }
+body.light .bn { background: #fff; color: #1f2328; box-shadow: 0 4px 16px rgba(0,0,0,.1); }
+.cf { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.sh { position: absolute; left: -12px; top: -12px; width: 88px; height: 88px; border-radius: 50%; z-index: 1;
+  display: grid; place-items: center; background: rgba(var(--c), .2); transform-origin: 50% 50%; opacity: .85; }
+.sh .g, .sh .h { position: absolute; border-radius: 50%; pointer-events: none; }
+.sh .g { inset: -2px; box-shadow: 0 0 14px rgba(var(--c), .3); }
+.sh .h { inset: -1px; mix-blend-mode: screen; }
+body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
+.ic { position: relative; z-index: 2; font-size: 46px; line-height: 1; color: rgb(var(--c)); margin: 10px 0 0 10px; }
 .tx { flex: 1; min-width: 0; position: relative; z-index: 2; }
-.bd { font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; opacity: .7; color: rgb(var(--c)); font-weight: 600; }
-body.light .bd { opacity: .9; }
-.ms { font-weight: 600; font-size: 14.5px; margin: 1px 0; }
+.bd { font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; color: rgb(var(--c)); font-weight: 600; }
+.ms { font-weight: 500; font-size: 15px; margin: 1px 0; }
 .sc { font-size: 12px; opacity: .65; }
-.x { opacity: .5; font-size: 14px; align-self: flex-start; position: relative; z-index: 2; }
-.val { font-weight: 700; font-size: 20px; color: rgb(var(--c)); position: relative; z-index: 2; white-space: nowrap; }
+.x { opacity: .5; font-size: 16px; align-self: flex-start; position: relative; z-index: 2; }
+.val { font-weight: 600; font-size: 22px; color: rgb(var(--c)); position: relative; z-index: 2; white-space: nowrap; }
 .val small { font-size: 11px; font-weight: 600; opacity: .8; margin-left: 2px; }
-.band { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; display: flex; opacity: .85; }
-.band i { flex: 1; } .band b { position: absolute; top: -3px; width: 10px; height: 10px; border-radius: 50%;
-  background: #fff; box-shadow: 0 0 0 2px rgba(var(--c), 1); transform: translateX(-50%); }
-.prog { position: absolute; left: 0; bottom: 0; height: 4px; background: rgb(var(--c)); border-radius: 0 3px 3px 0; }
-.prog-t { font-size: 11px; opacity: .7; white-space: nowrap; position: relative; z-index: 2; }
-.fill { position: absolute; left: 0; bottom: 0; top: 0; background: linear-gradient(90deg, rgba(var(--c), .22), rgba(var(--c), .1));
-  border-right: 2px solid rgba(var(--c), .6); }
-.bars { display: flex; gap: 4px; align-items: flex-end; height: 34px; position: relative; z-index: 2; }
-.bars span { width: 9px; border-radius: 3px; background: currentColor; display: block; }
+.band { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; display: flex; z-index: 2; }
+.band i { flex: 1; opacity: .8; }
+.band b { position: absolute; top: -3px; width: 10px; height: 10px; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 0 2px rgb(var(--c)), 0 0 8px rgb(var(--c)); transform: translateX(-50%); }
+.prog { position: absolute; left: 0; bottom: 0; height: 4px; z-index: 2; background: rgb(var(--c)); box-shadow: 0 0 10px rgb(var(--c)); border-radius: 0 3px 3px 0; }
+.prog-t { font-size: 11.5px; opacity: .75; white-space: nowrap; position: relative; z-index: 2; }
+.bars { display: flex; gap: 5px; align-items: flex-end; height: 38px; position: relative; z-index: 2; }
+.bars span { width: 10px; border-radius: 3px; background: currentColor; display: block; box-shadow: 0 0 6px currentColor; }
+.bars span.low { animation: none; }
+.run .bars span.low { animation: b-low calc(.9s / var(--sp)) ease-in-out infinite; }
+@keyframes b-low { 50% { opacity: .25; } }
+/* Liquid level for fill designs (static; the wave on top moves while running) */
+.bn[data-fill] .cf { background: linear-gradient(0deg, rgba(var(--c), .32), rgba(var(--c), .14)) bottom / 100% var(--fill) no-repeat; }
 
-/* ── Running ── (each design runs while its banner has .run: the first 2 s, always, or never) */
-.run .fx, .run .fx2, .run .em, .run .fill, .run .bars span, .run.bn { animation-duration: calc(var(--d, 1.4s) / var(--s)); animation-iteration-count: infinite; }
+/* ── Running: each part takes its keyframes and time from the recipe (below) ── */
+.run .sh { opacity: 1; }
+.run .sh, .run .g, .run .h, .run .ic, .run .cf, .run .cf::before, .run .cf::after { animation-iteration-count: infinite; }
 @media (prefers-reduced-motion: reduce) { .bn * { animation: none !important; } }
 
-/* Rings and halos */
-@keyframes ea-ring { 0% { box-shadow: 0 0 0 0 rgba(var(--c), calc(.75 * var(--i))); } 100% { box-shadow: 0 0 0 calc(18px * var(--i)) rgba(var(--c), 0); } }
-@keyframes ea-bell { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(calc(18deg * var(--i))); } 30% { transform: rotate(calc(-16deg * var(--i))); } 45% { transform: rotate(calc(10deg * var(--i))); } 60% { transform: rotate(calc(-6deg * var(--i))); } 75% { transform: rotate(0); } }
-.run[data-m=ring] .fx { animation-name: ea-ring; --d: 1.1s; } .run[data-m=ring] .fx2 { animation-name: ea-ring; --d: 1.1s; animation-delay: .35s; }
-.run[data-m=ring] .em { animation-name: ea-bell; --d: 1.1s; transform-origin: 50% 10%; }
-@keyframes ea-siren { 0%, 49% { background: rgba(255,40,40, calc(.55 * var(--i))); box-shadow: 0 0 calc(22px * var(--i)) rgba(255,40,40,.8); } 50%, 100% { background: rgba(60,110,255, calc(.55 * var(--i))); box-shadow: 0 0 calc(22px * var(--i)) rgba(60,110,255,.8); } }
-.run[data-m=siren] .fx { animation-name: ea-siren; --d: .6s; animation-timing-function: steps(1); }
-@keyframes ea-flashbg { 0%, 100% { background-color: #191d23; } 50% { background-color: rgba(var(--c), calc(.32 * var(--i))); } }
-.run[data-m=siren-ring].bn { animation-name: ea-flashbg; --d: .9s; }
-.run[data-m=siren-ring] .fx { animation-name: ea-ring; --d: .9s; }
-@keyframes ea-breathe { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(calc(1 + .08 * var(--i))); opacity: 1; } }
-@keyframes ea-halo { 0%, 100% { box-shadow: 0 0 0 0 rgba(var(--c), .0), 0 0 calc(8px * var(--i)) rgba(var(--c), .35); } 50% { box-shadow: 0 0 0 calc(4px * var(--i)) rgba(var(--c), .25), 0 0 calc(20px * var(--i)) rgba(var(--c), .55); } }
-.run[data-m=shield] .em { animation-name: ea-breathe; --d: 2.6s; } .run[data-m=shield] .fx { animation-name: ea-halo; --d: 2.6s; }
-@keyframes ea-lock { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(calc(-3px * var(--i))) rotate(-6deg); } 40% { transform: translateX(calc(3px * var(--i))) rotate(6deg); } 60% { transform: translateX(calc(-2px * var(--i))); } 80% { transform: translateY(calc(-2px * var(--i))); } }
-.run[data-m=lock] .em { animation-name: ea-lock; --d: 1.3s; } .run[data-m=lock] .fx { animation-name: ea-halo; --d: 1.3s; }
-@keyframes ea-door { 0%, 100% { transform: perspective(80px) rotateY(0); } 50% { transform: perspective(80px) rotateY(calc(-45deg * var(--i))); } }
-.run[data-m=door] .em { animation-name: ea-door; --d: 2s; transform-origin: 10% 50%; } .run[data-m=door] .fx { animation-name: ea-halo; --d: 2s; }
-@keyframes ea-garage { 0%, 100% { clip-path: inset(0 0 0 0); } 50% { clip-path: inset(0 0 calc(70% * var(--i)) 0); } }
-.run[data-m=garage] .em { animation-name: ea-garage; --d: 2.2s; } .run[data-m=garage] .fx { animation-name: ea-halo; --d: 2.2s; }
-@keyframes ea-lift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(calc(-6px * var(--i))); } }
-@keyframes ea-stripes { from { background-position: 0 0; } to { background-position: 0 12px; } }
-.run[data-m=garage-lift] .em { animation-name: ea-lift; --d: 1.8s; }
-.run[data-m=garage-lift] .fx { animation-name: ea-stripes; --d: .8s; animation-timing-function: linear; background: repeating-linear-gradient(0deg, rgba(var(--c), .35) 0 3px, transparent 3px 6px); opacity: calc(.6 * var(--i)); }
-@keyframes ea-walk { 0%, 100% { transform: translateX(calc(-4px * var(--i))); } 50% { transform: translateX(calc(4px * var(--i))); } }
-.run[data-m=motion] .em { animation-name: ea-walk; --d: .9s; } .run[data-m=motion] .fx { animation-name: ea-ring; --d: 1.8s; }
-@keyframes ea-spin { to { transform: rotate(360deg); } }
-.run[data-m=radar] .fx { animation-name: ea-spin; --d: 1.6s; animation-timing-function: linear;
-  background: conic-gradient(from 0deg, rgba(var(--c), calc(.7 * var(--i))), transparent 30%); }
-@keyframes ea-sweep { 0% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
-.run[data-m=sweep] .fx { animation-name: ea-sweep; --d: 1.4s; border-radius: 0; inset: 0 -30%;
-  background: linear-gradient(90deg, transparent, rgba(var(--c), calc(.55 * var(--i))), transparent); }
-.run[data-m=sweep] .ic { overflow: hidden; }
-@keyframes ea-buzz { 0%, 100% { transform: translate(0); } 25% { transform: translate(calc(-2px * var(--i)), calc(1px * var(--i))); } 50% { transform: translate(calc(2px * var(--i)), calc(-1px * var(--i))); } 75% { transform: translate(calc(-1px * var(--i)), calc(-1px * var(--i))); } }
-.run[data-m=buzz] .em { animation-name: ea-buzz; --d: .18s; } .run[data-m=buzz] .fx { animation-name: ea-halo; --d: .9s; }
-@keyframes ea-drip { 0% { transform: translateY(-6px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(calc(26px * var(--i))); opacity: 0; } }
-.run[data-m=drip] .fx { animation-name: ea-drip; --d: 1.2s; inset: auto; left: 50%; top: 70%; width: 6px; height: 8px; margin-left: -3px;
-  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: rgb(var(--c)); }
-.run[data-m=drip] .fx2 { animation-name: ea-ring; --d: 1.2s; }
-@keyframes ea-flood { 0%, 100% { transform: translateY(18px) rotate(0); } 50% { transform: translateY(calc(18px - 8px * var(--i))) rotate(180deg); } }
-.run[data-m=flood] .ic { overflow: hidden; }
-.run[data-m=flood] .fx { animation-name: ea-flood; --d: 3s; animation-timing-function: linear; inset: -40%; border-radius: 42%; background: rgba(var(--c), .45); }
-@keyframes ea-mail { 0% { transform: translateY(-14px); opacity: 0; } 40% { transform: translateY(2px); opacity: 1; } 55% { transform: translateY(-3px); } 70%, 100% { transform: translateY(0); } }
-.run[data-m=mail] .em { animation-name: ea-mail; --d: 1.6s; }
+/* Shape */
+@keyframes k-spin { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(180deg) scale(calc(1 + .04 * var(--i))); } 100% { transform: rotate(360deg) scale(1); } }
+@keyframes k-rock { 0%, 100% { transform: rotate(calc(-7deg * var(--i))); } 50% { transform: rotate(calc(7deg * var(--i))); } }
+@keyframes k-swing { 0%, 100% { transform: rotate(0); } 12% { transform: rotate(calc(16deg * var(--i))) scale(1.05); } 28% { transform: rotate(calc(-14deg * var(--i))); } 44% { transform: rotate(calc(9deg * var(--i))); } 60% { transform: rotate(calc(-5deg * var(--i))); } 76% { transform: rotate(0) scale(1); } }
+@keyframes k-shake { 0%, 100% { transform: translateX(0); } 15% { transform: translateX(calc(-4px * var(--i))) rotate(-5deg); } 30% { transform: translateX(calc(4px * var(--i))) rotate(5deg); } 45% { transform: translateX(calc(-3px * var(--i))); } 60% { transform: translateX(calc(2px * var(--i))); } 75% { transform: scale(calc(1 + .05 * var(--i))); } }
+@keyframes k-buzz { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(calc(-2px * var(--i)), calc(1px * var(--i))); } 50% { transform: translate(calc(2px * var(--i)), calc(-1px * var(--i))); } 75% { transform: translate(calc(-1px * var(--i)), calc(-1px * var(--i))); } }
+@keyframes k-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(calc(-5px * var(--i))); } }
+@keyframes k-breathe { 0%, 100% { transform: scale(.97); } 50% { transform: scale(calc(1 + .05 * var(--i))); } }
+@keyframes k-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(calc(1 + .08 * var(--i))); } }
+@keyframes k-pop { 0%, 100% { transform: scale(1); } 20% { transform: scale(calc(1 + .12 * var(--i))); } 40% { transform: scale(.96); } 60% { transform: scale(1.04); } }
+@keyframes k-flick { 0%, 100% { transform: translateY(0) scale(1); } 15% { transform: translateY(-2px) scale(1.05); } 30% { transform: translateY(1px) scale(.98); } 45% { transform: translateY(-3px) scale(calc(1 + .07 * var(--i))); } 60% { transform: translateY(0) scale(1.02); } 80% { transform: translateY(2px) scale(.97); } }
+@keyframes k-drop { 0% { transform: translateY(-14px); } 35% { transform: translateY(3px); } 50% { transform: translateY(-4px); } 65%, 100% { transform: translateY(0); } }
+@keyframes k-slide { 0%, 100% { transform: translateX(calc(-4px * var(--i))); } 50% { transform: translateX(calc(4px * var(--i))); } }
+@keyframes k-door { 0%, 100% { transform: perspective(120px) rotateY(0); } 50% { transform: perspective(120px) rotateY(calc(-32deg * var(--i))); } }
+@keyframes k-wobble { 0%, 100% { transform: rotate(-4deg) translateX(-2px); } 50% { transform: rotate(4deg) translateX(2px); } }
 
-/* Power and devices */
-@keyframes ea-flow { from { background-position: 0 0; } to { background-position: 40px 0; } }
-.run[data-m=current] .fx { animation-name: ea-flow; --d: .8s; animation-timing-function: linear;
-  background: repeating-linear-gradient(90deg, rgba(var(--c), .0) 0 8px, rgba(var(--c), calc(.65 * var(--i))) 8px 14px, rgba(var(--c), .0) 14px 20px);
-  -webkit-mask: radial-gradient(circle, transparent 54%, #000 56%); mask: radial-gradient(circle, transparent 54%, #000 56%); }
-@keyframes ea-glowpulse { 0%, 100% { box-shadow: 0 0 calc(4px * var(--i)) rgba(var(--c), .3); } 50% { box-shadow: 0 0 calc(22px * var(--i)) rgba(var(--c), .9); } }
-.run[data-m=power-pulse] .fx { animation-name: ea-glowpulse; --d: 1s; } .run[data-m=power-pulse] .em { animation-name: ea-breathe; --d: 1s; }
-.run[data-m=plug-glow] .fx { animation-name: ea-glowpulse; --d: 2.4s; }
-@keyframes ea-charge { 0% { clip-path: inset(100% 0 0 0); } 100% { clip-path: inset(0 0 0 0); } }
-.run[data-m=charge] .fx { animation-name: ea-charge; --d: 1.6s; background: linear-gradient(0deg, rgba(var(--c), .7), rgba(var(--c), .15)); }
-@keyframes ea-fillshine { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(calc(1 + .5 * var(--i))); } }
-.run[data-m=charge] .fill { animation-name: ea-fillshine; --d: 1.6s; }
-@keyframes ea-rays { to { transform: rotate(360deg); } }
-.run[data-m=solar] .fx { animation-name: ea-rays; --d: 6s; animation-timing-function: linear; inset: -6px;
-  background: repeating-conic-gradient(rgba(var(--c), calc(.6 * var(--i))) 0 8deg, transparent 8deg 30deg);
-  -webkit-mask: radial-gradient(circle, transparent 50%, #000 52%, #000 64%, transparent 66%); mask: radial-gradient(circle, transparent 50%, #000 52%, #000 64%, transparent 66%); }
-.run[data-m=solar] .em { animation-name: ea-breathe; --d: 3s; }
-.run[data-m=spin] .em { animation-name: ea-spin; --d: 1.2s; animation-timing-function: linear; }
-.run[data-m=spin-fast] .em { animation-name: ea-spin; --d: .45s; animation-timing-function: linear; }
-.run[data-m=spin-fast] .fx { animation-name: ea-halo; --d: 1s; }
-@keyframes ea-stream { 0% { transform: translateX(-10px); opacity: 0; } 50% { opacity: calc(.8 * var(--i)); } 100% { transform: translateX(26px); opacity: 0; } }
-.run[data-m=breeze] .em { animation-name: ea-spin; --d: 2.4s; animation-timing-function: linear; }
-.run[data-m=breeze] .fx { animation-name: ea-stream; --d: 1.2s; border-radius: 2px; inset: auto; left: 60%; top: 30%; width: 18px; height: 2px; background: rgb(var(--c)); box-shadow: 0 8px 0 rgb(var(--c)), -4px 16px 0 rgb(var(--c)); }
-@keyframes ea-heatwave { 0% { transform: translateY(6px) scaleY(.8); opacity: 0; } 40% { opacity: calc(.8 * var(--i)); } 100% { transform: translateY(-18px) scaleY(1.2); opacity: 0; } }
-.run[data-m=heat] .fx { animation-name: ea-heatwave; --d: 1.6s; inset: auto; left: 18px; top: 4px; width: 16px; height: 20px; border-radius: 0;
-  background: radial-gradient(ellipse at 50% 100%, rgba(var(--c), .9), transparent 70%); }
-.run[data-m=heat] .fx2 { animation-name: ea-glowpulse; --d: 1.6s; }
-.run[data-m=radiant] .fx { animation-name: ea-glowpulse; --d: 1.8s; } .run[data-m=radiant] .fx2 { animation-name: ea-ring; --d: 1.8s; }
-@keyframes ea-flame { 0%, 100% { transform: scale(1) translateY(0); filter: brightness(1); } 25% { transform: scale(calc(1 + .06 * var(--i)), calc(1 - .04 * var(--i))) translateY(1px); filter: brightness(1.15); } 50% { transform: scale(calc(1 - .03 * var(--i)), calc(1 + .08 * var(--i))) translateY(-1px); } 75% { transform: scale(1.02, .98); filter: brightness(1.25); } }
-@keyframes ea-ember { 0%, 100% { box-shadow: 0 0 calc(10px * var(--i)) rgba(255,120,0,.45), inset 0 -8px 14px rgba(255,90,0,.35); } 50% { box-shadow: 0 0 calc(22px * var(--i)) rgba(255,150,0,.75), inset 0 -10px 18px rgba(255,140,0,.5); } }
-.run[data-m=flame] .em { animation-name: ea-flame; --d: .7s; transform-origin: 50% 90%; } .run[data-m=flame] .fx { animation-name: ea-ember; --d: 1.4s; }
-.run[data-m=lamp] .fx { animation-name: ea-glowpulse; --d: 3s; } .run[data-m=lamp] .em { animation-name: ea-fillshine; --d: 3s; }
-@keyframes ea-lampsweep { 0%, 100% { transform: rotate(-25deg); } 50% { transform: rotate(25deg); } }
-.run[data-m=lamp-sweep] .fx { animation-name: ea-lampsweep; --d: 2.6s; transform-origin: 50% 0; inset: 40% -10px -30px; border-radius: 0 0 50% 50%;
-  background: radial-gradient(ellipse at 50% 0, rgba(var(--c), calc(.55 * var(--i))), transparent 70%); }
-@keyframes ea-hue { to { filter: hue-rotate(360deg); } }
-.run[data-m=rgb] .fx { animation-name: ea-hue; --d: 3s; animation-timing-function: linear; box-shadow: 0 0 calc(18px * var(--i)) rgba(255,64,129,.9); background: rgba(255,64,129,.35); }
-.run[data-m=rgb-wave].bn { animation-name: ea-hue; --d: 4s; animation-timing-function: linear; }
-.run[data-m=rgb-wave] .fx { animation-name: ea-ring; --d: 1.2s; }
-@keyframes ea-beam { 0%, 100% { opacity: calc(.35 * var(--i)); transform: scaleX(.9); } 50% { opacity: calc(.85 * var(--i)); transform: scaleX(1.05); } }
-.run[data-m=beam] .fx { animation-name: ea-beam; --d: 2s; inset: 12px auto 12px 46px; width: 120px; border-radius: 0; transform-origin: 0 50%;
-  background: linear-gradient(90deg, rgba(var(--c), .7), transparent); clip-path: polygon(0 40%, 100% 0, 100% 100%, 0 60%); z-index: 0; }
-.run[data-m=beam] .ic { overflow: visible; }
-@keyframes ea-screen { 0%, 100% { box-shadow: 0 0 calc(8px * var(--i)) rgba(var(--c), .4); background: rgba(var(--c), .18); } 33% { box-shadow: 0 0 calc(16px * var(--i)) rgba(255,145,0,.5); background: rgba(255,145,0,.18); } 66% { box-shadow: 0 0 calc(14px * var(--i)) rgba(0,200,83,.5); background: rgba(0,200,83,.16); } }
-.run[data-m=screen] .fx { animation-name: ea-screen; --d: 3s; }
-@keyframes ea-scan { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
-.run[data-m=scanline] .ic { overflow: hidden; }
-.run[data-m=scanline] .fx { animation-name: ea-scan; --d: 1.4s; animation-timing-function: linear; border-radius: 0;
-  background: linear-gradient(180deg, transparent 40%, rgba(var(--c), calc(.7 * var(--i))) 50%, transparent 60%); }
-@keyframes ea-eq1 { 0%, 100% { height: 30%; } 50% { height: 90%; } } @keyframes ea-eq2 { 0%, 100% { height: 80%; } 50% { height: 25%; } }
-.run[data-m=equalizer] .fx { animation-name: ea-eq1; --d: .7s; inset: auto; bottom: 8px; left: 12px; width: 5px; height: 40%; border-radius: 2px; background: rgb(var(--c));
-  box-shadow: 9px 0 0 rgb(var(--c)), 18px 0 0 rgb(var(--c)), 27px 0 0 rgb(var(--c)); }
-.run[data-m=equalizer] .fx2 { animation-name: ea-eq2; --d: .55s; inset: auto; bottom: 8px; left: 16px; width: 5px; height: 60%; border-radius: 2px; background: rgba(var(--c), .7); box-shadow: 18px 0 0 rgba(var(--c), .7); }
-.run[data-m=equalizer] .em { opacity: .25; }
-@keyframes ea-signal { 0% { box-shadow: 0 0 0 0 rgba(var(--c), .9); opacity: 1; } 100% { box-shadow: 0 0 0 calc(14px * var(--i)) rgba(var(--c), 0); opacity: 1; } }
-.run[data-m=signal] .fx { animation-name: ea-signal; --d: 1.4s; } .run[data-m=signal] .fx2 { animation-name: ea-signal; --d: 1.4s; animation-delay: .45s; }
-@keyframes ea-blinkdot { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
-.run[data-m=controller] .em { animation-name: ea-buzz; --d: .25s; } .run[data-m=controller] .fx { animation-name: ea-halo; --d: 1.5s; }
-.run[data-m=controller] .fx2 { animation-name: ea-blinkdot; --d: .9s; inset: auto; right: 2px; top: 4px; width: 8px; height: 8px; background: rgb(var(--c)); box-shadow: 0 0 8px rgb(var(--c)); }
-@keyframes ea-joy { 0%, 49% { box-shadow: -6px 0 calc(12px * var(--i)) rgba(255,64,64,.8), 6px 0 calc(4px * var(--i)) rgba(60,140,255,.3); } 50%, 100% { box-shadow: -6px 0 calc(4px * var(--i)) rgba(255,64,64,.3), 6px 0 calc(12px * var(--i)) rgba(60,140,255,.8); } }
-.run[data-m=joycon] .fx { animation-name: ea-joy; --d: 1s; animation-timing-function: steps(1); }
-.run[data-m=rig] .fx { animation-name: ea-hue; --d: 2.5s; animation-timing-function: linear; background: conic-gradient(#ff4081, #7c4dff, #00e5ff, #00e676, #ffea00, #ff4081);
-  -webkit-mask: radial-gradient(circle, transparent 58%, #000 60%); mask: radial-gradient(circle, transparent 58%, #000 60%); }
-@keyframes ea-hdd { 0%, 20%, 40%, 100% { opacity: .15; } 10%, 30%, 70% { opacity: 1; } }
-.run[data-m=hdd] .fx { animation-name: ea-hdd; --d: 1.3s; inset: auto; right: 4px; bottom: 6px; width: 7px; height: 7px; background: rgb(var(--c)); box-shadow: 0 0 8px rgb(var(--c)); }
-.run[data-m=hdd] .fx2 { animation-name: ea-glowpulse; --d: 3s; }
-.run[data-m=server] .fx { animation-name: ea-hdd; --d: 1s; inset: auto; left: 8px; bottom: 6px; width: 5px; height: 5px; background: rgb(var(--c));
-  box-shadow: 8px 0 0 rgba(var(--c), .6), 16px 0 0 rgb(var(--c)), 24px 0 0 rgba(var(--c), .4), 32px 0 0 rgb(var(--c)); }
-.run[data-m=server] .fx2 { animation-name: ea-blinkdot; --d: .7s; inset: auto; left: 12px; bottom: 14px; width: 5px; height: 5px; background: rgb(255,193,7); }
-@keyframes ea-pixels { from { background-position: 0 0; } to { background-position: -32px 0; } }
-.run[data-m=pixels] .fx { animation-name: ea-pixels; --d: 1.2s; animation-timing-function: steps(8); border-radius: 8px; inset: 16px 6px;
-  background-image: radial-gradient(circle, rgba(var(--c), calc(.9 * var(--i))) 1.4px, transparent 1.8px); background-size: 4px 4px; opacity: .8; }
-.run[data-m=pixels] .em { opacity: .3; }
+/* Glow (just around the shape) */
+@keyframes g-pulse { 0%, 100% { box-shadow: 0 0 16px 0 rgba(var(--c), .45), 0 0 28px 4px rgba(var(--c), .3); } 50% { box-shadow: 0 0 26px 4px rgba(var(--c), calc(.6 + .35 * var(--i))), 0 0 46px 12px rgba(var(--c), calc(.4 + .4 * var(--i))); } }
+@keyframes g-ring { 0% { box-shadow: 0 0 0 0 rgba(var(--c), .9), 0 0 0 0 rgba(var(--c), .6), 0 0 0 0 rgba(var(--c), .35); } 35% { box-shadow: 0 0 0 calc(4px * var(--i)) rgba(var(--c), .8), 0 0 0 calc(10px * var(--i)) rgba(var(--c), .55), 0 0 0 calc(18px * var(--i)) rgba(var(--c), .3); } 100% { box-shadow: 0 0 0 calc(12px * var(--i)) rgba(var(--c), 0), 0 0 0 calc(22px * var(--i)) rgba(var(--c), 0), 0 0 0 calc(32px * var(--i)) rgba(var(--c), 0); } }
+@keyframes g-police { 0%, 49% { box-shadow: 0 0 22px 6px rgba(255,30,60, calc(.6 + .4 * var(--i))), 0 0 50px 14px rgba(255,30,60,.5); } 50%, 100% { box-shadow: 0 0 22px 6px rgba(40,120,255, calc(.6 + .4 * var(--i))), 0 0 50px 14px rgba(40,120,255,.5); } }
+@keyframes g-warm { 0%, 100% { box-shadow: 0 0 14px 8px rgba(var(--c), .75), 0 -12px 24px -6px rgba(255,200,0,.4); } 33% { box-shadow: 0 0 22px 10px rgba(var(--c), 1), 0 -18px 30px -8px rgba(255,160,0,.55); } 66% { box-shadow: 0 0 18px 9px rgba(var(--c), .9), 0 -8px 20px -6px rgba(255,220,0,.35); } }
+@keyframes g-strobe { 0%, 100% { box-shadow: 0 0 10px rgba(var(--c), .3); } 10% { box-shadow: 0 0 34px 10px rgba(var(--c), 1); } 20% { box-shadow: 0 0 10px rgba(var(--c), .3); } 30% { box-shadow: 0 0 30px 8px rgba(var(--c), .9); } }
+@keyframes g-tv { 0%, 100% { box-shadow: 0 0 24px 6px rgba(var(--c), .7); } 33% { box-shadow: 0 0 24px 6px rgba(255,120,0,.65); } 66% { box-shadow: 0 0 24px 6px rgba(0,200,120,.6); } }
+@keyframes g-rainbow { to { filter: hue-rotate(360deg); } }
+.run [data-g=g-rainbow].g, .g.rainbow { box-shadow: 0 0 24px 6px rgba(255,0,128,.8); }
 
-/* Appliances */
-.run[data-m=drum] .em { animation-name: ea-spin; --d: 1.4s; animation-timing-function: linear; }
-.run[data-m=drum-fast] .em { animation-name: ea-spin; --d: .4s; animation-timing-function: linear; } .run[data-m=drum-fast] .fx { animation-name: ea-buzz; --d: .15s; box-shadow: 0 0 0 2px rgba(var(--c), .35); }
-@keyframes ea-bubble { 0% { transform: translateY(10px) scale(.4); opacity: 0; } 30% { opacity: calc(.9 * var(--i)); } 100% { transform: translateY(-22px) scale(1); opacity: 0; } }
-.run[data-m=bubbles] .fx { animation-name: ea-bubble; --d: 1.6s; inset: auto; left: 12px; top: 30px; width: 9px; height: 9px; border: 1.5px solid rgb(var(--c)); background: transparent; }
-.run[data-m=bubbles] .fx2 { animation-name: ea-bubble; --d: 1.6s; animation-delay: .6s; inset: auto; left: 32px; top: 34px; width: 7px; height: 7px; border: 1.5px solid rgb(var(--c)); }
-@keyframes ea-swash { 0%, 100% { transform: rotate(-30deg); } 50% { transform: rotate(30deg); } }
-.run[data-m=swash] .ic { overflow: hidden; }
-.run[data-m=swash] .fx { animation-name: ea-swash; --d: 1.1s; inset: 50% -20% -40%; border-radius: 40% 40% 0 0; background: rgba(var(--c), calc(.45 * var(--i))); transform-origin: 50% 0; }
-@keyframes ea-steam { 0% { transform: translateY(0) scale(.6); opacity: 0; } 30% { opacity: calc(.7 * var(--i)); } 100% { transform: translateY(-24px) scale(1.4); opacity: 0; } }
-.run[data-m=steam] .fx { animation-name: ea-steam; --d: 1.8s; inset: auto; left: 18px; top: -2px; width: 14px; height: 14px; background: rgba(236,239,241,.7); filter: blur(3px); }
-.run[data-m=steam] .fx2 { animation-name: ea-steam; --d: 1.8s; animation-delay: .7s; inset: auto; left: 26px; top: 0; width: 10px; height: 10px; background: rgba(236,239,241,.6); filter: blur(3px); }
-@keyframes ea-frost { 0%, 100% { opacity: .25; transform: scale(.8) rotate(0); } 50% { opacity: calc(1 * var(--i)); transform: scale(1.1) rotate(30deg); } }
-.run[data-m=frost] .fx { animation-name: ea-frost; --d: 2s; inset: -4px;
-  background: radial-gradient(circle at 20% 25%, #fff 1.2px, transparent 2px), radial-gradient(circle at 80% 30%, #fff 1px, transparent 2px), radial-gradient(circle at 70% 80%, #fff 1.4px, transparent 2px), radial-gradient(circle at 25% 75%, #fff 1px, transparent 2px); }
-.run[data-m=frost] .fx2 { animation-name: ea-halo; --d: 2s; }
-.frost-glass { backdrop-filter: blur(6px); }
-.run[data-m=frost-glass].bn { animation-name: ea-frostbg; --d: 3s; }
-@keyframes ea-frostbg { 0%, 100% { box-shadow: 0 6px 22px rgba(0,0,0,.35), inset 0 0 0 0 rgba(var(--c), 0); } 50% { box-shadow: 0 6px 22px rgba(0,0,0,.35), inset 0 0 calc(30px * var(--i)) rgba(var(--c), .25); } }
-.run[data-m=frost-glass] .fx { animation-name: ea-frost; --d: 3s; inset: -4px; background: radial-gradient(circle at 30% 30%, #fff 1.2px, transparent 2px), radial-gradient(circle at 70% 60%, #fff 1px, transparent 2px); }
-@keyframes ea-orbit { from { transform: rotate(0) translateX(calc(20px * var(--i))) rotate(0); } to { transform: rotate(360deg) translateX(calc(20px * var(--i))) rotate(-360deg); } }
-.run[data-m=orbit] .em { animation-name: ea-orbit; --d: 3s; animation-timing-function: linear; font-size: 18px; }
-.run[data-m=orbit] .fx { box-shadow: inset 0 0 0 1px rgba(var(--c), .4); }
-@keyframes ea-head { 0%, 100% { transform: translateX(-12px); } 50% { transform: translateX(12px); } }
-.run[data-m=printhead] .fx { animation-name: ea-head; --d: .9s; inset: auto; left: 22px; top: 14px; width: 8px; height: 6px; border-radius: 2px; background: rgb(var(--c)); box-shadow: 0 0 6px rgb(var(--c)); }
-.run[data-m=printhead] .em { opacity: .5; }
-@keyframes ea-layers { 0% { clip-path: inset(100% 0 0 0); } 100% { clip-path: inset(0 0 0 0); } }
-.run[data-m=layers] .em { animation-name: ea-layers; --d: 2.2s; animation-timing-function: steps(6); }
-.run[data-m=layers] .fx { animation-name: ea-halo; --d: 2.2s; }
-@keyframes ea-paper { 0% { transform: translateY(-14px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(12px); opacity: 0; } }
-.run[data-m=paper] .fx { animation-name: ea-paper; --d: 1.2s; inset: auto; left: 17px; top: 20px; width: 18px; height: 12px; border-radius: 1px; background: #fff; opacity: .9; }
-@keyframes ea-inkbar { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(calc(1 + .8 * var(--i))); } }
-.run[data-m=ink] .bars span.low { animation-name: ea-inkbar; --d: .8s; }
-@keyframes ea-inkdrop { 0% { transform: translateY(-8px) scale(.7); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(20px) scale(1); opacity: 0; } }
-.run[data-m=ink-drop] .fx { animation-name: ea-inkdrop; --d: 1.2s; inset: auto; left: 22px; top: 18px; width: 8px; height: 10px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: rgb(var(--c)); }
-.run[data-m=ink-drop] .bars span.low { animation-name: ea-inkbar; --d: .8s; }
-@keyframes ea-pump { 0%, 100% { transform: scale(1); } 30% { transform: scale(calc(1 + .14 * var(--i))); } 60% { transform: scale(.96); } }
-.run[data-m=pump] .em { animation-name: ea-pump; --d: .9s; } .run[data-m=pump] .fx { animation-name: ea-ring; --d: .9s; }
-@keyframes ea-spray { 0% { transform: scale(.3); opacity: 0; } 30% { opacity: calc(.9 * var(--i)); } 100% { transform: scale(1.5); opacity: 0; } }
-.run[data-m=spray] .fx { animation-name: ea-spray; --d: 1.3s; inset: -8px;
-  background: radial-gradient(circle at 50% 0, rgb(var(--c)) 1.5px, transparent 2.5px) 0 0 / 12px 12px; -webkit-mask: radial-gradient(circle, #000 40%, transparent 72%); mask: radial-gradient(circle, #000 40%, transparent 72%); }
-.run[data-m=spray-corner] .fx { animation-name: ea-spray; --d: 1.3s; inset: -14px auto auto -14px; width: 40px; height: 40px;
-  background: radial-gradient(circle at 50% 0, rgb(var(--c)) 1.5px, transparent 2.5px) 0 0 / 10px 10px; }
-.run[data-m=spray-corner] .em { animation-name: ea-lift; --d: 1.3s; }
-@keyframes ea-air { 0% { transform: translateY(10px); opacity: 0; } 40% { opacity: calc(.8 * var(--i)); } 100% { transform: translateY(-22px); opacity: 0; } }
-.run[data-m=airflow] .fx { animation-name: ea-air; --d: 1.5s; inset: auto; left: 10px; top: 20px; width: 32px; height: 14px; border-radius: 50%;
-  border-top: 2px solid rgb(var(--c)); background: transparent; }
-.run[data-m=airflow] .fx2 { animation-name: ea-air; --d: 1.5s; animation-delay: .5s; inset: auto; left: 14px; top: 24px; width: 24px; height: 10px; border-radius: 50%; border-top: 2px solid rgba(var(--c), .7); }
-@keyframes ea-shade { 0%, 100% { clip-path: inset(0 0 100% 0); } 50% { clip-path: inset(0 0 calc(100% - 100% * var(--i)) 0); } }
-.run[data-m=shade] .ic { overflow: hidden; }
-.run[data-m=shade] .fx { animation-name: ea-shade; --d: 2.4s; border-radius: 0; background: repeating-linear-gradient(180deg, rgba(var(--c), .55) 0 4px, rgba(var(--c), .3) 4px 6px); }
-@keyframes ea-curtl { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(calc(-14px * var(--i))); } }
-@keyframes ea-curtr { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(calc(14px * var(--i))); } }
-.run[data-m=curtain] .ic { overflow: hidden; }
-.run[data-m=curtain] .fx { animation-name: ea-curtl; --d: 2.4s; inset: 0 50% 0 0; border-radius: 0; background: repeating-linear-gradient(90deg, rgba(var(--c), .6) 0 3px, rgba(var(--c), .35) 3px 6px); }
-.run[data-m=curtain] .fx2 { animation-name: ea-curtr; --d: 2.4s; inset: 0 0 0 50%; border-radius: 0; background: repeating-linear-gradient(90deg, rgba(var(--c), .6) 0 3px, rgba(var(--c), .35) 3px 6px); }
+/* Halo (large and soft; lights the banner) */
+@keyframes h-breathe { 0%, 100% { box-shadow: 0 0 70px 16px rgba(var(--c), .28); } 50% { box-shadow: 0 0 120px 34px rgba(var(--c), calc(.3 + .25 * var(--i))); } }
+@keyframes h-ripple { 0% { box-shadow: 0 0 0 0 rgba(var(--c), .5), 0 0 40px 6px rgba(var(--c), .3); } 100% { box-shadow: 0 0 0 calc(46px * var(--i)) rgba(var(--c), 0), 0 0 90px 30px rgba(var(--c), 0); } }
+@keyframes h-police { 0%, 49% { box-shadow: 0 0 120px 40px rgba(255,30,60,.55); } 50%, 100% { box-shadow: 0 0 120px 40px rgba(40,120,255,.55); } }
+@keyframes h-up { 0% { box-shadow: 0 0 50px 10px rgba(var(--c), .25), 0 -10px 60px -10px rgba(var(--c), .2); } 50% { box-shadow: 0 0 90px 26px rgba(var(--c), .45), 0 -40px 90px -6px rgba(var(--c), calc(.3 + .3 * var(--i))); } 100% { box-shadow: 0 0 50px 10px rgba(var(--c), .25), 0 -10px 60px -10px rgba(var(--c), .2); } }
+@keyframes h-steam { 0% { box-shadow: 0 0 40px 6px rgba(var(--c), .2), 10px -10px 40px -4px rgba(255,255,255,.0); } 50% { box-shadow: 0 0 70px 16px rgba(var(--c), .3), 20px -50px 60px 0 rgba(255,255,255, calc(.25 + .25 * var(--i))); } 100% { box-shadow: 0 0 40px 6px rgba(var(--c), .2), 30px -80px 60px 4px rgba(255,255,255,0); } }
+@keyframes h-stream { 0%, 100% { box-shadow: 30px 0 30px -14px rgba(var(--c), 0), -30px 0 30px -14px rgba(var(--c), 0); } 50% { box-shadow: 46px 0 40px -8px rgba(var(--c), calc(.4 + .3 * var(--i))), -30px 0 36px -10px rgba(var(--c), .35); } }
+@keyframes h-sweep { to { transform: rotate(360deg); } }
+.run .h[data-k=h-sweep] { background: conic-gradient(from 0deg, rgba(var(--c), calc(.35 + .4 * var(--i))), transparent 28%); mix-blend-mode: normal; }
+@keyframes h-rays { to { transform: rotate(360deg); } }
+.run .h[data-k=h-rays] { background: repeating-conic-gradient(rgba(var(--c), calc(.3 + .35 * var(--i))) 0 7deg, transparent 7deg 26deg);
+  -webkit-mask: radial-gradient(circle, transparent 42%, #000 46%, rgba(0,0,0,.6) 60%, transparent 72%); mask: radial-gradient(circle, transparent 42%, #000 46%, rgba(0,0,0,.6) 60%, transparent 72%); }
+@keyframes h-rgb { 0% { box-shadow: 0 0 100px 30px rgba(255,0,128,.5); filter: hue-rotate(0); } 100% { box-shadow: 0 0 100px 30px rgba(255,0,128,.5); filter: hue-rotate(360deg); } }
+@keyframes h-tv { 0%, 100% { box-shadow: 0 0 110px 30px rgba(var(--c), .4); } 33% { box-shadow: 0 0 110px 30px rgba(255,120,0,.38); } 66% { box-shadow: 0 0 110px 30px rgba(0,200,120,.35); } }
 
-/* Levels: the colour is the band's */
-.run[data-m=level] .fx { animation-name: ea-halo; --d: 2.4s; }
-@keyframes ea-wave { 0%, 100% { transform: translateY(22px) rotate(0); } 50% { transform: translateY(18px) rotate(180deg); } }
-.run[data-m=level-wave] .ic { overflow: hidden; }
-.run[data-m=level-wave] .fx { animation-name: ea-wave; --d: 4s; animation-timing-function: linear; inset: -50%; border-radius: 42%; background: rgba(var(--c), .4); }
-@keyframes ea-haze { 0%, 100% { transform: translateX(-6px); opacity: calc(.3 * var(--i)); } 50% { transform: translateX(6px); opacity: calc(.7 * var(--i)); } }
-.run[data-m=level-haze] .fx { animation-name: ea-haze; --d: 3s; inset: -4px; filter: blur(5px); background: radial-gradient(circle at 30% 40%, rgba(var(--c), .9), transparent 60%), radial-gradient(circle at 70% 60%, rgba(var(--c), .7), transparent 55%); }
-.run[data-m=level-haze] .fx2 { animation-name: ea-halo; --d: 3s; }
-.run[data-m=level-rise] .fx { animation-name: ea-steam; --d: 2s; inset: auto; left: 16px; top: 4px; width: 18px; height: 18px; background: rgba(var(--c), .6); filter: blur(4px); }
-.run[data-m=level-rise] .fx2 { animation-name: ea-halo; --d: 2s; }
-.run[data-m=level-rays] .fx { animation-name: ea-rays; --d: 8s; animation-timing-function: linear; inset: -6px;
-  background: repeating-conic-gradient(rgba(var(--c), calc(.55 * var(--i))) 0 6deg, transparent 6deg 24deg);
-  -webkit-mask: radial-gradient(circle, transparent 50%, #000 52%, #000 64%, transparent 66%); mask: radial-gradient(circle, transparent 50%, #000 52%, #000 64%, transparent 66%); }
-@keyframes ea-pollen { 0% { transform: translate(0, 8px); opacity: 0; } 40% { opacity: calc(.9 * var(--i)); } 100% { transform: translate(10px, -18px); opacity: 0; } }
-.run[data-m=pollen] .fx { animation-name: ea-pollen; --d: 2.2s; inset: auto; left: 10px; top: 26px; width: 5px; height: 5px; background: rgb(var(--c));
-  box-shadow: 14px 6px 0 rgba(var(--c), .8), 26px -4px 0 rgba(var(--c), .6); }
-.run[data-m=pollen] .fx2 { animation-name: ea-halo; --d: 2.2s; }
-.run[data-m=boil] .fx { animation-name: ea-bubble; --d: 1.2s; inset: auto; left: 14px; top: 32px; width: 7px; height: 7px; border: 1.5px solid rgb(var(--c)); }
-.run[data-m=boil] .fx2 { animation-name: ea-bubble; --d: 1.2s; animation-delay: .5s; inset: auto; left: 30px; top: 34px; width: 6px; height: 6px; border: 1.5px solid rgb(var(--c)); }
-@keyframes ea-slosh { 0%, 100% { transform: skewY(0); } 50% { transform: skewY(calc(3deg * var(--i))); } }
-.run[data-m=tank] .fill { animation-name: ea-slosh; --d: 2.4s; transform-origin: 0 100%; }
-.run[data-m=tank] .fx { animation-name: ea-halo; --d: 2.4s; }
+/* Icon */
+@keyframes i-glow { 0%, 100% { filter: drop-shadow(0 0 3px rgba(var(--c), .7)); } 50% { filter: drop-shadow(0 0 calc(10px * var(--i)) rgba(var(--c), 1)) brightness(1.15); } }
+@keyframes i-flick { 0%, 100% { filter: brightness(1.1) hue-rotate(0); } 20% { filter: brightness(1.45) hue-rotate(-12deg); } 40% { filter: brightness(.9) hue-rotate(8deg); } 60% { filter: brightness(1.5) hue-rotate(-18deg); } 80% { filter: brightness(1.2) hue-rotate(6deg); } }
+@keyframes i-hue { to { filter: hue-rotate(360deg) drop-shadow(0 0 6px currentColor); } }
+@keyframes i-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes i-buzz { 0%, 100% { transform: translate(0); } 50% { transform: translate(1px, -1px); } }
+
+/* The whole banner */
+@keyframes c-flash { 0%, 100% { background-color: rgba(var(--c), 0); } 50% { background-color: rgba(var(--c), calc(.12 + .14 * var(--i))); } }
+@keyframes c-sheen { 0% { background-position: -150% 0; } 100% { background-position: 250% 0; } }
+.run .cf[data-k=c-sheen] { background: linear-gradient(105deg, transparent 35%, rgba(var(--c), calc(.12 + .14 * var(--i))) 50%, transparent 65%) 0 0 / 60% 100% no-repeat; }
+@keyframes c-flow { from { background-position: 0 100%; } to { background-position: 60px 100%; } }
+.run .cf[data-k=c-flow] { background: repeating-linear-gradient(90deg, rgba(var(--c), 0) 0 18px, rgba(var(--c), calc(.5 + .4 * var(--i))) 18px 30px, rgba(var(--c), 0) 30px 60px) 0 100% / 100% 3px no-repeat; }
+@keyframes c-stripes { from { background-position: 0 0; } to { background-position: 0 24px; } }
+.run .cf[data-k=c-stripes] { background: repeating-linear-gradient(0deg, rgba(var(--c), calc(.06 + .08 * var(--i))) 0 6px, transparent 6px 12px); }
+@keyframes c-wave { from { background-position: 0 calc(100% - var(--fill, 30%) + 6px), 0 0; } to { background-position: 80px calc(100% - var(--fill, 30%) + 6px), 0 0; } }
+.run .cf[data-k=c-wave] { background:
+  radial-gradient(22px 7px at 50% 100%, rgba(var(--c), .34) 98%, transparent) 0 0 / 40px 10px repeat-x,
+  linear-gradient(0deg, rgba(var(--c), .34), rgba(var(--c), .14)) bottom / 100% var(--fill, 30%) no-repeat; }
+.cf[data-k=c-wave] { --fill: 30%; }
+.bn[data-fill] .cf[data-k=c-wave] { --fill: var(--lvl); }
+@keyframes c-drip { 0% { background-position: 34px -10px; opacity: 0; } 25% { opacity: 1; } 100% { background-position: 34px 110px; opacity: 0; } }
+.run .cf[data-k=c-drip] { background: radial-gradient(5px 7px at 50% 50%, rgb(var(--c)) 98%, transparent) 34px 0 / 14px 18px no-repeat; }
+@keyframes c-rain { from { background-position: 0 -20px, 10px -36px; } to { background-position: -12px 100px, -2px 84px; } }
+.run .cf[data-k=c-rain] { background: radial-gradient(1.6px 4px at 50% 50%, rgba(var(--c), .9) 98%, transparent) 0 0 / 22px 20px,
+  radial-gradient(1.4px 3.4px at 50% 50%, rgba(var(--c), .6) 98%, transparent) 0 0 / 30px 26px;
+  -webkit-mask: linear-gradient(90deg, #000 0 55%, transparent 80%); mask: linear-gradient(90deg, #000 0 55%, transparent 80%); }
+@keyframes c-haze { 0%, 100% { transform: translateX(-8%); opacity: calc(.35 + .3 * var(--i)); } 50% { transform: translateX(8%); opacity: calc(.55 + .35 * var(--i)); } }
+.run .cf[data-k=c-haze] { inset: -20%; filter: blur(14px); background: radial-gradient(circle at 25% 60%, rgba(var(--c), .35), transparent 40%), radial-gradient(circle at 60% 30%, rgba(var(--c), .25), transparent 38%), radial-gradient(circle at 85% 70%, rgba(var(--c), .2), transparent 35%); }
+@keyframes c-cone { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(18deg); } }
+.run .cf[data-k=c-cone] { inset: -20px auto auto 10px; width: 260px; height: 200px; transform-origin: 20px 20px;
+  background: conic-gradient(from 100deg at 20px 20px, transparent 0, rgba(var(--c), calc(.18 + .2 * var(--i))) 12deg, rgba(var(--c), .05) 40deg, transparent 52deg); }
+@keyframes c-beam { 0%, 100% { opacity: calc(.45 * var(--i)); } 50% { opacity: calc(.6 + .4 * var(--i)); } }
+.run .cf[data-k=c-beam] { background: linear-gradient(90deg, rgba(var(--c), .35), rgba(var(--c), .02) 75%); clip-path: polygon(60px 38%, 100% 0, 100% 100%, 60px 62%); }
+@keyframes c-tv { 0%, 100% { background-color: rgba(var(--c), .1); } 33% { background-color: rgba(255,120,0,.09); } 66% { background-color: rgba(0,200,120,.08); } }
+@keyframes c-scan { from { background-position: 0 -30px; } to { background-position: 0 120px; } }
+.run .cf[data-k=c-scan] { background: linear-gradient(180deg, transparent, rgba(var(--c), calc(.18 + .2 * var(--i))) 50%, transparent) 0 0 / 100% 30px no-repeat,
+  repeating-linear-gradient(0deg, rgba(var(--c), .05) 0 1px, transparent 1px 3px); }
+@keyframes c-eq { 0%, 100% { background-size: 8px 30%, 8px 70%, 8px 45%, 8px 85%, 8px 55%; } 50% { background-size: 8px 80%, 8px 35%, 8px 90%, 8px 40%, 8px 75%; } }
+.run .cf[data-k=c-eq] { background: linear-gradient(rgba(var(--c), .4), rgba(var(--c), .4)) right 70px bottom / 8px 40% no-repeat, linear-gradient(rgba(var(--c), .35), rgba(var(--c), .35)) right 58px bottom / 8px 60% no-repeat,
+  linear-gradient(rgba(var(--c), .3), rgba(var(--c), .3)) right 46px bottom / 8px 50% no-repeat, linear-gradient(rgba(var(--c), .35), rgba(var(--c), .35)) right 34px bottom / 8px 80% no-repeat, linear-gradient(rgba(var(--c), .3), rgba(var(--c), .3)) right 22px bottom / 8px 55% no-repeat; }
+@keyframes c-leds { 0%, 100% { background-image: radial-gradient(circle, rgb(var(--c)) 2px, transparent 3px), radial-gradient(circle, rgba(var(--c), .25) 2px, transparent 3px); } 50% { background-image: radial-gradient(circle, rgba(var(--c), .25) 2px, transparent 3px), radial-gradient(circle, rgb(var(--c)) 2px, transparent 3px); } }
+.run .cf[data-k=c-leds] { background-position: right 20px bottom 10px, right 32px bottom 10px; background-size: 24px 8px, 24px 8px; background-repeat: repeat-x; }
+.cf[data-k=c-leds] { inset: auto 0 0 auto; width: 120px; height: 20px; }
+@keyframes c-pixels { from { background-position: 0 0; } to { background-position: -64px 0; } }
+.run .cf[data-k=c-pixels] { inset: auto 10px 8px auto; width: 140px; height: 20px; background: radial-gradient(circle, rgba(var(--c), .8) 1.4px, transparent 2px) 0 0 / 4px 4px;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 12px, transparent 12px 16px); mask: repeating-linear-gradient(90deg, #000 0 12px, transparent 12px 16px); opacity: .6; }
+@keyframes c-bubbles { from { background-position: 30px 110px, 60px 130px, 46px 150px; } to { background-position: 30px -20px, 60px -10px, 46px -30px; } }
+.run .cf[data-k=c-bubbles] { background: radial-gradient(circle, transparent 3px, rgba(var(--c), .7) 3.5px, rgba(var(--c), .7) 4.5px, transparent 5px) 30px 110px / 14px 14px no-repeat,
+  radial-gradient(circle, transparent 2px, rgba(var(--c), .6) 2.5px, rgba(var(--c), .6) 3.5px, transparent 4px) 60px 130px / 10px 10px no-repeat,
+  radial-gradient(circle, transparent 4px, rgba(var(--c), .5) 4.5px, rgba(var(--c), .5) 5.5px, transparent 6px) 46px 150px / 16px 16px no-repeat; }
+@keyframes c-swash { 0%, 100% { transform: rotate(-4deg) translateY(4px); } 50% { transform: rotate(4deg) translateY(0); } }
+.run .cf[data-k=c-swash] { inset: 60% -10% -20% -10%; border-radius: 40% 40% 0 0; background: rgba(var(--c), calc(.16 + .14 * var(--i))); }
+@keyframes c-steam { from { background-position: 40px 60px, 64px 80px; opacity: .9; } to { background-position: 50px -40px, 54px -30px; opacity: .4; } }
+.run .cf[data-k=c-steam] { filter: blur(6px); background: radial-gradient(circle, rgba(255,255,255,.35), transparent 60%) 40px 60px / 36px 36px no-repeat, radial-gradient(circle, rgba(255,255,255,.28), transparent 60%) 64px 80px / 28px 28px no-repeat; }
+@keyframes c-frost { 0%, 100% { box-shadow: inset 0 0 20px rgba(var(--c), .18); } 50% { box-shadow: inset 0 0 calc(30px + 30px * var(--i)) rgba(var(--c), .4); } }
+.run .cf[data-k=c-frost] { background: radial-gradient(circle at 80% 20%, rgba(255,255,255,.6) 1px, transparent 2px) 0 0 / 34px 30px, radial-gradient(circle at 30% 70%, rgba(255,255,255,.45) 1px, transparent 2px) 0 0 / 46px 38px; }
+.bn[data-r=frost-glass] { background: linear-gradient(135deg, rgba(var(--c), .16), rgba(255,255,255,.04)), #1c1f23; }
+@keyframes c-path { from { background-position: 0 0; } to { background-position: 40px 0; } }
+.run .cf[data-k=c-path] { background: repeating-linear-gradient(90deg, rgba(var(--c), .35) 0 10px, transparent 10px 20px) 0 85% / 100% 2px no-repeat; }
+@keyframes c-build { from { background-size: 100% 0%; } to { background-size: 100% 100%; } }
+.run .cf[data-k=c-build] { background: repeating-linear-gradient(0deg, rgba(var(--c), .2) 0 5px, rgba(var(--c), .08) 5px 10px) bottom right / 100% 0% no-repeat;
+  -webkit-mask: linear-gradient(90deg, transparent 60%, #000 75%); mask: linear-gradient(90deg, transparent 60%, #000 75%); }
+@keyframes c-paper { 0% { background-position: right 30px top -40px; } 60%, 100% { background-position: right 30px top 80px; } }
+.run .cf[data-k=c-paper] { background: linear-gradient(rgba(255,255,255,.5), rgba(255,255,255,.5)) right 30px top -40px / 34px 42px no-repeat; border-radius: 3px; }
+@keyframes c-air { from { background-position: 0 30%, 30px 60%; } to { background-position: 120px 30%, 150px 60%; } }
+.run .cf[data-k=c-air] { background: linear-gradient(90deg, transparent, rgba(var(--c), calc(.3 + .3 * var(--i))), transparent) 0 30% / 80px 2px repeat-x,
+  linear-gradient(90deg, transparent, rgba(var(--c), .25), transparent) 30px 60% / 100px 2px repeat-x; }
+@keyframes c-shade { 0%, 100% { background-size: 100% 0%; } 50% { background-size: 100% calc(100% * var(--i)); } }
+.run .cf[data-k=c-shade] { background: repeating-linear-gradient(180deg, rgba(var(--c), .2) 0 6px, rgba(var(--c), .1) 6px 9px) top / 100% 0% no-repeat; }
+@keyframes c-curtain { 0%, 100% { background-size: 50% 100%, 50% 100%; } 50% { background-size: calc(50% - 40% * var(--i)) 100%, calc(50% - 40% * var(--i)) 100%; } }
+.run .cf[data-k=c-curtain] { background: repeating-linear-gradient(90deg, rgba(var(--c), .3) 0 4px, rgba(var(--c), .14) 4px 9px) left / 50% 100% no-repeat,
+  repeating-linear-gradient(90deg, rgba(var(--c), .3) 0 4px, rgba(var(--c), .14) 4px 9px) right / 50% 100% no-repeat; }
+@keyframes c-pollen { from { background-position: 0 100px, 40px 120px, 80px 90px; } to { background-position: 30px -20px, 60px -30px, 110px -10px; } }
+.run .cf[data-k=c-pollen] { background: radial-gradient(circle, rgba(var(--c), .8) 2px, transparent 3px) 0 0 / 60px 50px, radial-gradient(circle, rgba(var(--c), .5) 1.5px, transparent 2.5px) 0 0 / 45px 40px,
+  radial-gradient(circle, rgba(255,255,255,.35) 1.5px, transparent 2.5px) 0 0 / 70px 46px; }
+@keyframes c-hue { to { filter: hue-rotate(360deg); } }
+.run .cf[data-k=c-hue] { background: linear-gradient(90deg, rgba(255,0,128,.16), rgba(0,200,255,.12), rgba(120,255,0,.12)); }
 """
 
 JS = r"""
 const $ = (s) => document.querySelectorAll(s);
 const ctl = { run: 'first', prio: 'auto', scheme: 'dark' };
 const INT = { critical: 1, warning: .75, info: .5, low: .35 };
-const SPD = { critical: 1.25, warning: 1, info: .8, low: .7 };
+const SPD = { critical: 1.2, warning: 1, info: .85, low: .7 };
 let timers = [];
+const visible = new Set(), seen = new Set();
+function play(b) { b.classList.remove('run'); void b.offsetWidth; b.classList.add('run'); seen.add(b); timers.push(setTimeout(() => b.classList.remove('run'), 2000)); }
 function apply() {
   document.body.classList.toggle('light', ctl.scheme === 'light');
-  timers.forEach(clearTimeout); timers = [];
+  timers.forEach(clearTimeout); timers = []; seen.clear();
   for (const b of $('.bn')) {
     const p = ctl.prio === 'auto' ? b.dataset.p : ctl.prio;
-    b.style.setProperty('--i', INT[p]); b.style.setProperty('--s', SPD[p]);
+    b.style.setProperty('--i', INT[p]); b.style.setProperty('--sp', SPD[p]);
     b.querySelector('.bd').textContent = { critical: 'Critical', warning: 'Warning', info: 'Information', low: 'Low' }[p];
     b.classList.remove('run'); void b.offsetWidth;
-    if (ctl.run !== 'off') b.classList.add('run');
+    if (ctl.run === 'always') b.classList.add('run');
+    else if (ctl.run === 'first' && visible.has(b)) play(b);
   }
-  if (ctl.run === 'first') { seen.clear(); $('.bn').forEach((b) => { b.classList.remove('run'); if (visible.has(b)) play(b); }); }
-}
-// "First 2 seconds": each banner plays its 2 seconds when it comes into view (as one would when it appears)
-const visible = new Set(), seen = new Set();
-function play(b) {
-  b.classList.remove('run'); void b.offsetWidth; b.classList.add('run'); seen.add(b);
-  timers.push(setTimeout(() => b.classList.remove('run'), 2000));
 }
 const io = new IntersectionObserver((es) => es.forEach((e) => {
   if (e.isIntersecting) { visible.add(e.target); if (ctl.run === 'first' && !seen.has(e.target)) play(e.target); }
   else { visible.delete(e.target); seen.delete(e.target); }
 }), { threshold: .6 });
-$('.bn').forEach((b) => io.observe(b));
+$('.bn').forEach((b) => { io.observe(b); b.addEventListener('click', () => { if (ctl.run === 'off') return; if (ctl.run === 'first') play(b); }); });
 for (const s of $('select[data-c]')) s.addEventListener('change', () => { ctl[s.dataset.c] = s.value; apply(); });
 document.getElementById('replay').addEventListener('click', apply);
-for (const b of $('.bn')) b.addEventListener('click', () => { // replay one
-  b.classList.remove('run'); void b.offsetWidth; if (ctl.run === 'off') return; b.classList.add('run');
-  if (ctl.run === 'first') setTimeout(() => b.classList.remove('run'), 2000);
-});
 apply();
 """
 
@@ -436,45 +421,70 @@ def band_of(value: float, bands: list) -> tuple[int, str, str]:
     return len(bands) - 1, bands[-1][1], bands[-1][2]
 
 
-def prio_for(family: str, motion: str, extra) -> str:
-    if motion in ("ring", "siren", "siren-ring", "drip", "flood", "lock") or family == "Security" and motion in ("door", "garage", "buzz"):
-        return "critical" if motion in ("siren", "siren-ring", "drip", "flood", "ring") else "warning"
-    if family == "Levels" and extra and extra[0] == "level":
-        i, _, _ = band_of(extra[1], extra[3])
-        return ["info", "info", "warning", "warning", "critical", "critical"][min(i, 5)] if len(extra[3]) > 4 else ["info", "warning", "critical", "critical"][min(i, 3)]
-    if motion in ("signal", "ink", "ink-drop", "frost", "frost-glass", "tank"):
+def prio_for(fam: str, r: str, extra) -> str:
+    if r in ("ring", "siren", "siren-ring", "drip", "flood"):
+        return "critical"
+    if r in ("lock", "door", "garage", "garage-lift", "buzz", "signal", "ink", "ink-drop", "frost", "frost-glass", "tank", "radar"):
         return "warning"
+    if extra and extra[0] == "level":
+        i, _, _ = band_of(extra[1], extra[3])
+        frac = i / max(1, len(extra[3]) - 1)
+        return "critical" if frac > .75 else "warning" if frac > .4 else "info"
     return "info"
 
 
+def part_css() -> str:
+    """One rule per recipe and part: its keyframes, time (scaled by --sp) and timing."""
+    out = []
+    sel = {"sh": ".sh", "g": ".g", "h": ".h", "ic": ".ic", "cf": ".cf"}
+    for r, parts in R.items():
+        for p, spec in parts.items():
+            kf, sec = spec[0], spec[1]
+            ease = spec[2] if len(spec) > 2 else "ease-in-out"
+            out.append(f".run[data-r={r}] {sel[p]} {{ animation: {kf} calc({sec}s / var(--sp)) {ease} infinite; }}")
+        if "cf" in parts and parts["cf"][0] == "c-tv":
+            pass
+    out.append(".run[data-r=rig] .g { box-shadow: 0 0 24px 6px rgba(255,0,128,.85); }")
+    out.append(".run[data-r=rgb] .ic, .run[data-r=rgb-wave] .ic { color: rgb(255,0,128); }")
+    return "\n".join(out)
+
+
 def banner(d: tuple) -> str:
-    fam, name, emoji, rgb, motion, msg, sec, extra = d
-    side, inner = "", ""
+    fam, name, icon, rgb, r, msg, sec, extra = d
+    side = inner = ""
+    attrs = ""
     if extra and extra[0] == "level":
         _, value, unit, bands = extra
         i, bname, rgb = band_of(value, bands)
         sec = f"{bname}{' · ' + sec if sec else ''}"
-        side = f'<div class="val">{value:,}<small>{html.escape(unit)}</small></div>'.replace(",", ",")
-        n = len(bands)
-        lo = 0
+        side = f'<div class="val">{value:,}<small>{html.escape(unit)}</small></div>'
         stops = "".join(f'<i style="background:rgb({b[2]})"></i>' for b in bands)
-        inner = f'<div class="band">{stops}<b style="left:{(i + .5) / n * 100:.1f}%"></b></div>'
+        inner = f'<div class="band">{stops}<b style="left:{(i + .5) / len(bands) * 100:.1f}%"></b></div>'
+        if r == "level-wave":
+            attrs = f' data-fill style="--lvl:{value}%"'
     elif extra and extra[0] == "fill":
-        inner = f'<div class="fill" style="width:{extra[1]}%"></div>'
+        attrs = f' data-fill style="--lvl:{extra[1]}%"'
     elif extra and extra[0] == "progress":
         inner = f'<div class="prog" style="width:{extra[1]}%"></div>'
         side = f'<div class="prog-t">{html.escape(extra[2])}</div>'
     elif extra and extra[0] == "bars":
-        cols = ["0,229,255", "255,64,129", "255,214,0", "120,120,120"] if len(extra[1]) == 4 else ["90,90,90"]
+        cols = ["0,188,212", "233,30,99", "255,235,59", "90,90,90"] if len(extra[1]) == 4 else ["200,200,200"]
         side = '<div class="bars">' + "".join(
             f'<span class="{"low" if v < 15 else ""}" style="height:{max(8, v)}%;color:rgb({c})"></span>' for v, c in zip(extra[1], cols)) + "</div>"
-    p = prio_for(fam, motion, extra)
-    glass = " frost-glass" if motion == "frost-glass" else ""
-    return (f'<div class="cell"><div class="bn{glass}" data-m="{motion}" data-p="{p}" style="--c:{rgb}" title="Tap to play it again">{inner}'
-            f'<div class="ic"><span class="em">{emoji}</span><i class="fx"></i><i class="fx2"></i></div>'
-            f'<div class="tx"><div class="bd"></div><div class="ms">{html.escape(msg)}</div>'
-            f'<div class="sc">{html.escape(sec)}</div></div>{side}<div class="x">✕</div></div>'
-            f'<div class="cap">{html.escape(name)} · <code>{motion}</code></div></div>')
+    style = f"--c:{rgb}"
+    if attrs.startswith(" data-fill style="):
+        style += ";" + attrs.split('style="')[1].rstrip('"')
+        attrs = " data-fill"
+    p = prio_for(fam, r, extra)
+    parts = R[r]
+    k = lambda part: f' data-k="{parts[part][0]}"' if part in parts else ""  # noqa: E731
+    cf_static = ' style="background-color:rgba(var(--c),.08)"' if "cf" in parts and parts["cf"][0] in ("c-tv",) else ""
+    return (f'<div class="cell"><div class="bn" data-r="{r}" data-p="{p}"{attrs} style="{style}" title="Tap to play it again">'
+            f'<i class="cf"{k("cf")}{cf_static}></i>'
+            f'<div class="sh"><i class="h"{k("h")}></i><i class="g"{k("g")}></i><span class="ic mdi mdi-{icon}"></span></div>'
+            f'<div class="tx"><div class="bd"></div><div class="ms">{html.escape(msg)}</div><div class="sc">{html.escape(sec)}</div></div>'
+            f'{side}<div class="x mdi mdi-close"></div>{inner}</div>'
+            f'<div class="cap">{html.escape(name)} · <code>mdi:{icon}</code> · <code>{r}</code></div></div>')
 
 
 def build() -> str:
@@ -485,16 +495,17 @@ def build() -> str:
         f'<h2>{html.escape(f)} ({len(ds)})</h2><div class="fam">{html.escape(FAMILY_NOTE[f])}</div>'
         f'<div class="grid">{"".join(banner(d) for d in ds)}</div>' for f, ds in fams.items())
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>Easy Alerts &amp; Popups: animated designs</title>
-<style>{CSS}</style></head><body>
+<link rel="stylesheet" href="{MDI_CSS}">
+<style>{CSS}
+{part_css()}</style></head><body>
 <div class="top"><h1>Animated banner designs ({len(D)})</h1>
 <label>Animate <select data-c="run"><option value="first">First 2 seconds (default)</option><option value="always">Always</option><option value="off">Off</option></select></label>
 <label>Priority <select data-c="prio"><option value="auto">Each design's own</option><option value="critical">Critical</option><option value="warning">Warning</option><option value="info">Information</option><option value="low">Low</option></select></label>
 <label>Theme <select data-c="scheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
 <button class="go" id="replay">▶ Play again</button></div>
-<div class="note">The new "Soft" banner style, one per design. With "First 2 seconds", each banner plays when it
-scrolls into view, as it would when it appears on a screen; tap one to play it again, or choose "Always" to watch them all. Priority sets how lively
-it is. Icons here are emoji; in Home Assistant they're the alert's own icon (mdi, emoji or a picture).
-Our own designs, inspired by the look of Anashost/HA-Animated-cards.</div>
+<div class="note">With "First 2 seconds", each banner plays when it scrolls into view, as it would when it appears on a
+screen; tap one to play it again, or choose "Always" to watch them all. Priority sets how lively it is. Icons are
+Material Design Icons (needs the internet to load). Our own designs, made to look like Anashost/HA-Animated-cards.</div>
 <main>{body}</main><script>{JS}</script></body></html>"""
 
 
