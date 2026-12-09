@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.09.16
+
+- **Banner library** (new **Banners** tab): every banner look (all 64 themes) drawn as screens show it; start from one, set the icon, badge, picture, size, position, width, priority, duration and tap, with a live preview, and save it under a name. **Show Preview** (this screen) and **Test Send** (every open screen).
+- `easy_alerts.show` takes `banner: <name>` (with a `message`; anything else in the action wins) and `scale` (a larger banner for a TV or wall panel).
+- Named popups that were only a banner moved to the library by themselves; `popup: <name>` still finds them. The Popups editor no longer offers Banner.
+- Easy Alert Card **v2026.12.09.80**.
+
 ## v2026.12.09.15
 
 - The Easy Alerts & Popups page's tabs (Popups, Profiles, Devices, Activity, Settings) are centred in the top bar, over the page's content, instead of at the far right. On a phone they stay on their own row under the title.

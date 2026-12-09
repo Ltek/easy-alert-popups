@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.06.79
+// Version: v2026.12.09.80
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.06.79";
+const CARD_VERSION = "2026.12.09.80";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2339,6 +2339,10 @@ function _atcShownHistory(list, config) {
 // reaches the same matcher through this namespace instead of keeping its own copy —
 // the editor's entity preview then always agrees with what the card shows.
 globalThis.__easyAlertShared = Object.freeze({
+  // The banner library (Easy Alerts & Popups page): draw a banner from its settings; the themes to start from
+  bannerElement: (d, hass) => _ATC_OVERLAY.bannerElement(d, hass),
+  bannerCss: () => _ATC_OVERLAY.bannerCss(),
+  themes: () => Object.entries(THEME_META).map(([id, m]) => ({ id, ...m })),
   // Profiles kept by Easy Alerts & Popups (a card with profile: <name> shows one)
   profile: (name) => _ATC_OVERLAY.profile(name),
   profiles: () => _ATC_OVERLAY.profiles(),
@@ -3222,6 +3226,16 @@ const _ATC_OVERLAY = (() => {
     _applyEdges(cfg);
     clearTimeout(_autoTimer);
     _root.innerHTML = "";
+    const { toast, duration } = _buildToast(icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, cameraLive, camHass, camState, counterText);
+    _root.style.display = "";
+    _root.appendChild(toast);
+    if (_ppOpen()) _setTopLayer(true); // shown after the popup, so it stacks above it
+    if (duration > 0) _autoTimer = setTimeout(_hide, duration * 1000);
+  }
+
+  /** The banner itself (a .eac-ov-toast element), as _paintNow shows it; also drawn by the banner library's
+   *  gallery and editor on the Easy Alerts & Popups page (cfg.__eacStatic: no close or tap handlers). */
+  function _buildToast(icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, cameraLive, camHass, camState, counterText) {
     const duration = cfg.overlay_duration != null ? Number(cfg.overlay_duration) : 8;
     // #221: when the user wants the banner to stay (e.g. dashboards shared with
     // casual users), suppress BOTH the close button and the auto-hide timer.
@@ -3246,7 +3260,7 @@ const _ATC_OVERLAY = (() => {
       (dismissible ? `<button class="eac-ov-close" title="Dismiss">✕</button>` : "") +
       (showBar ? `<div class="eac-ov-bar" style="animation-duration:${duration}s${themeColor ? ";background:" + themeColor : ""}"></div>` : "");
     const closeBtn = toast.querySelector(".eac-ov-close");
-    if (closeBtn) closeBtn.addEventListener("click", e => { e.stopPropagation(); _hide(); });
+    if (closeBtn && !cfg.__eacStatic) closeBtn.addEventListener("click", e => { e.stopPropagation(); _hide(); });
     // Camera snapshot or live stream — restructure toast to column layout (image added after scale)
     if (cameraUrl || (cameraLive && camHass && camState)) {
       toast.style.flexDirection = "column";
@@ -3320,14 +3334,11 @@ const _ATC_OVERLAY = (() => {
       const bw = /^\d+(\.\d+)?$/.test(raw) ? `${raw}px` : /^\d+(\.\d+)?(px|vw|%|rem|em)$/.test(raw) ? raw : "520px";
       toast.style.maxWidth = `min(${bw}, calc(100vw - 24px))`;
     }
-    if (cfg.overlay_tap) { // tapping the banner opens a page (not the ✕)
+    if (cfg.overlay_tap && !cfg.__eacStatic) { // tapping the banner opens a page (not the ✕)
       toast.classList.add("eac-ov-tap");
       toast.addEventListener("click", (e) => { if (e.target.closest?.(".eac-ov-close")) return; _hide(); _ovOpen(cfg.overlay_tap); });
     }
-    _root.style.display = "";
-    _root.appendChild(toast);
-    if (_ppOpen()) _setTopLayer(true); // shown after the popup, so it stacks above it
-    if (duration > 0) _autoTimer = setTimeout(_hide, duration * 1000);
+    return { toast, duration };
   }
 
   function _hide() {
@@ -3639,6 +3650,7 @@ const _ATC_OVERLAY = (() => {
       ...(d.margin != null ? { overlay_edge_offset: Number(d.margin) } : {}),
       ...(d.modal === false ? { overlay_modal: false } : {}),
       ...(d.tap ? { overlay_tap: String(d.tap) } : {}),
+      ...(Number(d.scale) > 0 ? { overlay_scale: Number(d.scale) } : {}),
       ...(d.dismissible === false ? { overlay_dismissible: false } : {}),
       ...(d.wake != null ? { overlay_wake: !!d.wake } : {}),
     };
@@ -3673,6 +3685,30 @@ const _ATC_OVERLAY = (() => {
     const bcfg = { ...base, ...(d.width != null && d.width !== "" ? { overlay_banner_width: d.width } : {}), ...(d.image ? { __eacImage: true } : {}) };
     _paint(icon, cat, badge, _ovEsc(msg), bcfg, d.theme, d.title && d.message ? _ovEsc(String(d.title)) : "", _ovImage(hass, d.image), false, hass, null);
   }
+  /** A banner as an element, from the same settings a pushed one has (message, title, theme, icon, badge, priority,
+   *  width, scale, image): the Easy Alerts & Popups page draws its banner library with it. Not shown anywhere. */
+  function _bannerElement(d, hass) {
+    _ensureStyle();
+    hass = hass || _getHass();
+    const meta = THEME_META[d.theme] || {};
+    const cat = _atcPrioWord(d.priority) || meta.category || "info";
+    const tLang = T[(hass?.language || "en").split("-")[0]] || T.en;
+    const rawIcon = String(d.icon || meta.icon || "🔔");
+    const iconImg = /^(https?:\/\/|\/)/i.test(rawIcon) ? rawIcon : null;
+    const icon = iconImg ? `<img src="${_ovEsc(iconImg)}" alt="">`
+      : /^[\w-]+:/.test(rawIcon) ? `<ha-icon icon="${rawIcon.replace(/"/g, "")}"></ha-icon>` : _ovEsc(rawIcon);
+    const badge = d.badge === false ? "" : _ovEsc(d.badge || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
+    const msg = String(d.message ?? "") || "Message";
+    const cfg = { __eacStatic: true, overlay_duration: d.duration != null ? Number(d.duration) : 8,
+      ...(d.dismissible === false ? { overlay_dismissible: false } : {}),
+      ...(Number(d.scale) > 0 ? { overlay_scale: Number(d.scale) } : {}),
+      ...(d.width != null && d.width !== "" ? { overlay_banner_width: d.width } : {}),
+      ...(d.image ? { __eacImage: true } : {}) };
+    const { toast } = _buildToast(icon, cat, badge, _ovEsc(msg), cfg, d.theme, d.title ? _ovEsc(String(d.title)) : "", _ovImage(hass, d.image), false, hass, null);
+    toast.style.margin = "0";
+    return toast;
+  }
+
   /**
    * "dashboard/view": the cards of that dashboard view, as one vertical stack. dashboard is the
    * dashboard's URL path ("lovelace" = the default one), view is the view's path or its number
@@ -4320,6 +4356,8 @@ const _ATC_OVERLAY = (() => {
       } catch (_) {}
     },
     integrationOn: () => _eapOn,
+    bannerElement: (d, hass) => _bannerElement(d || {}, hass),
+    bannerCss: () => { _ensureStyle(); return _style.textContent; },
     profile: (name) => { const p = _eapProfiles?.[String(name || "").trim().toLowerCase()]; return p ? JSON.parse(JSON.stringify(p)) : null; },
     profiles: () => Object.keys(_eapProfiles || {}).sort(),
     profilesKnown: () => _eapProfiles !== null,

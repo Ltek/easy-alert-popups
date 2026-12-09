@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.09.15
+// Version: v2026.12.09.16
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -189,7 +189,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const foot = `<div class="foot"><a class="star" href="https://github.com/Ltek/easy-alert-popups" target="_blank" rel="noopener">⭐ Star on GitHub</a>
       <a class="issue" href="https://github.com/Ltek/easy-alert-popups/issues" target="_blank" rel="noopener">🐛 Report an issue</a></div>`;
     const st = this._state;
-    const tabs = [["popups", "Popups"], ["profiles", "Profiles"], ["devices", "Devices"], ["activity", "Activity"], ["settings", "Settings"]];
+    const tabs = [["popups", "Popups"], ["banners", "Banners"], ["profiles", "Profiles"], ["devices", "Devices"], ["activity", "Activity"], ["settings", "Settings"]];
     this._main.innerHTML = `
       <div class="top">
         <div class="lead">${this._narrow ? `<button class="icon menu" data-act="menu" title="Menu">${ICON.menu}</button>` : ""}
@@ -199,15 +199,177 @@ class EasyAlertPopupsPanel extends HTMLElement {
       ${this._msg ? `<div class="msg ${this._msg.err ? "err" : ""}">${esc(this._msg.text)}<button class="icon" data-act="msg-x">✕</button></div>` : ""}
       <div class="body">${!st ? `<div class="muted">Loading…</div>` : st.error ? `<div class="msg err">${esc(st.error)}</div>`
         : this._tab === "popups" ? (this._edit ? this._renderEditor() : this._renderPopups())
+        : this._tab === "banners" ? (this._be ? this._renderBannerEditor() : this._renderBanners())
         : this._tab === "profiles" ? (this._pe ? this._renderProfileEditor() : this._imp ? this._renderImport() : this._renderProfiles())
         : this._tab === "devices" ? this._renderDevices()
         : this._tab === "activity" ? this._renderActivity() : this._renderSettings()}${foot}</div>`;
     if (this._edit) this._renderPreview();
+    if (this._tab === "banners") this._drawBanners();
     if (this._pe && this._tab === "profiles") { // the editor and preview elements live on across redraws
       const ed = this._root.getElementById("pe-ed"), pv = this._root.getElementById("pe-pv");
       if (ed) ed.replaceChildren(this._pe.el || Object.assign(document.createElement("div"), { className: "muted pad", textContent: this._pe.err || "Loading the editor…" }));
       if (pv && this._pe.pv) pv.replaceChildren(this._pe.pv);
     }
+  }
+
+  // ── Banners: the banner library ─────────────────────────────────────────────
+  _shared() { return globalThis.__easyAlertShared || null; }
+  _bannerCssOnce() {
+    const sh = this._shared();
+    if (!sh?.bannerCss || this._root.getElementById("eac-banner-css")) return !!sh?.bannerCss;
+    const st = document.createElement("style"); st.id = "eac-banner-css";
+    // the banner's own styles, with what the page needs: banners drawn in place, not fixed on the screen
+    st.textContent = sh.bannerCss() + `.bslot .eac-ov-toast { max-width: 100%; animation: none; } .bslot { pointer-events: none; }`;
+    this._root.appendChild(st);
+    return true;
+  }
+  /** Fill every banner slot on the page with the real banner (the card's own drawing). */
+  _drawBanners() {
+    const sh = this._shared();
+    if (!this._bannerCssOnce()) { // the card's code is still loading: try again shortly
+      clearTimeout(this._bdT); this._bdT = setTimeout(() => { if (this._tab === "banners") this._drawBanners(); }, 400); return;
+    }
+    for (const slot of this._root.querySelectorAll(".bslot")) {
+      let d;
+      try { d = JSON.parse(slot.dataset.b || "{}"); } catch (_) { d = {}; }
+      try { slot.replaceChildren(sh.bannerElement(d, this._hass)); } catch (err) { slot.textContent = String(err?.message || err); }
+    }
+  }
+  _bannerSlot(d) { return `<div class="bslot" data-b="${esc(JSON.stringify(d))}"></div>`; }
+
+  _renderBanners() {
+    const lib = Object.entries(this._state.banners || {}).sort(([a], [b]) => a.localeCompare(b));
+    const themes = this._shared()?.themes?.() || [];
+    const groups = {};
+    for (const t of themes) (groups[t.category] ||= []).push(t);
+    const order = ["critical", "warning", "info", "ok", "style", "timer"];
+    const label = { critical: "Critical", warning: "Warning", info: "Information", ok: "Success", style: "Style", timer: "Timer" };
+    return `
+      <div class="row-head">
+        <div class="muted">Banners you save here are sent from any automation with <code>banner: &lt;name&gt;</code> and a
+          <code>message</code>. Anything else in the action overrides their settings.</div>
+        <button class="btn primary" data-act="ban-new">${ICON.plus} New banner</button>
+      </div>
+      ${lib.length ? `<div class="bgrid">${lib.map(([name, b]) => `
+        <div class="bcard">
+          ${this._bannerSlot({ message: b.message || name, ...b })}
+          <div class="bfoot"><div class="grow"><div class="name">${esc(name)}</div><div class="muted">${esc([b.theme, b.position, b.priority].filter(Boolean).join(" · ") || "default look")}</div></div>
+            <button class="btn small" data-act="ban-here" data-v="${esc(name)}" title="Show it on this screen only">Show Preview</button>
+            <button class="btn small" data-act="ban-edit" data-v="${esc(name)}">Edit</button></div>
+        </div>`).join("")}</div>`
+        : `<div class="empty">No banners yet. Start from a look below, or <button class="btn primary" data-act="ban-new">${ICON.plus} New banner</button></div>`}
+      <h3>Start from a look</h3>
+      <div class="muted">Every look the banners can have. Pick one to make a banner from it.</div>
+      ${order.filter((c) => groups[c]).map((c) => `
+        <h4 class="bgroup">${label[c] || c}</h4>
+        <div class="bgrid small">${groups[c].map((t) => `
+          <button class="bpick" data-act="ban-from" data-v="${esc(t.id)}" title="Make a banner with this look">
+            ${this._bannerSlot({ theme: t.id, message: t.id.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase()), duration: 0 })}
+          </button>`).join("")}</div>`).join("")}`;
+  }
+
+  _openBanner(name, b) {
+    this._be = { old_name: b && name ? name : null, name: name || "", b: JSON.parse(JSON.stringify(b || {})), dirty: !(b && name) };
+    this._render();
+  }
+
+  _renderBannerEditor() {
+    const e = this._be, b = e.b, saved = !e.dirty && e.old_name;
+    const themes = this._shared()?.themes?.() || [];
+    const row = (label, inner, help = "") => `<div class="frow"><label>${label}</label><div class="fctl">${inner}</div></div>${help ? `<div class="hint">${help}</div>` : ""}`;
+    const input = (k, ph = "", type = "text") => `<input data-bf="${k}" type="${type}" value="${esc(b[k] ?? "")}" placeholder="${esc(ph)}">`;
+    const sel = (k, opts, first) => `<select data-bf="${k}"><option value="">${esc(first)}</option>${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(b[k] ?? "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+    const pos = [["top-left", "Top left"], ["top", "Top"], ["top-right", "Top right"], ["center", "Centre"], ["bottom-left", "Bottom left"], ["bottom", "Bottom"], ["bottom-right", "Bottom right"]];
+    return `
+      <div class="editor ${this._narrow ? "narrow" : ""}">
+        <div class="form">
+          <div class="toolbar">
+            <button class="btn" data-act="ban-back">${ICON.back} Banners</button>
+            <div class="grow"></div>
+            <button class="btn ${saved ? "saved" : "accent"}" data-act="ban-save" id="bsavebtn">${saved ? "Saved" : "Save"}</button>
+            <button class="btn" data-act="ban-here-edit" title="Saves, then shows it on this screen only">Show Preview</button>
+            <button class="btn" data-act="ban-send-edit" title="Saves, then shows it on every open screen">Test Send</button>
+            ${e.old_name ? `<button class="btn" data-act="ban-dup">Duplicate</button>
+              <button class="btn icon-btn del" data-act="ban-del" title="Delete this banner">${ICON.trash}</button>` : ""}
+          </div>
+          <section class="grp">
+            <h4>Banner</h4>
+            ${row("Name", `<input data-bf="__name" value="${esc(e.name)}" placeholder="washer-done">`, `What automations use: <code id="bname">banner: ${esc(e.name || "washer-done")}</code>. Lower case, numbers, _ or -.`)}
+            ${row("Message", input("message", "The washer is done"), "Shown when an action gives none. An automation usually gives its own.")}
+            ${row("Second line", input("title", "Laundry"))}
+          </section>
+          <section class="grp">
+            <h4>Look</h4>
+            ${row("Look", sel("theme", themes.map((t) => [t.id, `${t.icon || ""} ${t.id.replace(/_/g, " ")}`]), "Information (default)"))}
+            ${row("Icon", input("icon", "mdi:washing-machine"), "An icon (mdi:…), an emoji, or a picture's address. Empty: the look's own icon.")}
+            ${row("Badge", input("badge", "Information"), "The small word above the message. Empty: from the priority.")}
+            ${row("Image", input("image", "/local/poster.jpg"), "A picture under the message: an address, or an entity (a camera, a media player's poster).")}
+            ${row("Size", sel("scale", [["1.5", "1.5×"], ["2", "2×"], ["3", "3×"]], "1× (normal)"), "Larger for a TV or a wall panel.")}
+          </section>
+          <section class="grp">
+            <h4>Placement and behaviour</h4>
+            ${row("Position", sel("position", pos, "Top (default)"))}
+            ${row("Edge margin", `${input("margin", "0", "number")}<span class="unit">px</span>`)}
+            ${row("Width", `${input("width", "520")}<span class="unit">px</span>`, "At most this wide. A narrow banner in a corner looks like a toast.")}
+            ${row("Priority", sel("priority", PRIORITIES.map((x) => [x, x[0].toUpperCase() + x.slice(1)]), "From the look"), "Sets the badge; a critical banner shows over an open popup at once.")}
+            ${row("Closes after", `${input("duration", "8", "number")}<span class="unit">s</span>`, "0 = until closed")}
+            <label class="check"><input type="checkbox" data-bf="dismissible" ${b.dismissible !== false ? "checked" : ""}> Can be closed (✕)</label>
+            ${row("Tap opens", input("tap", "/lovelace/0"), "Tapping the banner opens this page.")}
+          </section>
+          <section class="grp">
+            <h4>In an automation</h4>
+            <pre class="code" id="bcode">${esc(this._bannerYaml())}</pre>
+            <button class="btn small" data-act="ban-copy">Copy</button>
+          </section>
+        </div>
+        <div class="side">
+          <div class="pv-head">Preview</div>
+          <div class="pv-frame bpv">${this._bannerSlot(this._bannerShown())}</div>
+          <div class="hint">The banner as screens show it. Position, margin and tap are used on the screens only.</div>
+        </div>
+      </div>`;
+  }
+
+  _bannerShown() { const b = this._be.b; return { ...b, message: b.message || "The washer is done", duration: b.duration ?? 8 }; }
+  _bannerYaml() { return `action: ${DOMAIN}.show\ndata:\n  banner: ${this._be.name || "washer-done"}\n  message: ${this._be.b.message || "The washer is done"}`; }
+  _bannerRefresh() {
+    const slot = this._root.querySelector(".bpv .bslot");
+    if (slot) { slot.dataset.b = JSON.stringify(this._bannerShown()); this._drawBanners(); }
+    const c = this._root.getElementById("bcode"); if (c) c.textContent = this._bannerYaml();
+    const n = this._root.getElementById("bname"); if (n) n.textContent = `banner: ${this._be.name || "washer-done"}`;
+    const btn = this._root.getElementById("bsavebtn");
+    if (btn) { const saved = !this._be.dirty && this._be.old_name; btn.textContent = saved ? "Saved" : "Save"; btn.classList.toggle("saved", !!saved); btn.classList.toggle("accent", !saved); }
+  }
+  _bannerClean() {
+    const out = {};
+    for (const [k, v] of Object.entries(this._be.b)) {
+      if (v === "" || v == null) continue;
+      if (["duration", "margin", "scale"].includes(k)) { const n = Number(v); if (Number.isFinite(n)) out[k] = n; continue; }
+      if (k === "width" && /^\d+(\.\d+)?$/.test(String(v))) { out[k] = Number(v); continue; }
+      out[k] = v;
+    }
+    if (out.dismissible === true) delete out.dismissible;
+    return out;
+  }
+  async _bannerSave() {
+    const e = this._be;
+    try {
+      const r = await this._ws({ type: `${DOMAIN}/admin/banner_save`, name: e.name, old_name: e.old_name, banner: this._bannerClean() });
+      e.old_name = r.name; e.name = r.name; e.dirty = false;
+      await this._reload(); this._toast(`Saved “${r.name}”.`); return true;
+    } catch (err) { this._toast(err?.message || String(err), true); return false; }
+  }
+  async _bannerSend(name, here) {
+    let id = "";
+    try { id = localStorage.getItem("eac-device-id") || ""; } catch (_) {}
+    const b = this._state.banners?.[name] || {};
+    const data = { banner: name, message: b.message || "Test from Easy Alerts & Popups" };
+    if (here) { if (!id) { this._toast("This screen hasn't connected yet: reload the page, then try again.", true); return; } data.devices = [id]; }
+    try {
+      const r = await this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "show", service_data: data, return_response: true });
+      const res = r?.response || {};
+      this._toast(res.screens ? `Shown on ${res.screens} screen(s).` : (res.reason || "Reached no screen."), !res.screens);
+    } catch (err) { this._toast(err?.message || String(err), true); }
   }
 
   // ── Profiles: an Easy Alert Card's alerts and look, kept here; a card shows one with profile: <name> ─────
@@ -435,7 +597,7 @@ profile: ${esc(e.name || "wall")}</pre>
           <section class="grp">
             <h4>What it shows</h4>
             ${row("Name", `<input data-f="__name" value="${esc(e.name)}" placeholder="doorbell">`, `What automations use: <code>popup: ${esc(e.name || "doorbell")}</code>. Lower case, numbers, _ or -.`)}
-            ${row("Shows", `<div class="seg">${[["view", "Dashboard view"], ["card", "Cards (YAML)"], ["banner", "Banner"]].map(([k, l]) =>
+            ${row("Shows", `<div class="seg">${[["view", "Dashboard view"], ["card", "Cards (YAML)"], ...(mode === "banner" ? [["banner", "Banner"]] : [])].map(([k, l]) =>
               `<button class="${mode === k ? "on" : ""}" data-act="mode" data-v="${k}">${l}</button>`).join("")}</div>`)}
             ${mode === "view" ? row("Dashboard view", this._combo("view", "Search your dashboards…"),
               p.view ? `<a href="/${esc(p.view)}" target="_top">Open it</a> · <a href="/${esc(p.view)}?edit=1" target="_top">Edit its cards</a> in the dashboard editor; the popup follows.`
@@ -719,9 +881,27 @@ data:
     const act = b.dataset.act, v = b.dataset.v;
     if (act === "menu") { this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })); return; }
     if (act === "tab") {
-      if (this._pe?.dirty && !confirm("Leave the profile without saving?")) return;
-      this._tab = v; this._edit = null; this._pe = null; this._imp = null; this._render(); if (v !== "popups") this._reload(); return;
+      if ((this._pe?.dirty || this._be?.dirty) && !confirm("Leave without saving?")) return;
+      this._tab = v; this._edit = null; this._pe = null; this._be = null; this._imp = null; this._render(); if (v !== "popups") this._reload(); return;
     }
+    if (act === "ban-new") { this._openBanner("", null); return; }
+    if (act === "ban-from") { this._openBanner("", { theme: v }); return; }
+    if (act === "ban-edit") { this._openBanner(v, this._state.banners?.[v]); return; }
+    if (act === "ban-back") { if (this._be?.dirty && !confirm("Leave without saving?")) return; this._be = null; this._render(); return; }
+    if (act === "ban-save") { await this._bannerSave(); this._render(); return; }
+    if (act === "ban-here") { this._bannerSend(v, true); return; }
+    if (act === "ban-here-edit" || act === "ban-send-edit") {
+      if ((this._be.dirty || !this._be.old_name) && !(await this._bannerSave())) return;
+      if (act === "ban-send-edit" && !confirm("Show it on every open screen now?")) return;
+      this._render(); this._bannerSend(this._be.name, act === "ban-here-edit"); return;
+    }
+    if (act === "ban-dup") { const e = this._be; this._openBanner("", e.b); this._be.name = `${e.name}_copy`; this._render(); return; }
+    if (act === "ban-del") {
+      if (!confirm(`Delete the banner “${this._be.old_name}”? Automations using it will get an error.`)) return;
+      await this._ws({ type: `${DOMAIN}/admin/banner_delete`, name: this._be.old_name });
+      this._be = null; await this._reload(); this._toast("Deleted."); return;
+    }
+    if (act === "ban-copy") { try { await navigator.clipboard.writeText(this._bannerYaml()); this._toast("Copied."); } catch (_) { this._toast("Couldn't copy: select the text instead.", true); } return; }
     if (act === "prof-new") { this._openProfile("", null); return; }
     if (act === "imp-scan") { this._importScan(); return; }
     if (act === "imp-close") { this._imp = null; this._render(); return; }
@@ -780,6 +960,11 @@ data:
 
   _onInput(ev) {
     const t = ev.target;
+    if (t.dataset.bf && this._be) {
+      if (t.dataset.bf === "__name") this._be.name = t.value.trim().toLowerCase();
+      else if (t.type !== "checkbox" && t.tagName !== "SELECT") this._be.b[t.dataset.bf] = t.value;
+      this._be.dirty = true; this._bannerRefresh(); return;
+    }
     if (t.dataset.impname != null && this._imp?.names) { this._imp.names[Number(t.dataset.impname)] = t.value.trim().toLowerCase(); return; }
     if (t.dataset.pf === "name" && this._pe) {
       this._pe.name = t.value.trim().toLowerCase(); this._pe.dirty = true; this._profileSaveState();
@@ -820,6 +1005,11 @@ data:
 
   async _onChange(ev) {
     const t = ev.target;
+    if (t.dataset.bf && this._be && (t.type === "checkbox" || t.tagName === "SELECT")) {
+      const k = t.dataset.bf;
+      if (t.type === "checkbox") this._be.b[k] = t.checked; else this._be.b[k] = t.value || undefined;
+      this._be.dirty = true; this._bannerRefresh(); return;
+    }
     if (t.dataset.imp != null && this._imp?.pick) { this._imp.pick[Number(t.dataset.imp)] = t.checked; this._render(); return; }
     if (t.dataset.impname != null && this._imp?.names) { this._render(); return; }
     if (t.dataset.dev) { await this._ws({ type: `${DOMAIN}/device_label`, device_id: t.dataset.dev, label: t.value.trim() }); this._toast(t.value.trim() ? `Named “${t.value.trim()}”.` : "Name cleared."); this._reload(); return; }
@@ -991,6 +1181,14 @@ const STYLE = `
   .item.imp > .grow { flex: 1 1 auto; min-width: 0; }
   .impname { display: flex; align-items: center; gap: 8px; white-space: nowrap; flex: 0 0 auto; }
   .impname input { width: 170px; }
+  .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--ltek-sp-5); margin-bottom: var(--ltek-sp-5); }
+  .bgrid.small { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--ltek-sp-3); }
+  .bcard { background: var(--card-background-color); border: 1px solid var(--eap-c-line); border-radius: var(--ltek-r-card); padding: var(--ltek-sp-4); display: flex; flex-direction: column; gap: var(--ltek-sp-3); }
+  .bfoot { display: flex; align-items: center; gap: var(--ltek-sp-3); }
+  .bpick { background: none; border: 1px solid transparent; border-radius: 14px; padding: 2px; cursor: pointer; text-align: left; }
+  .bpick:hover { border-color: var(--ltek-c-accent); }
+  .bgroup { margin: var(--ltek-sp-5) 0 var(--ltek-sp-3); font-size: var(--ltek-fs-group); color: var(--ltek-c-accent); }
+  .bpv { padding: var(--ltek-sp-5); }
 `;
 
 if (!customElements.get("easy-alerts-panel")) customElements.define("easy-alerts-panel", EasyAlertPopupsPanel);

@@ -652,3 +652,35 @@ async def test_import_from_dashboards(hass: HomeAssistant, hass_ws_client, hass_
     assert sorted(r["dashboards"]) == ["dash-wall", "lovelace"]
     assert (await ws(type="lovelace/config", url_path="dash-wall"))["result"] == wall
     assert (await ws(type=f"{DOMAIN}/admin/import_restore", backup="../x"))["error"]["code"] == "restore_failed"
+
+
+async def test_banner_library(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
+    """The banner library: saved by admins, used with banner: <name>; banner-only named popups move into it."""
+    hass_storage["easy_alerts.devices"] = {"version": 1, "minor_version": 1, "key": "easy_alerts.devices",
+        "data": {"named": {"washer": {"message": "Washer done", "theme": "success"},
+                           "doorbell": {"view": "eac-popups/doorbell"}}}}
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    assert set(hub.named) == {"doorbell"} and hub.banners == {"washer": {"message": "Washer done", "theme": "success"}}
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "Kitchen", "d-tab", "kitchen-tablet", got.append))
+    await hass.services.async_call(DOMAIN, "show", {"popup": "washer"}, blocking=True)
+    assert got[-1]["message"] == "Washer done", "popup: <name> still finds a moved banner"
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/banner_save", "name": "Mail", "banner": {
+        "theme": "info", "position": "top-right", "width": 410, "scale": 1.5, "nope": 1, "message": ""}})
+    r = await client.receive_json()
+    assert r["success"] and hub.banners["mail"] == {"theme": "info", "position": "top-right", "width": 410, "scale": 1.5}
+    await hass.services.async_call(DOMAIN, "show", {"banner": "mail", "message": "Post is here"}, blocking=True)
+    m = got[-1]
+    assert (m["message"], m["theme"], m["position"], m["width"], m["scale"]) == ("Post is here", "info", "top-right", 410, 1.5)
+    await hass.services.async_call(DOMAIN, "show", {"banner": "MAIL", "message": "x", "position": "bottom"}, blocking=True)
+    assert got[-1]["position"] == "bottom", "the action's own settings win; names ignore case"
+    with pytest.raises(ServiceValidationError, match="No banner named"):
+        await hass.services.async_call(DOMAIN, "show", {"banner": "nope", "message": "x"}, blocking=True)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/banner_save", "name": "bad", "banner": {"position": "middle"}})
+    assert (await client.receive_json())["error"]["code"] == "invalid"
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/banner_delete", "name": "mail"})
+    assert (await client.receive_json())["success"] and "mail" not in hub.banners
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
+    assert set((await client.receive_json())["result"]["banners"]) == {"washer"}

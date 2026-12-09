@@ -182,6 +182,23 @@ Change the popup on the page and every automation using it follows. **▶ Test h
 using. The name is also the popup's `id`, so its Snooze button and `close` with `id: doorbell`
 work without more setup.
 
+## Banners
+
+The page's **Banners** tab is the banner library. It shows every look a banner can have, drawn as screens show
+it; pick one to start a banner, then set its icon, badge, picture, size, position, width, priority, how long it
+stays and what tapping it opens, with a live preview. Save it under a name and send it from any automation:
+
+```yaml
+- action: easy_alerts.show
+  data:
+    banner: washer-done
+    message: The washer is done
+```
+
+Anything else in the action overrides the banner's settings. **Show Preview** shows it on the screen you're on,
+**Test Send** on every open screen. Popups defined before this that were only a banner moved to the library by
+themselves, and `popup: <name>` still finds them.
+
 ## Profiles
 
 A profile is an Easy Alert Card's alerts, rule sets, themes and look, kept by the integration instead of in a

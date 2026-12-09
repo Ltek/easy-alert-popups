@@ -40,6 +40,8 @@ _SIZE = vol.Any(vol.Coerce(float), cv.string)
 SHOW_SCHEMA = vol.Schema(
     {
         vol.Optional("popup"): cv.string,
+        vol.Optional("banner"): cv.string,
+        vol.Optional("scale"): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=4)),
         vol.Optional("view"): cv.string,
         vol.Optional("card"): dict,
         vol.Optional("title"): cv.string,
@@ -71,7 +73,7 @@ SHOW_SCHEMA = vol.Schema(
 CLOSE_SCHEMA = vol.Schema({vol.Optional("id"): vol.All(cv.string, vol.Length(max=64)), **_TARGETS})
 
 _SHOW_FIELDS = ("view", "card", "title", "message", "theme", "icon", "badge", "priority", "duration", "position",
-                "width", "height", "dismissible", "wake", "hide_title", "margin", "modal", "section", "image", "tap")
+                "width", "height", "dismissible", "wake", "hide_title", "margin", "modal", "section", "image", "tap", "scale")
 
 
 def _hub(hass: HomeAssistant) -> Hub:
@@ -165,10 +167,21 @@ def async_register(hass: HomeAssistant) -> None:
     async def show(call: ServiceCall) -> ServiceResponse:
         hub = _hub(hass)
         d = dict(call.data)
+        find = lambda lib, n: next((k for k in lib if k.casefold() == n.strip().casefold()), None)  # noqa: E731
+        if d.get("banner"):  # a banner from the library: its look, with the action's own settings (message) on top
+            name = d.pop("banner")
+            key = find(hub.banners, name)
+            if key is None:
+                names = ", ".join(sorted(hub.banners)) or "none yet"
+                raise ServiceValidationError(f'No banner named "{name}" (in the library: {names}). Make it on the '
+                                             "Easy Alerts & Popups page → Banners.")
+            d = {**SHOW_SCHEMA(dict(hub.banners[key])), **d}
         if d.get("popup"):  # a popup defined in Settings: its saved settings, with the action's own on top
             name = d.pop("popup")
-            key = next((k for k in hub.named if k.casefold() == name.strip().casefold()), None)
+            key = find(hub.named, name)
             saved = hub.named.get(key) if key else None
+            if saved is None and (bk := find(hub.banners, name)):  # a banner-only popup moved to the library
+                key, saved = bk, hub.banners[bk]
             if saved is None:
                 names = ", ".join(sorted(hub.named)) or "none yet"
                 raise ServiceValidationError(f'No popup named "{name}" (defined: {names}). Add it in Settings → '

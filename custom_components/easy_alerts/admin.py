@@ -24,7 +24,7 @@ _POPUP_KEYS = ("view", "card", "title", "message", "theme", "priority", "duratio
 @callback
 def async_register(hass: HomeAssistant) -> None:
     for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml, ws_activity_clear,
-                ws_profile_save, ws_profile_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore):
+                ws_profile_save, ws_profile_delete, ws_banner_save, ws_banner_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -48,6 +48,7 @@ def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         "stale_card": dict(issue.translation_placeholders or {}) if issue else None,
         "popups": hub.named,
         "profiles": hub.profiles,
+        "banners": hub.banners,
         "devices": hub.device_list(),
         "open_screens": len(hub.screens),
         "activity": list(hub.activity),
@@ -278,3 +279,50 @@ async def ws_import_restore(hass: HomeAssistant, connection: websocket_api.Activ
         return
     _hub(hass).log(kind="restore", title=f"dashboards restored from {msg['backup']}: {', '.join(done)}")
     connection.send_result(msg["id"], {"dashboards": done})
+
+
+# ── The banner library ─────────────────────────────────────────────────────────────────────────────────────
+BANNER_KEYS = ("message", "title", "theme", "icon", "badge", "image", "priority", "duration", "position", "margin",
+               "width", "scale", "dismissible", "tap")
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/admin/banner_save",
+        vol.Required("name"): str,
+        vol.Optional("old_name"): vol.Any(str, None),
+        vol.Required("banner"): dict,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_banner_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    hub = _hub(hass)
+    name = msg["name"].strip().lower()
+    old = (msg.get("old_name") or "").strip().lower() or None
+    b = {k: v for k, v in msg["banner"].items() if k in BANNER_KEYS and v not in (None, "", [], {})}
+    if not _NAME_RE.match(name):
+        connection.send_error(msg["id"], "bad_name", "Use lower case letters, numbers, _ or - (e.g. washer-done).")
+        return
+    if name != old and name in hub.banners:
+        connection.send_error(msg["id"], "name_taken", f'A banner named "{name}" exists.')
+        return
+    from .services import SHOW_SCHEMA  # noqa: PLC0415
+
+    try:
+        SHOW_SCHEMA({"message": "x", **b})
+    except vol.Invalid as err:
+        connection.send_error(msg["id"], "invalid", f"{err}")
+        return
+    if old and old != name:
+        hub.banners.pop(old, None)
+    hub.set_banner(name, b)
+    connection.send_result(msg["id"], {"name": name})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/banner_delete", vol.Required("name"): str})
+@websocket_api.require_admin
+@callback
+def ws_banner_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    _hub(hass).set_banner(msg["name"], None)
+    connection.send_result(msg["id"])

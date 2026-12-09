@@ -43,6 +43,7 @@ class Hub:
     popups: dict[str, dict[str, Any]] = field(default_factory=dict)  # recent sends: id → {close_all, view}
     named: dict[str, dict[str, Any]] = field(default_factory=dict)   # popups defined in Settings: name → defaults
     profiles: dict[str, dict[str, Any]] = field(default_factory=dict)  # Easy Alert Card settings: name → card config
+    banners: dict[str, dict[str, Any]] = field(default_factory=dict)  # the banner library: name → banner settings
     # card snoozes, dismissals and the notifications already shown as banners (key → when, ms)
     sync: dict[str, dict[str, Any]] = field(default_factory=lambda: {"snooze": {}, "dismiss": {}, "shown": {}})
     card_version: str = ""
@@ -69,6 +70,15 @@ class Hub:
         self.snoozed = {k: float(v) for k, v in (data.get("snoozed") or {}).items() if float(v) > now}
         self.named = {str(k): dict(v) for k, v in (data.get("named") or {}).items() if isinstance(v, dict)}
         self.profiles = {str(k): dict(v) for k, v in (data.get("profiles") or {}).items() if isinstance(v, dict)}
+        self.banners = {str(k): dict(v) for k, v in (data.get("banners") or {}).items() if isinstance(v, dict)}
+        # Named popups that were only a banner (a message, no view or cards) move to the banner library, once.
+        # popup: <name> still finds them there, so automations keep working.
+        if not data.get("banners_moved"):
+            moved = [k for k, v in self.named.items() if v.get("message") and not (v.get("view") or v.get("card"))]
+            for k in moved:
+                self.banners.setdefault(k, self.named.pop(k))
+            if moved:
+                self._save(1)
         self.settings = dict(data.get("settings") or {})
         self.activity = deque((a for a in data.get("activity") or [] if isinstance(a, dict)), maxlen=ACTIVITY_KEPT)
         sy = data.get("sync") or {}
@@ -83,7 +93,7 @@ class Hub:
             self._store.async_delay_save(
                 lambda: {"devices": self.devices, "shapes": self.shapes, "snoozed": self.snoozed, "named": self.named,
                          "sync": self.sync, "settings": self.settings, "activity": list(self.activity),
-                         "profiles": self.profiles}, delay)
+                         "profiles": self.profiles, "banners": self.banners, "banners_moved": True}, delay)
 
     # ── Screens ───────────────────────────────────────────────────────────────
     @callback
@@ -253,6 +263,15 @@ class Hub:
             self.profiles[name] = {k: v for k, v in conf.items() if k not in ("type", "profile")}
         self._save(1)
         self.send({"type": "profiles", "profiles": self.profiles}, [], [])
+
+    @callback
+    def set_banner(self, name: str, conf: dict[str, Any] | None) -> None:
+        """Add, change (conf) or delete (None) a banner in the library."""
+        if conf is None:
+            self.banners.pop(name, None)
+        else:
+            self.banners[name] = {k: v for k, v in conf.items() if v not in (None, "", [], {})}
+        self._save(1)
 
     # ── Card snoozes and dismissals, the same on every screen ─────────────────
     @callback

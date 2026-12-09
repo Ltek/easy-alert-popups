@@ -115,6 +115,10 @@
           "name": "Popup",
           "description": "A popup defined in Settings → Devices & services → Easy Alerts & Popups → Configure → Popups. Anything else given here overrides its saved settings."
         },
+        "banner": {
+          "name": "Banner",
+          "description": "A banner from the library (Easy Alerts & Popups page → Banners), by name. Give it a message; anything else here overrides its settings."
+        },
         "hide_title": {
           "name": "Hide the header",
           "description": "No title bar (the view's title isn't used either); the ✕ floats in the corner."
@@ -126,6 +130,10 @@
         "tap": {
           "name": "Tap opens",
           "description": "Tapping the banner (or a popup's title bar) opens this page: a dashboard path (/lovelace/media) or a web address."
+        },
+        "scale": {
+          "name": "Banner size",
+          "description": "Banners: 1 = normal, 1.5, 2 or 3 for a TV or wall panel."
         }
       }
     },
