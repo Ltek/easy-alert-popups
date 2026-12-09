@@ -406,8 +406,19 @@ function apply() {
     b.classList.remove('run'); void b.offsetWidth;
     if (ctl.run !== 'off') b.classList.add('run');
   }
-  if (ctl.run === 'first') timers.push(setTimeout(() => $('.bn').forEach((b) => b.classList.remove('run')), 2000));
+  if (ctl.run === 'first') { seen.clear(); $('.bn').forEach((b) => { b.classList.remove('run'); if (visible.has(b)) play(b); }); }
 }
+// "First 2 seconds": each banner plays its 2 seconds when it comes into view (as one would when it appears)
+const visible = new Set(), seen = new Set();
+function play(b) {
+  b.classList.remove('run'); void b.offsetWidth; b.classList.add('run'); seen.add(b);
+  timers.push(setTimeout(() => b.classList.remove('run'), 2000));
+}
+const io = new IntersectionObserver((es) => es.forEach((e) => {
+  if (e.isIntersecting) { visible.add(e.target); if (ctl.run === 'first' && !seen.has(e.target)) play(e.target); }
+  else { visible.delete(e.target); seen.delete(e.target); }
+}), { threshold: .6 });
+$('.bn').forEach((b) => io.observe(b));
 for (const s of $('select[data-c]')) s.addEventListener('change', () => { ctl[s.dataset.c] = s.value; apply(); });
 document.getElementById('replay').addEventListener('click', apply);
 for (const b of $('.bn')) b.addEventListener('click', () => { // replay one
@@ -480,7 +491,8 @@ def build() -> str:
 <label>Priority <select data-c="prio"><option value="auto">Each design's own</option><option value="critical">Critical</option><option value="warning">Warning</option><option value="info">Information</option><option value="low">Low</option></select></label>
 <label>Theme <select data-c="scheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
 <button class="go" id="replay">▶ Play again</button></div>
-<div class="note">The new "Soft" banner style, one per design. Tap a banner to play it again. Priority sets how lively
+<div class="note">The new "Soft" banner style, one per design. With "First 2 seconds", each banner plays when it
+scrolls into view, as it would when it appears on a screen; tap one to play it again, or choose "Always" to watch them all. Priority sets how lively
 it is. Icons here are emoji; in Home Assistant they're the alert's own icon (mdi, emoji or a picture).
 Our own designs, inspired by the look of Anashost/HA-Animated-cards.</div>
 <main>{body}</main><script>{JS}</script></body></html>"""
