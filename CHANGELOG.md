@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.09.15
+
+- The Easy Alerts & Popups page's tabs (Popups, Profiles, Devices, Activity, Settings) are centred in the top bar, over the page's content, instead of at the far right. On a phone they stay on their own row under the title.
+
 ## v2026.12.06.14
 
 - **Import from dashboards** (Profiles tab): turns the Easy Alert Cards that have their own settings into profiles. It starts as a dry run listing each card, where it is and the profile it would become (cards with the same settings share one); nothing changes until you press Import. Every dashboard it changes is backed up to `easy_alerts_backups/` first, each card keeps its place on the dashboard, and **Put these dashboards back** undoes it.

@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.06.14
+// Version: v2026.12.09.15
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -192,8 +192,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const tabs = [["popups", "Popups"], ["profiles", "Profiles"], ["devices", "Devices"], ["activity", "Activity"], ["settings", "Settings"]];
     this._main.innerHTML = `
       <div class="top">
-        ${this._narrow ? `<button class="icon menu" data-act="menu" title="Menu">${ICON.menu}</button>` : ""}
-        <div class="title">Easy Alerts & Popups</div>
+        <div class="lead">${this._narrow ? `<button class="icon menu" data-act="menu" title="Menu">${ICON.menu}</button>` : ""}
+        <div class="title">Easy Alerts & Popups</div></div>
         <div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${this._tab === k ? "on" : ""}" data-act="tab" data-v="${k}">${l}</button>`).join("")}</div>
       </div>
       ${this._msg ? `<div class="msg ${this._msg.err ? "err" : ""}">${esc(this._msg.text)}<button class="icon" data-act="msg-x">✕</button></div>` : ""}
@@ -865,8 +865,11 @@ const STYLE = `
   .top { display: flex; align-items: center; gap: var(--ltek-sp-6); padding: 0 var(--ltek-sp-6); min-height: 56px;
     background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff);
     position: sticky; top: 0; z-index: 5; flex-wrap: wrap; box-sizing: border-box; }
-  .title { font-size: 20px; }
-  .tabs { display: flex; gap: var(--ltek-sp-1); margin-left: auto; }
+  /* Title on the left, tabs centred on the page (the empty third column balances the title) */
+  .top { display: grid; grid-template-columns: 1fr auto 1fr; }
+  .lead { display: flex; align-items: center; gap: var(--ltek-sp-3); min-width: 0; }
+  .title { font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tabs { display: flex; gap: var(--ltek-sp-1); justify-self: center; }
   .tab { background: none; border: 0; color: inherit; opacity: .75; padding: var(--ltek-sp-3) var(--ltek-sp-5); font: inherit; font-size: 14px;
     cursor: pointer; border-bottom: 2px solid transparent; }
   .tab.on { opacity: 1; border-bottom-color: currentColor; }
@@ -975,8 +978,8 @@ const STYLE = `
     padding: 6px 14px; box-shadow: 0 2px 6px rgba(244,115,26,.35); font-size: var(--ltek-fs-label); }
   .foot .issue { border: 1px solid var(--ltek-c-accent); color: var(--ltek-c-accent); border-radius: 14px; padding: 3px 10px; font-size: var(--ltek-fs-body); }
   @media (max-width: 700px) {
-    .top { gap: 4px 8px; padding: 4px 8px 0; }
-    .tabs { margin-left: 0; width: 100%; overflow-x: auto; }
+    .top { gap: 4px 8px; padding: 4px 8px 0; grid-template-columns: 1fr; }
+    .tabs { justify-self: stretch; width: 100%; overflow-x: auto; }
     .tab { padding: 8px 10px; }
     .row-head { flex-wrap: wrap; }
     .item { flex-wrap: wrap; }
