@@ -47,31 +47,31 @@ R: dict[str, dict[str, tuple]] = {
     "ring":        {"sh": ("k-swing", .9), "g": ("g-ring", .9), "h": ("h-ripple", 1.8), "ic": ("i-glow", .9)},
     "siren":       {"sh": ("k-pulse", .6), "g": ("g-police", .6, "steps(1)"), "h": ("h-police", .6, "steps(1)"), "cf": ("c-flash", .6)},
     "siren-ring":  {"sh": ("k-pop", .9), "g": ("g-ring", .9), "h": ("h-breathe", 1.8), "cf": ("c-flash", .9)},
-    "shield":      {"sh": ("k-breathe", 2.6), "g": ("g-pulse", 2.6), "h": ("h-breathe", 3.2), "cf": ("c-sheen", 3.2)},
+    "shield":      {"sh": ("k-breathe", 2.6), "g": ("g-pulse", 2.6), "h": ("h-breathe", 3.2), "cf": ("c-flowgrad", 4, "linear")},
     "lock":        {"sh": ("k-shake", 1.2), "g": ("g-pulse", 1.2), "h": ("h-ripple", 2.4), "ic": ("i-glow", 1.2)},
-    "door":        {"sh": ("k-door", 2), "g": ("g-pulse", 2), "h": ("h-stream", 2), "cf": ("c-sheen", 3)},
-    "garage":      {"sh": ("k-bob", 2), "g": ("g-pulse", 2), "cf": ("c-stripes", 1.2)},
-    "garage-lift": {"sh": ("k-bob", 1.6), "h": ("h-up", 1.6), "cf": ("c-sheen", 2.4), "g": ("g-pulse", 1.6)},
-    "motion":      {"sh": ("k-slide", .9), "g": ("g-ring", 1.6), "h": ("h-ripple", 1.6)},
+    "door":        {"sh": ("k-door", 2), "g": ("g-pulse", 2), "h": ("h-stream", 2), "cf": ("c-shoot", 3)},
+    "garage":      {"g": ("g-pulse", 2), "cf": ("c-stripes", 1.2, "linear")},
+    "garage-lift": {"sh": ("k-pulse", 1.6), "h": ("h-up", 1.6), "cf": ("c-flowgrad", 3, "linear"), "g": ("g-pulse", 1.6)},
+    "motion":      {"sh": ("k-pulse", 1.6), "g": ("g-ring", 1.6), "h": ("h-ripple", 1.6), "ic": ("i-glow", 1.6)},
     "radar":       {"h": ("h-sweep", 1.6, "linear"), "g": ("g-pulse", 1.6), "ic": ("i-glow", 1.6)},
-    "sweep":       {"sh": ("k-slide", 1.4), "g": ("g-pulse", 1.4), "cf": ("c-sheen", 1.4)},
+    "sweep":       {"sh": ("k-walk", .8), "g": ("g-pulse", 1.4), "cf": ("c-shoot", 1.4)},
     "buzz":        {"sh": ("k-buzz", .16), "g": ("g-strobe", .5), "h": ("h-stream", .9)},
-    "drip":        {"sh": ("k-bob", 1.2), "g": ("g-ring", 1.2), "h": ("h-breathe", 2.4), "cf": ("c-drip", 1.2)},
-    "flood":       {"sh": ("k-bob", 2), "h": ("h-breathe", 2.4), "cf": ("c-wave", 3, "linear")},
-    "mail":        {"sh": ("k-drop", 1.6), "g": ("g-ring", 1.6), "ic": ("i-glow", 1.6)},
-    "current":     {"g": ("g-pulse", .9), "h": ("h-stream", 1.4), "cf": ("c-flow", 1.2, "linear"), "ic": ("i-glow", .9)},
+    "drip":        {"g": ("g-ring", 1.2), "h": ("h-breathe", 2.4), "dp": "leak"},
+    "flood":       {"sh": ("k-pulse", 2), "h": ("h-breathe", 2.4), "cf": ("c-wave", 1, "linear")},
+    "mail":        {"sh": ("k-pop", 1.6), "g": ("g-ring", 1.6), "ic": ("i-glow", 1.6)},
+    "current":     {"g": ("g-pulse", .9), "h": ("h-stream", 1.4), "cf": ("c-flowgrad", 2, "linear"), "ic": ("i-glow", .9)},
     "power-pulse": {"sh": ("k-pulse", 1), "g": ("g-pulse", 1), "h": ("h-breathe", 2)},
     "plug-glow":   {"g": ("g-pulse", 2.4), "h": ("h-breathe", 3), "ic": ("i-glow", 2.4)},
-    "charge":      {"sh": ("k-breathe", 1.6), "g": ("g-pulse", 1.6), "ic": ("i-glow", 1.6), "cf": ("c-wave", 2.6, "linear")},
-    "solar":       {"h": ("h-rays", 10, "linear"), "g": ("g-pulse", 2.4), "cf": ("c-sheen", 4), "ic": ("i-glow", 2.4)},
+    "charge":      {"g": ("g-pulse", 1.6), "ic": ("i-glow", 1.6), "cf": ("c-wave", 2.6, "linear")},
+    "solar":       {"h": ("h-rays", 10, "linear"), "g": ("g-pulse", 2.4), "cf": ("c-flowgrad", 5, "linear"), "ic": ("i-glow", 2.4)},
     "spin":        {"sh": ("k-spin", 1.2, "linear"), "g": ("g-pulse", 1.2)},
     "spin-fast":   {"sh": ("k-spin", .45, "linear"), "g": ("g-ring", 1.4), "h": ("h-stream", 1.6), "ic": ("i-glow", .45)},
-    "breeze":      {"sh": ("k-spin", 2.2, "linear"), "h": ("h-stream", 1.6), "g": ("g-pulse", 2.2), "cf": ("c-air", 2, "linear")},
+    "breeze":      {"sh": ("k-rock", 2.2), "h": ("h-stream", 1.6), "g": ("g-pulse", 2.2), "cf": ("c-air", 2, "linear")},
     "heat":        {"sh": ("k-breathe", 1.6), "g": ("g-warm", 1.6), "h": ("h-up", 1.6), "cf": ("c-haze", 4)},
     "radiant":     {"sh": ("k-pulse", 1.8), "g": ("g-warm", 1.8), "h": ("h-breathe", 2.4), "cf": ("c-haze", 5)},
     "flame":       {"sh": ("k-flick", 1.2), "g": ("g-warm", 1.6), "h": ("h-up", 2.4), "ic": ("i-flick", .9)},
     "lamp":        {"g": ("g-pulse", 3), "h": ("h-breathe", 3), "ic": ("i-glow", 3)},
-    "lamp-sweep":  {"sh": ("k-rock", 2.6), "g": ("g-pulse", 2.6), "cf": ("c-cone", 2.6)},
+    "lamp-sweep":  {"g": ("g-pulse", 2.6), "cf": ("c-cone", 2.6), "ic": ("i-glow", 2.6)},
     "rgb":         {"h": ("h-rgb", 3, "linear"), "g": ("g-pulse", 1.5), "ic": ("i-hue", 3, "linear")},
     "rgb-wave":    {"sh": ("k-pulse", 1.2), "h": ("h-rgb", 3, "linear"), "cf": ("c-hue", 4, "linear"), "ic": ("i-hue", 4, "linear")},
     "beam":        {"g": ("g-pulse", 2), "ic": ("i-glow", 2), "cf": ("c-beam", 2)},
@@ -79,30 +79,30 @@ R: dict[str, dict[str, tuple]] = {
     "scanline":    {"g": ("g-pulse", 1.6), "cf": ("c-scan", 1.6, "linear")},
     "equalizer":   {"sh": ("k-pulse", .5), "h": ("h-ripple", 1), "cf": ("c-eq", .6)},
     "signal":      {"g": ("g-ring", 1.4), "h": ("h-ripple", 1.4), "ic": ("i-blink", 1.4)},
-    "controller":  {"sh": ("k-buzz", .3), "g": ("g-pulse", 1.5), "h": ("h-rgb", 3, "linear"), "cf": ("c-sheen", 2.4)},
-    "joycon":      {"sh": ("k-rock", 1), "g": ("g-police", 1, "steps(1)"), "h": ("h-police", 1, "steps(1)")},
+    "controller":  {"sh": ("k-buzz", .3), "g": ("g-pulse", 1.5), "h": ("h-rgb", 3, "linear"), "cf": ("c-shoot", 2.4)},
+    "joycon":      {"g": ("g-police", 1, "steps(1)"), "h": ("h-police", 1, "steps(1)")},
     "rig":         {"h": ("h-rgb", 2.5, "linear"), "g": ("g-rainbow", 2.5, "linear"), "cf": ("c-hue", 6, "linear")},
     "hdd":         {"g": ("g-pulse", 3), "cf": ("c-leds", 1.3, "steps(1)"), "ic": ("i-glow", 3)},
     "server":      {"g": ("g-pulse", 2), "cf": ("c-leds", .8, "steps(1)"), "h": ("h-breathe", 3)},
     "pixels":      {"g": ("g-pulse", 2), "cf": ("c-pixels", 1.6, "steps(16)"), "ic": ("i-glow", 2)},
-    "drum":        {"sh": ("k-spin", 1.4, "linear"), "g": ("g-pulse", 1.4), "h": ("h-breathe", 2.8)},
-    "bubbles":     {"sh": ("k-bob", 1.6), "g": ("g-pulse", 1.6), "cf": ("c-bubbles", 2.4, "linear")},
-    "drum-fast":   {"sh": ("k-spin", .4, "linear"), "g": ("g-ring", 1.2), "ic": ("i-buzz", .15), "h": ("h-stream", 1.2)},
-    "swash":       {"sh": ("k-rock", 1.1), "g": ("g-pulse", 2.2), "cf": ("c-swash", 1.1)},
-    "steam":       {"sh": ("k-bob", 1.8), "h": ("h-steam", 1.8), "cf": ("c-steam", 2.4, "linear"), "g": ("g-warm", 1.8)},
+    "drum":        {"sh": ("k-wobble", .7), "g": ("g-pulse", 1.4), "h": ("h-breathe", 2.8), "cf": ("c-wave", 1.4, "linear")},
+    "bubbles":     {"g": ("g-pulse", 1.6), "cf": ("c-bubbles", 2.4, "linear"), "ic": ("i-glow", 1.6)},
+    "drum-fast":   {"sh": ("k-buzz", .12), "g": ("g-ring", 1.2), "h": ("h-stream", 1.2), "cf": ("c-wave", .6, "linear")},
+    "swash":       {"g": ("g-pulse", 2.2), "cf": ("c-swash", 1.1), "ic": ("i-glow", 2.2)},
+    "steam":       {"sh": ("k-buzz", .35), "h": ("h-steam", 1.8), "cf": ("c-steam", 2.4, "linear"), "g": ("g-warm", 1.8)},
     "frost":       {"g": ("g-pulse", 2.4), "ic": ("i-glow", 2.4), "cf": ("c-frost", 2.4), "h": ("h-breathe", 3)},
-    "frost-glass": {"g": ("g-pulse", 3), "cf": ("c-frost", 3), "h": ("h-breathe", 3.6), "sh": ("k-breathe", 3)},
-    "orbit":       {"sh": ("k-wobble", 1.2), "g": ("g-pulse", 1.5), "cf": ("c-path", 3, "linear")},
+    "frost-glass": {"g": ("g-pulse", 3), "cf": ("c-frost", 3), "h": ("h-breathe", 3.6)},
+    "orbit":       {"sh": ("k-roam", 3, "linear"), "g": ("g-pulse", 1.5), "cf": ("c-path", 3, "linear")},
     "printhead":   {"sh": ("k-slide", .9), "g": ("g-pulse", 1.8), "cf": ("c-build", 4, "steps(8)")},
     "layers":      {"g": ("g-pulse", 2.2), "cf": ("c-build", 2.2, "steps(6)"), "h": ("h-breathe", 2.2)},
-    "paper":       {"sh": ("k-bob", 1.2), "g": ("g-pulse", 1.2), "cf": ("c-paper", 1.2)},
+    "paper":       {"sh": ("k-buzz", .2), "g": ("g-pulse", 1.2), "cf": ("c-paper", 1.2)},
     "ink":         {"g": ("g-strobe", .9), "ic": ("i-blink", .9)},
-    "ink-drop":    {"g": ("g-pulse", 1.2), "cf": ("c-drip", 1.2), "ic": ("i-glow", 1.2)},
+    "ink-drop":    {"g": ("g-pulse", 1.2), "ic": ("i-glow", 1.2), "dp": "ink"},
     "pump":        {"sh": ("k-pulse", .9), "g": ("g-ring", .9), "h": ("h-ripple", 1.8)},
-    "spray":       {"sh": ("k-rock", 1.2), "h": ("h-breathe", 2.4), "cf": ("c-rain", .9, "linear")},
-    "spray-corner": {"sh": ("k-rock", 1.2), "g": ("g-pulse", 1.2), "cf": ("c-rain", .9, "linear")},
+    "spray":       {"sh": ("k-rock", 2.4), "h": ("h-breathe", 2.4), "dp": "spray"},
+    "spray-corner": {"sh": ("k-rock", 1.6), "g": ("g-pulse", 1.6), "dp": "fan"},
     "airflow":     {"sh": ("k-breathe", 3), "h": ("h-up", 1.6), "cf": ("c-air", 1.6, "linear")},
-    "shade":       {"sh": ("k-bob", 2.4), "g": ("g-pulse", 2.4), "cf": ("c-shade", 2.4)},
+    "shade":       {"g": ("g-pulse", 2.4), "cf": ("c-shade", 2.4)},
     "curtain":     {"g": ("g-pulse", 2.4), "cf": ("c-curtain", 2.4)},
     "level":       {"sh": ("k-breathe", 2.4), "g": ("g-pulse", 2.2), "h": ("h-breathe", 2.8)},
     "level-wave":  {"g": ("g-pulse", 2.2), "h": ("h-breathe", 2.8), "cf": ("c-wave", 4, "linear")},
@@ -112,6 +112,15 @@ R: dict[str, dict[str, tuple]] = {
     "pollen":      {"g": ("g-pulse", 2.2), "h": ("h-breathe", 2.6), "cf": ("c-pollen", 4, "linear")},
     "boil":        {"g": ("g-warm", 1.4), "h": ("h-up", 1.8), "cf": ("c-bubbles", 1.6, "linear")},
     "tank":        {"g": ("g-pulse", 2.4), "cf": ("c-wave", 3.2, "linear"), "h": ("h-breathe", 3)},
+}
+
+# Droplets: (dx, up, fall, delay s, seconds). Each starts at the icon and flies dx right, up first, then falls.
+DROPS = {
+    # A sprinkler throws water out across the lawn (to the right of the icon), in arcs of different lengths
+    "spray": [(dx, up, 52, i * .14, 1.3) for i, (dx, up) in enumerate([(70, 14), (120, 18), (170, 20), (220, 20), (95, 16), (145, 19), (195, 20), (245, 18), (60, 10), (270, 16)])],
+    "fan":   [(dx, up, 56, i * .12, 1.1) for i, (dx, up) in enumerate([(50, 12), (80, 16), (110, 18), (140, 18), (170, 16), (65, 14), (125, 18), (155, 17), (95, 17)])],
+    "leak":  [(0, 0, 58, 0, 1.2), (3, 0, 58, .6, 1.2)],
+    "ink":   [(0, 0, 54, 0, 1.3), (-4, 0, 54, .65, 1.3)],
 }
 
 # (family, name, mdi icon, colour, recipe, message, second line, extra)
@@ -276,6 +285,8 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 @keyframes k-drop { 0% { transform: translateY(-14px); } 35% { transform: translateY(3px); } 50% { transform: translateY(-4px); } 65%, 100% { transform: translateY(0); } }
 @keyframes k-slide { 0%, 100% { transform: translateX(calc(-4px * var(--i))); } 50% { transform: translateX(calc(4px * var(--i))); } }
 @keyframes k-door { 0%, 100% { transform: perspective(120px) rotateY(0); } 50% { transform: perspective(120px) rotateY(calc(-32deg * var(--i))); } }
+@keyframes k-walk { 0%, 100% { transform: translate(calc(-3px * var(--i)), 0); } 25% { transform: translate(0, calc(-2px * var(--i))); } 50% { transform: translate(calc(3px * var(--i)), 0); } 75% { transform: translate(0, calc(-2px * var(--i))); } }
+@keyframes k-roam { 0%, 100% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(calc(6px * var(--i)), calc(-3px * var(--i))) rotate(25deg); } 50% { transform: translate(calc(8px * var(--i)), calc(3px * var(--i))) rotate(90deg); } 75% { transform: translate(calc(2px * var(--i)), calc(5px * var(--i))) rotate(160deg); } }
 @keyframes k-wobble { 0%, 100% { transform: rotate(-4deg) translateX(-2px); } 50% { transform: rotate(4deg) translateX(2px); } }
 
 /* Glow (just around the shape) */
@@ -312,18 +323,26 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 
 /* The whole banner */
 @keyframes c-flash { 0%, 100% { background-color: rgba(var(--c), 0); } 50% { background-color: rgba(var(--c), calc(.12 + .14 * var(--i))); } }
-@keyframes c-sheen { 0% { background-position: -150% 0; } 100% { background-position: 250% 0; } }
-.run .cf[data-k=c-sheen] { background: linear-gradient(105deg, transparent 35%, rgba(var(--c), calc(.12 + .14 * var(--i))) 50%, transparent 65%) 0 0 / 60% 100% no-repeat; }
+/* Shoot: a band of light that shoots across now and then (a pulse) */
+@keyframes c-shoot { 0% { background-position: -150% 0; } 100% { background-position: 250% 0; } }
+.run .cf[data-k=c-shoot] { background: linear-gradient(105deg, transparent 35%, rgba(var(--c), calc(.12 + .14 * var(--i))) 50%, transparent 65%) 0 0 / 60% 100% no-repeat; }
+/* Flow: a gradient that keeps flowing to the right, with no start or end */
+@keyframes c-flowgrad { from { background-position: 0 0; } to { background-position: 200% 0; } }
+.run .cf[data-k=c-flowgrad] { background: repeating-linear-gradient(90deg, rgba(var(--c), .03) 0%, rgba(var(--c), calc(.12 + .12 * var(--i))) 25%, rgba(var(--c), .03) 50%) 0 0 / 200% 100%; }
 @keyframes c-flow { from { background-position: 0 100%; } to { background-position: 60px 100%; } }
 .run .cf[data-k=c-flow] { background: repeating-linear-gradient(90deg, rgba(var(--c), 0) 0 18px, rgba(var(--c), calc(.5 + .4 * var(--i))) 18px 30px, rgba(var(--c), 0) 30px 60px) 0 100% / 100% 3px no-repeat; }
 @keyframes c-stripes { from { background-position: 0 0; } to { background-position: 0 24px; } }
 .run .cf[data-k=c-stripes] { background: repeating-linear-gradient(0deg, rgba(var(--c), calc(.06 + .08 * var(--i))) 0 6px, transparent 6px 12px); }
-@keyframes c-wave { from { background-position: 0 calc(100% - var(--fill, 30%) + 6px), 0 0; } to { background-position: 80px calc(100% - var(--fill, 30%) + 6px), 0 0; } }
-.run .cf[data-k=c-wave] { background:
-  radial-gradient(22px 7px at 50% 100%, rgba(var(--c), .34) 98%, transparent) 0 0 / 40px 10px repeat-x,
-  linear-gradient(0deg, rgba(var(--c), .34), rgba(var(--c), .14)) bottom / 100% var(--fill, 30%) no-repeat; }
+/* Liquid: the water (to its level) with two sine-wave surfaces on top, sliding past each other */
+.bn[data-fill] .cf { background: none; }
 .cf[data-k=c-wave] { --fill: 30%; }
+.cf[data-k=c-wave]::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--fill) + 11px);
+  background: var(--waveA) 0 0 / 180px 12px repeat-x, var(--waveB) 40px 3px / 130px 9px repeat-x,
+  linear-gradient(0deg, rgba(var(--c), .34), rgba(var(--c), .2)) 0 11px / 100% calc(100% - 11px) no-repeat; }
 .bn[data-fill] .cf[data-k=c-wave] { --fill: var(--lvl); }
+@keyframes c-wave { from { background-position: 0 0, 40px 3px, 0 11px; } to { background-position: 180px 0, -90px 3px, 0 11px; } }
+.run .cf[data-k=c-wave] { animation: none !important; }
+.run .cf[data-k=c-wave]::before { animation: c-wave calc(var(--wvt, 3s) / var(--sp)) linear infinite; }
 @keyframes c-drip { 0% { background-position: 34px -10px; opacity: 0; } 25% { opacity: 1; } 100% { background-position: 34px 110px; opacity: 0; } }
 .run .cf[data-k=c-drip] { background: radial-gradient(5px 7px at 50% 50%, rgb(var(--c)) 98%, transparent) 34px 0 / 14px 18px no-repeat; }
 @keyframes c-rain { from { background-position: 0 -20px, 10px -36px; } to { background-position: -12px 100px, -2px 84px; } }
@@ -358,8 +377,19 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 .run .cf[data-k=c-swash] { inset: 60% -10% -20% -10%; border-radius: 40% 40% 0 0; background: rgba(var(--c), calc(.16 + .14 * var(--i))); }
 @keyframes c-steam { from { background-position: 40px 60px, 64px 80px; opacity: .9; } to { background-position: 50px -40px, 54px -30px; opacity: .4; } }
 .run .cf[data-k=c-steam] { filter: blur(6px); background: radial-gradient(circle, rgba(255,255,255,.35), transparent 60%) 40px 60px / 36px 36px no-repeat, radial-gradient(circle, rgba(255,255,255,.28), transparent 60%) 64px 80px / 28px 28px no-repeat; }
-@keyframes c-frost { 0%, 100% { box-shadow: inset 0 0 20px rgba(var(--c), .18); } 50% { box-shadow: inset 0 0 calc(30px + 30px * var(--i)) rgba(var(--c), .4); } }
-.run .cf[data-k=c-frost] { background: radial-gradient(circle at 80% 20%, rgba(255,255,255,.6) 1px, transparent 2px) 0 0 / 34px 30px, radial-gradient(circle at 30% 70%, rgba(255,255,255,.45) 1px, transparent 2px) 0 0 / 46px 38px; }
+/* Frost: ice crystals growing in from the edges, glinting; a few snowflakes drifting down */
+.cf[data-k=c-frost] { box-shadow: inset 0 0 18px rgba(var(--c), .18); }
+@keyframes c-frost { 0%, 100% { box-shadow: inset 0 0 16px rgba(var(--c), .2); } 50% { box-shadow: inset 0 0 calc(24px + 24px * var(--i)) rgba(var(--c), .4); } }
+.cf[data-k=c-frost]::before { content: ""; position: absolute; inset: 0; background: var(--ice) right center / auto 100% no-repeat; opacity: .55;
+  -webkit-mask: linear-gradient(90deg, transparent 15%, #000 70%); mask: linear-gradient(90deg, transparent 15%, #000 70%); transform-origin: 100% 50%; }
+@keyframes c-ice { 0%, 100% { opacity: .45; transform: scale(.94); } 50% { opacity: calc(.6 + .35 * var(--i)); transform: scale(1); } }
+.run .cf[data-k=c-frost]::before { animation: c-ice calc(3.2s / var(--sp)) ease-in-out infinite; }
+.fk { position: absolute; top: -14px; z-index: 3; font-size: var(--sz); color: rgba(235,248,255,.85); opacity: 0; pointer-events: none;
+  text-shadow: 0 0 4px rgba(var(--c), .9); }
+@keyframes fk-fall { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 15% { opacity: .9; } 50% { transform: translate(calc(var(--dr) * 1px), 55px) rotate(90deg); }
+  85% { opacity: .8; } 100% { transform: translate(calc(var(--dr) * -.5px), 112px) rotate(200deg); opacity: 0; } }
+.run .fk { animation: fk-fall calc(var(--t) / var(--sp)) linear infinite; animation-delay: var(--dl); }
+.fk { animation: none; }
 .bn[data-r=frost-glass] { background: linear-gradient(135deg, rgba(var(--c), .16), rgba(255,255,255,.04)), #1c1f23; }
 @keyframes c-path { from { background-position: 0 0; } to { background-position: 40px 0; } }
 .run .cf[data-k=c-path] { background: repeating-linear-gradient(90deg, rgba(var(--c), .35) 0 10px, transparent 10px 20px) 0 85% / 100% 2px no-repeat; }
@@ -380,6 +410,17 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 .run .cf[data-k=c-pollen] { background: radial-gradient(circle, rgba(var(--c), .8) 2px, transparent 3px) 0 0 / 60px 50px, radial-gradient(circle, rgba(var(--c), .5) 1.5px, transparent 2.5px) 0 0 / 45px 40px,
   radial-gradient(circle, rgba(255,255,255,.35) 1.5px, transparent 2.5px) 0 0 / 70px 46px; }
 @keyframes c-hue { to { filter: hue-rotate(360deg); } }
+/* Droplets (sprinklers, watering, leaks, ink): each from the icon, up and over, then down, then gone */
+.dp { position: absolute; left: 40px; top: 22px; width: 5px; height: 7px; z-index: 3; opacity: 0; pointer-events: none;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: rgb(var(--c)); box-shadow: 0 0 4px rgba(var(--c), .8); }
+.dp.fall { left: 30px; top: 50px; width: 5px; height: 8px; }
+@keyframes d-arc { 0% { transform: translate(0, 0) scale(.5); opacity: 0; animation-timing-function: ease-out; } 8% { opacity: 1; }
+  45% { transform: translate(calc(var(--dx) * .55px), calc(var(--up) * -1px)) scale(1); animation-timing-function: ease-in; }
+  100% { transform: translate(calc(var(--dx) * 1px), calc(var(--fall) * 1px)) scale(.8); opacity: 0; } }
+@keyframes d-fall { 0% { transform: translate(0, -4px) scaleY(.6); opacity: 0; } 15% { transform: translate(0, 0) scaleY(1.1); opacity: 1; animation-timing-function: ease-in; }
+  85% { opacity: 1; } 100% { transform: translate(calc(var(--dx) * 1px), calc(var(--fall) * 1px)) scaleY(1.3); opacity: 0; } }
+.run .dp { animation: d-arc calc(var(--t) / var(--sp)) infinite; animation-delay: var(--dl); }
+.run .dp.fall { animation-name: d-fall; }
 .run .cf[data-k=c-hue] { background: linear-gradient(90deg, rgba(255,0,128,.16), rgba(0,200,255,.12), rgba(120,255,0,.12)); }
 """
 
@@ -414,6 +455,43 @@ apply();
 """
 
 
+def wave_svg(rgb: str, alpha: float, w: int, h: int) -> str:
+    """A tile of a sine-wave surface (filled below) in this colour, as a CSS url()."""
+    import urllib.parse
+    q = w // 4
+    d = f"M0 {h * .5:.1f} Q {q} 0 {2 * q} {h * .5:.1f} T {w} {h * .5:.1f} V {h} H 0 Z"
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}"><path d="{d}" fill="rgba({rgb},{alpha})"/></svg>'
+    return "url('data:image/svg+xml," + urllib.parse.quote(svg) + "')"
+
+
+def ice_svg(seed: int) -> str:
+    """Ice crystals (branching strokes) along the right and top edges, as a CSS url()."""
+    import math
+    import random
+    import urllib.parse
+    rnd = random.Random(seed)
+    paths = []
+    for _ in range(16):
+        x, y = rnd.choice([(rnd.uniform(250, 300), rnd.uniform(0, 100)), (rnd.uniform(80, 300), rnd.uniform(0, 14)), (rnd.uniform(120, 300), rnd.uniform(86, 100))])
+        r = rnd.uniform(6, 16)
+        a0 = rnd.uniform(0, math.pi / 3)
+        for k in range(6):
+            a = a0 + k * math.pi / 3
+            ex, ey = x + r * math.cos(a), y + r * math.sin(a)
+            paths.append(f"M{x:.1f} {y:.1f}L{ex:.1f} {ey:.1f}")
+            for f in (.45, .7):
+                bx, by = x + r * f * math.cos(a), y + r * f * math.sin(a)
+                for side in (-1, 1):
+                    b = a + side * math.pi / 4
+                    paths.append(f"M{bx:.1f} {by:.1f}L{bx + r * .28 * math.cos(b):.1f} {by + r * .28 * math.sin(b):.1f}")
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100" viewBox="0 0 300 100">'
+           f'<path d="{"".join(paths)}" stroke="rgba(230,248,255,.85)" stroke-width="1" fill="none" stroke-linecap="round"/></svg>')
+    return "url('data:image/svg+xml," + urllib.parse.quote(svg) + "')"
+
+
+FLAKES = [(70, 11, 8, 0, 4.2), (130, 9, -10, 1.3, 5.0), (190, 13, 6, .6, 4.6), (250, 10, -6, 2.1, 5.4), (310, 8, 10, 3.0, 4.8), (360, 12, -8, .3, 5.2)]
+
+
 def band_of(value: float, bands: list) -> tuple[int, str, str]:
     for i, (upto, name, rgb) in enumerate(bands):
         if value <= upto:
@@ -439,6 +517,8 @@ def part_css() -> str:
     sel = {"sh": ".sh", "g": ".g", "h": ".h", "ic": ".ic", "cf": ".cf"}
     for r, parts in R.items():
         for p, spec in parts.items():
+            if p == "dp":
+                continue
             kf, sec = spec[0], spec[1]
             ease = spec[2] if len(spec) > 2 else "ease-in-out"
             out.append(f".run[data-r={r}] {sel[p]} {{ animation: {kf} calc({sec}s / var(--sp)) {ease} infinite; }}")
@@ -472,6 +552,9 @@ def banner(d: tuple) -> str:
         side = '<div class="bars">' + "".join(
             f'<span class="{"low" if v < 15 else ""}" style="height:{max(8, v)}%;color:rgb({c})"></span>' for v, c in zip(extra[1], cols)) + "</div>"
     style = f"--c:{rgb}"
+    if R[r].get("cf", ("",))[0] == "c-wave" and not (extra and extra[0] in ("fill",)) and r != "level-wave":
+        style += ";--lvl:" + {"flood": "28%", "drum": "40%", "drum-fast": "38%"}.get(r, "30%")
+        attrs += " data-fill"
     if attrs.startswith(" data-fill style="):
         style += ";" + attrs.split('style="')[1].rstrip('"')
         attrs = " data-fill"
@@ -479,8 +562,20 @@ def banner(d: tuple) -> str:
     parts = R[r]
     k = lambda part: f' data-k="{parts[part][0]}"' if part in parts else ""  # noqa: E731
     cf_static = ' style="background-color:rgba(var(--c),.08)"' if "cf" in parts and parts["cf"][0] in ("c-tv",) else ""
+    drops = ""
+    if "dp" in parts:
+        kind = parts["dp"]
+        fall = " fall" if kind in ("leak", "ink") else ""
+        drops = "".join(f'<i class="dp{fall}" style="--dx:{dx};--up:{up};--fall:{f};--dl:{dl}s;--t:{t}s"></i>' for dx, up, f, dl, t in DROPS[kind])
+    if parts.get("cf", ("",))[0] == "c-wave":
+        style += {"drum": ";--wvt:1.6s", "drum-fast": ";--wvt:.7s", "flood": ";--wvt:4s", "tank": ";--wvt:5s"}.get(r, "")
+        style += f";--waveA:{wave_svg(rgb, .34, 180, 12)};--waveB:{wave_svg(rgb, .22, 130, 9)}"
+    if parts.get("cf", ("",))[0] == "c-frost":
+        style += f";--ice:{ice_svg(len(name))}"
+        drops += "".join(f'<span class="fk mdi mdi-snowflake" style="left:{x}px;--sz:{sz}px;--dr:{dr};--dl:{dl}s;--t:{t}s"></span>'
+                         for x, sz, dr, dl, t in FLAKES)
     return (f'<div class="cell"><div class="bn" data-r="{r}" data-p="{p}"{attrs} style="{style}" title="Tap to play it again">'
-            f'<i class="cf"{k("cf")}{cf_static}></i>'
+            f'<i class="cf"{k("cf")}{cf_static}></i>{drops}'
             f'<div class="sh"><i class="h"{k("h")}></i><i class="g"{k("g")}></i><span class="ic mdi mdi-{icon}"></span></div>'
             f'<div class="tx"><div class="bd"></div><div class="ms">{html.escape(msg)}</div><div class="sc">{html.escape(sec)}</div></div>'
             f'{side}<div class="x mdi mdi-close"></div>{inner}</div>'
