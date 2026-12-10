@@ -326,9 +326,10 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 /* Shoot: a band of light that shoots across now and then (a pulse) */
 @keyframes c-shoot { 0% { background-position: -150% 0; } 100% { background-position: 250% 0; } }
 .run .cf[data-k=c-shoot] { background: linear-gradient(105deg, transparent 35%, rgba(var(--c), calc(.12 + .14 * var(--i))) 50%, transparent 65%) 0 0 / 60% 100% no-repeat; }
-/* Flow: a gradient that keeps flowing to the right, with no start or end */
-@keyframes c-flowgrad { from { background-position: 0 0; } to { background-position: 200% 0; } }
-.run .cf[data-k=c-flowgrad] { background: repeating-linear-gradient(90deg, rgba(var(--c), .03) 0%, rgba(var(--c), calc(.12 + .12 * var(--i))) 25%, rgba(var(--c), .03) 50%) 0 0 / 200% 100%; }
+/* Flow: a gradient that keeps flowing, with no start or end. --fd: 1 = left to right (away from the icon, the
+   default), -1 = right to left (towards it) */
+@keyframes c-flowgrad { from { background-position: 0 0; } to { background-position: calc(360px * var(--fd, 1)) 0; } }
+.run .cf[data-k=c-flowgrad] { background: linear-gradient(90deg, rgba(var(--c), .03), rgba(var(--c), calc(.12 + .12 * var(--i))) 50%, rgba(var(--c), .03)) 0 0 / 360px 100% repeat-x; }
 @keyframes c-flow { from { background-position: 0 100%; } to { background-position: 60px 100%; } }
 .run .cf[data-k=c-flow] { background: repeating-linear-gradient(90deg, rgba(var(--c), 0) 0 18px, rgba(var(--c), calc(.5 + .4 * var(--i))) 18px 30px, rgba(var(--c), 0) 30px 60px) 0 100% / 100% 3px no-repeat; }
 @keyframes c-stripes { from { background-position: 0 0; } to { background-position: 0 24px; } }
@@ -426,7 +427,7 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 
 JS = r"""
 const $ = (s) => document.querySelectorAll(s);
-const ctl = { run: 'first', prio: 'auto', scheme: 'dark' };
+const ctl = { run: 'first', prio: 'auto', scheme: 'dark', flow: '1' };
 const INT = { critical: 1, warning: .75, info: .5, low: .35 };
 const SPD = { critical: 1.2, warning: 1, info: .85, low: .7 };
 let timers = [];
@@ -434,6 +435,7 @@ const visible = new Set(), seen = new Set();
 function play(b) { b.classList.remove('run'); void b.offsetWidth; b.classList.add('run'); seen.add(b); timers.push(setTimeout(() => b.classList.remove('run'), 2000)); }
 function apply() {
   document.body.classList.toggle('light', ctl.scheme === 'light');
+  document.body.style.setProperty('--fd', ctl.flow);
   timers.forEach(clearTimeout); timers = []; seen.clear();
   for (const b of $('.bn')) {
     const p = ctl.prio === 'auto' ? b.dataset.p : ctl.prio;
@@ -596,6 +598,7 @@ def build() -> str:
 <div class="top"><h1>Animated banner designs ({len(D)})</h1>
 <label>Animate <select data-c="run"><option value="first">First 2 seconds (default)</option><option value="always">Always</option><option value="off">Off</option></select></label>
 <label>Priority <select data-c="prio"><option value="auto">Each design's own</option><option value="critical">Critical</option><option value="warning">Warning</option><option value="info">Information</option><option value="low">Low</option></select></label>
+<label>Flow <select data-c="flow"><option value="1">Left to right (default)</option><option value="-1">Right to left</option></select></label>
 <label>Theme <select data-c="scheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
 <button class="go" id="replay">▶ Play again</button></div>
 <div class="note">With "First 2 seconds", each banner plays when it scrolls into view, as it would when it appears on a
