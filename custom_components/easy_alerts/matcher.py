@@ -252,6 +252,7 @@ class Matcher:
 
     # ── Announcements and pushes ──────────────────────────────────────────────────────────────────────────
     def _fire_actions(self, w: engine.World, new: dict[str, dict[str, list[str] | None]]) -> None:
+        done: set[tuple[str, str]] = set()  # an alert in several profiles (included ones): its push goes once
         for name, res in new.items():
             conf = self.hub.effective(name) if name in self.hub.profiles else {}
             alerts = conf.get("alerts") or []
@@ -266,6 +267,10 @@ class Matcher:
                 if old is None and k in before:
                     old = []  # was checked by the screens before
                 for eid in ids:
+                    sig = (json.dumps(a, sort_keys=True, default=str), eid)
+                    if sig in done:
+                        continue
+                    done.add(sig)
                     if eid in (old or []):
                         continue
                     one = {**a, "entity": eid}

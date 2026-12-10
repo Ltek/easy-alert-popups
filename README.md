@@ -284,15 +284,12 @@ for them, and the results are the same on every screen. That includes:
 Only who sees an alert (`visible_to`, per login) is still applied by each screen. Cards without a profile check
 their own alerts, as before; import them (below) to have them checked by Home Assistant.
 
-### Several profiles in one card
+### Profiles that include other profiles
 
-```yaml
-type: custom:easy-alert-card
-profiles: [safety, notifications]
-```
-
-The card shows the alerts of all of them, in that order, with the first one's look. In the dashboard's card editor,
-tick the profiles and order them with ▲ ▼.
+A profile's **Includes** (Profiles → a profile) adds other profiles' alerts after its own, in the order you set: for
+example a "tablet" profile that includes "safety" and "notifications". The card stays `profile: tablet`; change
+what the tablet shows on this page. An alert in more than one included profile shows, and pushes, once. A profile
+that doesn't set its own look takes the first included one's.
 
 ### Kept by Home Assistant
 

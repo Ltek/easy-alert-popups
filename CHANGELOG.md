@@ -1,9 +1,15 @@
 # Changelog
 
+## v2026.12.10.25
+
+- **Profiles can include other profiles** (Profiles → a profile → Includes): their alerts after its own, in the order you set, put together by Home Assistant. The card stays `profile: <name>` and only displays it; what a screen shows is changed on the page. An alert in more than one included profile shows, and pushes, once; a profile without its own look takes the first included one's. Renaming or deleting a profile updates the ones that include it.
+- The card takes one profile again (the card-side `profiles: [..]` of the previous version is gone; it was never published on its own). Its editor: a profile picker and a link to edit it.
+- Easy Alert Card **v2026.12.10.89**.
+
 ## v2026.12.10.24
 
 - **History, persistent latches and trigger snapshots are kept by Home Assistant** for profiles (they were each browser's own): the same on every screen, after a reload or on a new device, and in backups. Recorded once when an alert starts; a persistent alert stays latched until dismissed on any screen; Clear history clears it everywhere.
-- **Several profiles in one card:** `profiles: [safety, notifications]` shows their alerts together, in that order (the first one's look); each alert's rule set comes from its own profile. The dashboard's card editor: tick the profiles, order them with ▲ ▼.
+- Several profiles in one card (`profiles: [..]` on the card): replaced in the next version by profiles that include other profiles, on the server.
 - **Rule Sets and Themes libraries** (new tabs): shared by every profile, edited with the card's own rule set and theme editors, each showing which profiles use it. Profiles' own rule sets and themes moved in by themselves (a different one with a used id gets a new id; its alerts follow). The profile editor edits the same libraries.
 - Deleting a profile also deletes its history and latches.
 - Easy Alert Card **v2026.12.10.88**.

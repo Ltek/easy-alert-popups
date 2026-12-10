@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.10.24
+// Version: v2026.12.10.25
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -495,6 +495,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const pr = Object.entries(this._state.profiles || {}).sort(([a], [b]) => a.localeCompare(b));
     const desc = (c) => {
       const n = (c.alerts || []).length, parts = [`${n} alert${n === 1 ? "" : "s"}`];
+      if ((c.includes || []).length) parts.push(`includes ${c.includes.join(", ")}`);
       if ((c.rule_sets || []).length) parts.push(`${c.rule_sets.length} rule set${c.rule_sets.length === 1 ? "" : "s"}`);
       if (c.overlay_mode) parts.push(c.overlay_content === "card" ? "popups" : "banners");
       if (c.theme) parts.push(`theme ${c.theme}`);
@@ -599,6 +600,12 @@ class EasyAlertPopupsPanel extends HTMLElement {
             <pre class="code" id="pcode">type: custom:easy-alert-card
 profile: ${esc(e.name || "wall")}</pre>
           </section>
+          <section class="grp">
+            <h4>Includes</h4>
+            <div class="hint">Other profiles whose alerts this one shows too, after its own, in this order. Change one of
+              them and every profile including it follows; an alert in more than one shows (and pushes) once.</div>
+            ${this._includesHtml()}
+          </section>
           <section class="grp"><h4>Alerts and look</h4><div id="pe-ed"></div></section>
         </div>
         <div class="side">
@@ -609,10 +616,23 @@ profile: ${esc(e.name || "wall")}</pre>
       </div>`;
   }
 
+  _includesHtml() {
+    const e = this._pe, inc = e.includes || [];
+    const others = Object.keys(this._state.profiles || {}).filter((n) => n !== e.old_name && n !== e.name).sort();
+    const all = [...inc.filter((n) => others.includes(n)), ...others.filter((n) => !inc.includes(n))];
+    if (!all.length) return `<div class="muted">No other profiles yet.</div>`;
+    return `<div class="incl">${all.map((n) => { const i = inc.indexOf(n); return `
+      <label class="check"><input type="checkbox" data-inc="${esc(n)}" ${i >= 0 ? "checked" : ""}> ${esc(n)}
+        ${i >= 0 && inc.length > 1 ? `<span class="incmv"><button class="btn small" data-act="inc-mv" data-v="${esc(n)}" data-d="-1" ${i === 0 ? "disabled" : ""}>▲</button>
+          <button class="btn small" data-act="inc-mv" data-v="${esc(n)}" data-d="1" ${i === inc.length - 1 ? "disabled" : ""}>▼</button></span>` : ""}</label>`; }).join("")}</div>`;
+  }
+
   async _openProfile(name, cfg) {
     const conf = { type: "custom:easy-alert-card", ...(cfg || { alerts: [] }) };
     delete conf.profile;
-    this._pe = { old_name: cfg ? name : null, name: name || "", config: conf, dirty: !cfg, el: null, pv: null, err: "" };
+    const includes = Array.isArray(conf.includes) ? conf.includes.map(String) : [];
+    delete conf.includes;
+    this._pe = { old_name: cfg ? name : null, name: name || "", config: conf, includes, dirty: !cfg, el: null, pv: null, err: "" };
     const pe = this._pe;
     this._render();
     try {
@@ -658,6 +678,7 @@ profile: ${esc(e.name || "wall")}</pre>
   async _profileSave() {
     const pe = this._pe;
     const config = { ...pe.config }; delete config.type; delete config.profile;
+    config.includes = pe.includes || [];
     try {
       const r = await this._ws({ type: `${DOMAIN}/admin/profile_save`, name: pe.name, old_name: pe.old_name, config });
       pe.old_name = r.name; pe.name = r.name; pe.dirty = false;
@@ -1047,6 +1068,11 @@ data:
     }
     if (act === "ban-copy") { try { await navigator.clipboard.writeText(this._bannerYaml()); this._toast("Copied."); } catch (_) { this._toast("Couldn't copy: select the text instead.", true); } return; }
     if (act === "lib-save") { await this._saveLibrary(); return; }
+    if (act === "inc-mv" && this._pe) {
+      const l = this._pe.includes, i = l.indexOf(v), j = i + Number(b.dataset.d);
+      if (i >= 0 && j >= 0 && j < l.length) { [l[i], l[j]] = [l[j], l[i]]; this._pe.dirty = true; this._render(); }
+      return;
+    }
     if (act === "prof-new") { this._openProfile("", null); return; }
     if (act === "imp-scan") { this._importScan(); return; }
     if (act === "imp-close") { this._imp = null; this._render(); return; }
@@ -1161,6 +1187,12 @@ data:
 
   async _onChange(ev) {
     const t = ev.target;
+    if (t.dataset.inc != null && this._pe) {
+      const l = this._pe.includes ||= [];
+      if (t.checked && !l.includes(t.dataset.inc)) l.push(t.dataset.inc);
+      if (!t.checked) this._pe.includes = l.filter((n) => n !== t.dataset.inc);
+      this._pe.dirty = true; this._render(); return;
+    }
     if (t.dataset.devack) {
       const k = t.dataset.devack, val = t.value === "" ? null : (k === "ack_cycle" ? Number(t.value) : t.value);
       try { await this._ws({ type: `${DOMAIN}/admin/device_ack`, device_id: t.dataset.v, [k]: val }); this._toast("Saved for that device."); }
@@ -1365,6 +1397,9 @@ const STYLE = `
   .small-in.tiny { width: 64px; }
   .libuse { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--ltek-sp-4); }
   .chip { font-size: var(--ltek-fs-small); border: 1px solid var(--eap-c-line); border-radius: 999px; padding: 3px 10px; }
+  .incl { display: flex; flex-direction: column; gap: 4px; }
+  .incmv { margin-left: auto; display: inline-flex; gap: 4px; }
+  .incl .check { display: flex; align-items: center; gap: 8px; }
 `;
 
 if (!customElements.get("easy-alerts-panel")) customElements.define("easy-alerts-panel", EasyAlertPopupsPanel);

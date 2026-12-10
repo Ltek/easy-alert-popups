@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from collections import deque
+import json
 from dataclasses import dataclass, field
 import time
 from typing import Any
@@ -359,10 +360,38 @@ class Hub:
         return {**{k: v for k, v in conf.items() if k not in LOOK_KEYS}, "overlay_banner": bname}
 
     # ── The rule set and theme libraries ──────────────────────────────────────────────────────────────────
-    def effective(self, name: str) -> dict[str, Any]:
-        """A profile as the screens and the checks see it: with every library rule set and theme."""
+    def _alerts_with_includes(self, name: str, seen: set[str]) -> list[dict[str, Any]]:
+        """A profile's own alerts, then each included profile's (in order, theirs included too); one that's the same
+        as an earlier one shows once. A profile can't include itself, however deep."""
+        if name in seen or name not in self.profiles:
+            return []
+        seen = seen | {name}
+        p = self.profiles[name]
+        out = [a for a in p.get("alerts") or [] if isinstance(a, dict)]
+        for inc in p.get("includes") or []:
+            out += self._alerts_with_includes(str(inc), seen)
+        uniq, sigs = [], set()
+        for a in out:
+            sig = json.dumps(a, sort_keys=True, default=str)
+            if sig not in sigs:
+                sigs.add(sig)
+                uniq.append(a)
+        return uniq
+
+    def effective(self, name: str, includes: bool = True) -> dict[str, Any]:
+        """A profile as the screens and the checks see it: with every library rule set and theme, and (includes) the
+        alerts of the profiles it includes. Its own settings win; what it doesn't set comes from the first included
+        profile (its look, a stack of other profiles takes the first's)."""
         p = self.profiles.get(name) or {}
-        return {**p, "rule_sets": [dict(r) for r in self.rule_sets], "custom_themes": dict(self.themes)}
+        base: dict[str, Any] = {}
+        if includes:
+            first = next((str(i) for i in p.get("includes") or [] if str(i) in self.profiles and str(i) != name), None)
+            if first:
+                base = {k: v for k, v in self.effective(first, includes=False).items() if k not in ("alerts", "includes")}
+        out = {**base, **p, "rule_sets": [dict(r) for r in self.rule_sets], "custom_themes": dict(self.themes)}
+        if includes:
+            out["alerts"] = self._alerts_with_includes(name, set())
+        return out
 
     def effective_profiles(self) -> dict[str, dict[str, Any]]:
         return {k: self.effective(k) for k in self.profiles}
@@ -373,7 +402,7 @@ class Hub:
         for n, p in self.profiles.items():
             if n == but:
                 continue
-            alerts = [a for a in p.get("alerts") or [] if isinstance(a, dict)]
+            alerts = [a for a in p.get("alerts") or [] if isinstance(a, dict)]  # its own (an included one counts there)
             if kind == "rule_set" and any(str(a.get("rule_set")) == rid for a in alerts):
                 out.append(n)
             if kind == "theme" and (any(a.get("theme") == rid for a in alerts) or rid in (p.get("theme_associations") or {})):
@@ -445,6 +474,9 @@ class Hub:
             self.profiles.pop(name, None)
             for kept in (self.history, self.latched, self.triggers):
                 kept.pop(name, None)
+            for p in self.profiles.values():  # no longer included anywhere
+                if name in (p.get("includes") or []):
+                    p["includes"] = [i for i in p["includes"] if i != name]
         else:
             body = {k: v for k, v in conf.items() if k not in ("type", "profile")}
             self.profiles[name] = self._look_to_library(name, self._to_libraries(name, body, clash))

@@ -1011,3 +1011,47 @@ async def test_rule_set_and_theme_libraries(hass: HomeAssistant, hass_ws_client,
     assert (await client.receive_json())["error"]["code"] == "bad_ids"
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/library_save", "rule_sets": [edited], "themes": {}})
     assert (await client.receive_json())["success"] and [r["id"] for r in hub.rule_sets] == ["leak"] and hub.themes == {}
+
+
+async def test_profile_includes(hass: HomeAssistant, hass_ws_client) -> None:
+    """A profile can include other profiles: their alerts after its own (the same alert once), its look or the first
+    included one's; checked as one profile; a push for an alert in several goes once; renames and deletes follow."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    hass.states.async_set("binary_sensor.leak", "off")
+    hass.states.async_set("binary_sensor.door", "off")
+    await hass.async_block_till_done()
+    pushes: list[Any] = []
+    hass.services.async_register("notify", "mobile_app_s23", lambda c: pushes.append(c))
+    leak = {"entity": "binary_sensor.leak", "state": "on", "message": "Leak", "push_notify": True, "push_notify_service": "mobile_app_s23"}
+    door = {"entity": "binary_sensor.door", "state": "on", "message": "Door"}
+    client = await hass_ws_client(hass)
+
+    async def save(name: str, config: dict, old: str | None = None) -> dict:
+        await client.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": name, "old_name": old, "config": config})
+        return await client.receive_json()
+
+    assert (await save("safety", {"alerts": [leak], "cycle_interval": 7}))["success"]
+    assert (await save("doors", {"alerts": [door, leak]}))["success"]
+    assert (await save("tablet", {"alerts": [], "includes": ["safety", "doors", "nope"]}))["success"]
+    assert hub.profiles["tablet"]["includes"] == ["safety", "doors"], "unknown ones dropped"
+    eff = hub.effective("tablet")
+    assert [a["message"] for a in eff["alerts"]] == ["Leak", "Door"], "in order; the same alert once"
+    assert eff["cycle_interval"] == 7, "the first included one's look"
+    assert (await save("tablet", {"alerts": [], "includes": ["tablet"]}, old="tablet"))["error"]["code"] == "bad_includes"
+    # the editor gets a profile's own alerts; screens get it with its includes
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
+    assert (await client.receive_json())["result"]["profiles"]["tablet"]["alerts"] == []
+    _, hello = await _ws(hass, hass_ws_client, device_id="d", device_name="tab")
+    assert [a["message"] for a in hello["profiles"]["tablet"]["alerts"]] == ["Leak", "Door"]
+    # checked as one; the leak is in three profiles: one push
+    hass.states.async_set("binary_sensor.leak", "on")
+    await _tick(hass)
+    await hass.async_block_till_done()
+    assert hub.matcher.results["tablet"] == {"0": ["binary_sensor.leak"], "1": []}
+    assert len(pushes) == 1, "an alert in several profiles: its push goes once"
+    # renamed: the ones including it follow; deleted: dropped from them
+    assert (await save("safe", {"alerts": [leak]}, old="safety"))["success"]
+    assert hub.profiles["tablet"]["includes"] == ["safe", "doors"]
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_delete", "name": "doors"})
+    assert (await client.receive_json())["success"] and hub.profiles["tablet"]["includes"] == ["safe"]

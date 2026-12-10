@@ -47,7 +47,8 @@ def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         "card_source": "bundled" if fe.get("card_url") else "separate",
         "stale_card": dict(issue.translation_placeholders or {}) if issue else None,
         "popups": hub.named,
-        "profiles": hub.effective_profiles(),
+        # for the profile editor: its own alerts (and includes), with the libraries; screens get them with includes
+        "profiles": {k: hub.effective(k, includes=False) for k in hub.profiles},
         "rule_sets": hub.rule_sets, "themes": hub.themes,
         "uses": {"rule_sets": {str(r["id"]): hub._uses("rule_set", str(r["id"])) for r in hub.rule_sets},  # noqa: SLF001
                  "themes": {k: hub._uses("theme", k) for k in hub.themes}},  # noqa: SLF001
@@ -214,8 +215,19 @@ def ws_profile_save(hass: HomeAssistant, connection: websocket_api.ActiveConnect
     if size > _PROFILE_MAX:
         connection.send_error(msg["id"], "too_big", "These settings are too large to save.")
         return
+    inc = msg["config"].get("includes")
+    if inc is not None:
+        if not isinstance(inc, list) or name in [str(i) for i in inc]:
+            connection.send_error(msg["id"], "bad_includes", "A profile can't include itself.")
+            return
+        msg["config"]["includes"] = [str(i) for i in dict.fromkeys(inc) if str(i) in hub.profiles] or None
+        if not msg["config"]["includes"]:
+            msg["config"].pop("includes")
     if old and old != name:
         hub.profiles.pop(old, None)
+        for p in hub.profiles.values():  # renamed: profiles that included it follow
+            if old in (p.get("includes") or []):
+                p["includes"] = [name if i == old else i for i in p["includes"]]
     hub.set_profile(name, msg["config"], clash="update")  # the editor shows the libraries: its edits are theirs
     connection.send_result(msg["id"], {"name": name})
 
