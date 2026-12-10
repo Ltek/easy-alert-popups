@@ -6,8 +6,9 @@ _atcAlertMatches): which entities each alert of a profile matches now. Screens g
 scanning every entity themselves. The card stays the reference: tests/test_engine.py checks both give the same
 answers on the same cases (tests/fixtures/parity.json, written by the card's own engine).
 
-Not checked here (None for that alert: the screen checks it, as before): rule sets that watch notifications, and
-alerts with templates ({{ }} / {% %}) in them. visible_to is per login, so the screen applies it.
+Not checked here (None for that alert: the screen checks it, as before): alerts with templates ({{ }} / {% %})
+when there's no template renderer, and notification rule sets when there are no notifications to look at.
+visible_to is per login, so the screen applies it.
 """
 
 from __future__ import annotations
@@ -38,9 +39,13 @@ class World:
 
     def __init__(self, states: dict[str, Any], now: datetime, meta: Callable[[str], dict | None],
                  device_area: Callable[[str], str | None], area: Callable[[str], dict | None],
-                 floor_name: Callable[[str], str | None]) -> None:
+                 floor_name: Callable[[str], str | None], notifications: dict[str, Any] | None = None,
+                 dest_index: dict | None = None, render: Callable[[str], str | None] | None = None) -> None:
         self.states, self.now, self.meta = states, now, meta
         self.device_area, self.area, self.floor_name = device_area, area, floor_name
+        self.notifications = notifications  # notification.* entries (notify_tracker), None = not known here
+        self.dest_index = dest_index or {"alias": {}, "mobile": set()}
+        self.render = render  # renders a template text (Home Assistant's), None = not here
 
     def now_ms(self) -> float:
         return self.now.timestamp() * 1000
@@ -224,6 +229,25 @@ def compile_rule(rule: dict, w: World) -> Callable[[list[str]], bool]:
         return lambda _v: False
     values = rule.get("values")
     raw = values if isinstance(values, list) and values else [rule.get("value")]
+    if any(_is_tpl(v) for v in raw) or _is_tpl(rule.get("value2")):
+        # Template values: rendered by Home Assistant on each check, compiled once per rendered result
+        memo: dict[str, Callable[[list[str]], bool]] = {}
+
+        def run_tpl(vals: list[str]) -> bool:
+            def res(v: Any) -> Any:
+                return (w.render(v) if w.render else None) if _is_tpl(v) else v
+            r = {**rule, "values": [res(v) for v in values] if isinstance(values, list) else None,
+                 "value": res(rule.get("value")), "value2": res(rule.get("value2"))}
+            if any(v is None and _is_tpl(o) for v, o in zip([*(r["values"] or []), r["value"], r["value2"]],
+                                                              [*(values if isinstance(values, list) else []), rule.get("value"), rule.get("value2")], strict=False)):
+                return False  # not renderable
+            key = js_json([r["values"], r["value"], r["value2"]])
+            if key not in memo:
+                if len(memo) > 20:
+                    memo.clear()
+                memo[key] = compile_rule(r, w)
+            return memo[key](vals)
+        return run_tpl
     op0 = rule["op"]
     negated = op0 in NEGATED
     op = NEGATED.get(op0, op0)
@@ -331,10 +355,31 @@ def lookup_rule_set(ref: Any, rule_sets: Any) -> Any:
     return MISSING
 
 
+def destination_matches(w: World, wanted: list[str], sent_to: list[str]) -> bool:
+    """A notification that went to sent_to reached one of wanted (a phone by its service or its notify entity, any
+    phone with mobile_app, the bell with persistent)."""
+    idx = w.dest_index
+    for x in wanted:
+        if x == "persistent":
+            if "persistent" in sent_to:
+                return True
+            continue
+        if x == "mobile_app":
+            if any(d in idx["mobile"] or d.startswith("notify.mobile_app_") for d in sent_to):
+                return True
+            continue
+        i = x if "." in x else f"notify.{x}"
+        aliases = idx["alias"].get(i) or {i}
+        if any(d in aliases for d in sent_to):
+            return True
+    return False
+
+
 def compile_rule_set(d: Any, w: World) -> Callable[[str, Any], bool]:
-    """A rule set as (entity id, state) → bool, for entity rule sets (notification sets: never, here)."""
+    """A rule set as (entity id, state) → bool. A notification set matches notification entries only."""
     d = norm_rule_set(d)
-    if not isinstance(d, dict) or d.get("_missing") or is_notification_set(d) or not isinstance(d.get("groups"), list):
+    notif = is_notification_set(d)
+    if not isinstance(d, dict) or d.get("_missing") or (not isinstance(d.get("groups"), list) and not notif):
         return lambda _e, _s: False
 
     def compile_group(g: dict) -> Callable[[str, Any], bool]:
@@ -354,9 +399,34 @@ def compile_rule_set(d: Any, w: World) -> Callable[[str, Any], bool]:
                   and any(isinstance(r, dict) and r.get("enabled") is not False for r in g["rules"])]
     inc = [compile_group(g) for g in with_rules if g.get("mode") != "exclude"]
     exc = [compile_group(g) for g in with_rules if g.get("mode") == "exclude"]
-    if not inc:
-        return lambda _e, _s: False  # never "every entity in Home Assistant"
-    return lambda eid, es: not is_notification(eid, es) and all(g(eid, es) for g in inc) and not any(g(eid, es) for g in exc)
+
+    def rules_pass(eid: str, es: Any) -> bool:
+        return all(g(eid, es) for g in inc) and not any(g(eid, es) for g in exc)
+
+    if not notif:
+        if not inc:
+            return lambda _e, _s: False  # never "every entity in Home Assistant"
+        return lambda eid, es: not is_notification(eid, es) and rules_pass(eid, es)
+    srcs = d.get("notification_source")
+    sources = {js_str(x) for x in srcs} if isinstance(srcs, list) and srcs else None
+    dsts = d.get("notification_destination")
+    dests = [js_str(x) for x in dsts] if isinstance(dsts, list) and dsts else None
+    merge = d.get("merge_duplicates") is not False
+
+    def notif_pass(eid: str, es: Any) -> bool:
+        if not is_notification(eid, es):
+            return False
+        at = _attrs(es)
+        if merge and at.get("duplicate_of") and (w.notifications or {}).get(at["duplicate_of"]) is not None:
+            return False
+        by = (at.get("all_sent_by") or at.get("sent_by")) if merge else at.get("sent_by")
+        to = (at.get("all_sent_to") or at.get("sent_to")) if merge else at.get("sent_to")
+        if sources and not any(s in sources for s in by or []):
+            return False
+        if dests and not destination_matches(w, dests, to or []):
+            return False
+        return rules_pass(eid, es)
+    return notif_pass
 
 
 def legacy_filter_def(a: dict) -> dict | None:
@@ -419,6 +489,9 @@ def condition_test(value: str, cond: dict, w: World) -> bool:
         trigger = "on"
     if isinstance(trigger, list):
         return value in [js_str(x) for x in trigger]
+    if _is_tpl(trigger) and w.render:
+        r = w.render(trigger)
+        trigger = trigger if r is None else r
     t = js_str(trigger)
     op = COND_OPS.get(cond.get("operator") or "=")
     if not op:
@@ -489,11 +562,14 @@ def time_range_ok(a: dict, w: World) -> bool:
 
 
 # ── Alerts ───────────────────────────────────────────────────────────────────────────────────────────────────
-def supported(alert: dict, rule_set: Any) -> bool:
-    """Checked here, or left to the screen (notification rule sets, templates)."""
-    if is_notification_set(rule_set):
+def supported(alert: dict, rule_set: Any, w: World) -> bool:
+    """Checked here, or left to the screen (notification rule sets without notifications, templates without a
+    renderer)."""
+    if is_notification_set(rule_set) and w.notifications is None:
         return False
-    return not _is_tpl(js_json(alert)) and not (isinstance(rule_set, dict) and _is_tpl(js_json(rule_set)))
+    match_keys = {k: v for k, v in alert.items() if k in ("state", "conditions", "entity", "attribute", "entity_filter")}
+    tpl = _is_tpl(js_json(match_keys)) or (isinstance(rule_set, dict) and _is_tpl(js_json(rule_set)))
+    return not tpl or w.render is not None
 
 
 def alert_matches(w: World, alert: dict, sets: dict) -> list[str]:
@@ -505,9 +581,11 @@ def alert_matches(w: World, alert: dict, sets: dict) -> list[str]:
         lt = compile_cached(legacy, w, sets) if legacy else None
         d = alert.get("_rule_set_def")
         rs = compile_cached(d, w, sets) if d else None
+        wants = is_notification_set(d)
+        pool = (w.notifications or {}) if wants else w.states
         out = []
-        for eid, es in w.states.items():
-            if is_notification(eid, es) or _attrs(es).get("_sample"):
+        for eid, es in pool.items():
+            if is_notification(eid, es) != wants or _attrs(es).get("_sample"):
                 continue
             if lt and not lt(eid, es):
                 continue
@@ -532,7 +610,7 @@ def profile_matches(w: World, conf: dict) -> dict[str, list[str] | None]:
             out[str(i)] = None
             continue
         rs = lookup_rule_set(a.get("rule_set"), rule_sets) if a.get("rule_set") else None
-        if not supported(a, rs):
+        if not supported(a, rs, w):
             out[str(i)] = None
             continue
         alert = {**a, "_rule_set_def": rs} if rs is not None else a
@@ -543,7 +621,7 @@ def profile_matches(w: World, conf: dict) -> dict[str, list[str] | None]:
     return out
 
 
-def world_from_hass(hass: Any) -> World:
+def world_from_hass(hass: Any, notifications: dict[str, Any] | None = None, dest_index: dict | None = None) -> World:
     from homeassistant.helpers import area_registry as ar  # noqa: PLC0415
     from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
     from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
@@ -571,4 +649,60 @@ def world_from_hass(hass: Any) -> World:
         f = floors.async_get_floor(fid) if fid else None
         return f.name if f else None
 
-    return World({s.entity_id: s for s in hass.states.async_all()}, dt_util.now(), meta, device_area, area, floor_name)
+    from homeassistant.helpers.template import Template  # noqa: PLC0415
+
+    cache: dict[str, str | None] = {}
+
+    def render(text: str) -> str | None:
+        if text not in cache:
+            try:
+                cache[text] = str(Template(text, hass).async_render(parse_result=False)).strip()
+            except Exception:  # noqa: BLE001 - a broken template: that rule doesn't match
+                cache[text] = None
+        return cache[text]
+
+    return World({s.entity_id: s for s in hass.states.async_all()}, dt_util.now(), meta, device_area, area, floor_name,
+                 notifications=notifications, dest_index=dest_index, render=render)
+
+
+def dest_index_from_hass(hass: Any) -> dict:
+    """Phones' notify services and entities, so a destination matches either name (as the card's _atcDestIndex)."""
+    from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+    from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+
+    alias: dict[str, set[str]] = {}
+    mobile: set[str] = set()
+    names: dict[str, str] = {}
+    devs = dr.async_get(hass)
+    for e in er.async_get(hass).entities.values():
+        if e.domain != "notify" or e.platform != "mobile_app":
+            continue
+        dev = devs.async_get(e.device_id) if e.device_id else None
+        dn = (dev.name if dev else None) or e.original_name or e.entity_id[7:]
+        svc = "notify.mobile_app_" + re.sub(r"^_+|_+$", "", re.sub(r"[^a-z0-9]+", "_", str(dn).lower()))
+        group = {e.entity_id, svc}
+        for x in group:
+            alias[x] = group
+            names[x] = (dev.name_by_user if dev and dev.name_by_user else None) or dn
+        mobile |= group
+    for svc in hass.services.async_services_for_domain("notify"):
+        if svc.startswith("mobile_app_"):
+            i = f"notify.{svc}"
+            mobile.add(i)
+            if i not in alias:
+                alias[i] = {i}
+                names[i] = svc[11:].replace("_", " ").title()
+    return {"alias": alias, "mobile": mobile, "names": names}
+
+
+def destination_name(hass: Any, idx: dict, d: str) -> str:
+    if d == "persistent":
+        return "Persistent Notification"
+    if d == "mobile_app":
+        return "All mobile devices"
+    if d in idx["names"]:
+        return idx["names"][d]
+    st = hass.states.get(d)
+    if st and st.attributes.get("friendly_name"):
+        return st.attributes["friendly_name"]
+    return re.sub(r"\b\w", lambda m: m.group(0).upper(), d.removeprefix("notify.").replace("_", " "))

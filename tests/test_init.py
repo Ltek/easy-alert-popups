@@ -800,7 +800,7 @@ async def test_alerts_checked_in_home_assistant(hass: HomeAssistant, hass_ws_cli
     hub.set_profile("wall", {"alerts": [{"rule_set": "leak"}, {"rule_set": "n"}],
                              "rule_sets": [leak, {"id": "n", "watch": "notifications", "groups": []}]})
     m = [x for x in got if x["type"] == "matches"][-1]
-    assert m["matches"] == {"wall": {"0": ["binary_sensor.basement_leak"], "1": None}}, "notifications: the screen's"
+    assert m["matches"] == {"wall": {"0": ["binary_sensor.basement_leak"], "1": []}}, "notifications: checked here too"
     n = len(got)
     hass.states.async_set("binary_sensor.kitchen_leak", "on", {"device_class": "moisture"})
     await hass.async_block_till_done()
@@ -821,3 +821,113 @@ async def test_alerts_checked_in_home_assistant(hass: HomeAssistant, hass_ws_cli
     assert not [x for x in got[n:] if x["type"] == "matches"], "no change: nothing sent"
     hub.set_profile("wall", None)
     assert [x for x in got if x["type"] == "matches"][-1]["matches"] == {} or [x for x in got if x["type"] == "matches"][-1].get("full")
+
+
+
+async def _tick(hass: HomeAssistant, seconds: float = 1) -> None:
+    from datetime import timedelta  # noqa: PLC0415
+
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed  # noqa: PLC0415
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
+    await hass.async_block_till_done()
+
+
+async def test_notifications_checked_in_home_assistant(hass: HomeAssistant) -> None:
+    """Notification rule sets: Home Assistant sees every notify call (any login's screens get them), by sender and
+    destination; a notify group's copies are one; the integration's own pushes never count."""
+    from homeassistant.core import Context  # noqa: PLC0415
+
+    assert await async_setup_component(hass, "persistent_notification", {})
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "Kitchen", "d", "tab", got.append))
+    calls: list[Any] = []
+    hass.services.async_register("notify", "mobile_app_s23", lambda c: calls.append(c))
+    hass.services.async_register("notify", "mobile_app_pixel", lambda c: calls.append(c))
+    hub.set_profile("wall", {"alerts": [{"rule_set": "all", "message": "{title}"}, {"rule_set": "s23"}], "rule_sets": [
+        {"id": "all", "watch": "notifications", "groups": [{"mode": "exclude", "match": "any", "rules": [
+            {"field": "notification_text", "op": "contains", "value": "clear_notification"}]}]},
+        {"id": "s23", "watch": "notifications", "notification_destination": ["notify.mobile_app_s23"], "groups": []}]})
+    ctx = Context()
+    hass.bus.async_fire("automation_triggered", {"entity_id": "automation.garage"}, context=ctx)
+    await hass.services.async_call("notify", "mobile_app_pixel", {"title": "Garage", "message": "Open"}, blocking=True, context=ctx)
+    await hass.services.async_call("notify", "mobile_app_s23", {"title": "Garage", "message": "Open"}, blocking=True, context=ctx)
+    await _tick(hass)
+    m = [x for x in got if x["type"] == "matches"][-1]
+    ids = m["matches"]["wall"]["0"]
+    assert len(ids) == 1, "a group's copies are one notification"
+    n = m["notifications"][ids[0]]["attributes"]
+    assert n["title"] == "Garage" and n["sent_by"] == ["automation.garage"]
+    assert sorted(n["sent_to"]) == ["notify.mobile_app_pixel", "notify.mobile_app_s23"]
+    assert m["matches"]["wall"]["1"] == ids, "to the S23 (one of the copies)"
+    # a companion command isn't a notification; a dismissed one is gone for every screen
+    await hass.services.async_call("notify", "mobile_app_s23", {"message": "clear_notification"}, blocking=True)
+    hub.matcher.dismiss_notification(ids[0])
+    await _tick(hass)
+    assert [x for x in got if x["type"] == "matches"][-1]["matches"]["wall"]["0"] == []
+    # persistent notifications too
+    hass.services.async_call  # noqa: B018
+    await hass.services.async_call("persistent_notification", "create", {"message": "Backup failed", "notification_id": "bk"}, blocking=True)
+    await _tick(hass)
+    assert [x for x in got if x["type"] == "matches"][-1]["matches"]["wall"]["0"] == ["notification.persistent_bk"]
+
+
+async def test_on_change_and_actions_in_home_assistant(hass: HomeAssistant, freezer) -> None:
+    """on_change alerts are followed here; a new match sends its announcement and push once (not when snoozed),
+    and the integration's own push isn't a notification for another alert."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    hass.states.async_set("binary_sensor.door", "off", {"friendly_name": "Front Door"})
+    hass.states.async_set("media_player.kitchen", "idle")
+    hass.states.async_set("sensor.mode", "home")
+    await hass.async_block_till_done()
+    pushes: list[Any] = []
+    hass.services.async_register("notify", "mobile_app_s23", lambda c: pushes.append(c))
+    hub.set_profile("wall", {"alerts": [
+        {"entity": "binary_sensor.door", "state": "on", "message": "{name} is {state}", "push_notify": True,
+         "push_notify_service": "notify.mobile_app_s23", "name": "Door"},
+        {"entity": "sensor.mode", "on_change": True, "auto_dismiss_after": 30},
+        {"rule_set": "all"}], "rule_sets": [{"id": "all", "watch": "notifications", "groups": []}]})
+    assert hub.matcher.results["wall"]["0"] == [] and hub.matcher.results["wall"]["1"] == []
+    hass.states.async_set("binary_sensor.door", "on", {"friendly_name": "Front Door"})
+    hass.states.async_set("sensor.mode", "away")
+    await _tick(hass)
+    assert hub.matcher.results["wall"]["0"] == ["binary_sensor.door"]
+    assert hub.matcher.results["wall"]["1"] == ["sensor.mode"], "on_change: active after a change"
+    await hass.async_block_till_done()
+    assert len(pushes) == 1 and pushes[0].data == {"message": "Front Door is on", "title": "Door"}
+    assert hub.matcher.results["wall"]["2"] == [], "our own push isn't a notification"
+    freezer.tick(31)
+    await _tick(hass, 31)
+    assert hub.matcher.results["wall"]["1"] == [], "on_change: gone after auto_dismiss_after"
+    # snoozed: no push the next time
+    hass.states.async_set("binary_sensor.door", "off", {"friendly_name": "Front Door"})
+    await _tick(hass)
+    import time as _t  # noqa: PLC0415
+
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+    hub.sync["snooze"]['binary_sensor.door||||=||"on"'] = (dt_util.utcnow().timestamp() + 600) * 1000
+    hass.states.async_set("binary_sensor.door", "on", {"friendly_name": "Front Door"})
+    await _tick(hass)
+    await hass.async_block_till_done()
+    assert len(pushes) == 1, "snoozed: no push"
+
+
+async def test_templates_checked_in_home_assistant(hass: HomeAssistant) -> None:
+    """Alerts with templates are matched here too, with Home Assistant's own template engine."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    hass.states.async_set("lock.front", "unlocked")
+    hass.states.async_set("input_text.want", "unlocked")
+    hass.states.async_set("sensor.temp", "26")
+    await hass.async_block_till_done()
+    hub.set_profile("t", {"alerts": [
+        {"entity": "lock.front", "state": "{{ states('input_text.want') }}"},
+        {"rule_set": {"groups": [{"mode": "include", "match": "all", "rules": [
+            {"field": "state", "op": "gt", "value": "{{ 20 + 5 }}"}, {"field": "domain", "op": "eq", "value": "sensor"}]}]}},
+        {"entity": "lock.front", "state": "{{ broken("}]})
+    assert hub.matcher.results["t"] == {"0": ["lock.front"], "1": ["sensor.temp"], "2": []}

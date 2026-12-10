@@ -270,9 +270,19 @@ edit it; choose **None** to copy the profile's settings onto that card and edit 
 
 **Checked by Home Assistant:** a profile's alerts are matched by the integration itself, whenever a state changes
 (and once a minute, for time and age rules), and every screen gets the result. Screens no longer scan every entity
-for them, and the results are the same on every screen. Two kinds are still checked on each screen, as before:
-alerts on a rule set that watches notifications, and alerts with a template (`{{ }}`) in them. Cards without a
-profile check their own alerts, as before; import them (below) to have them checked by Home Assistant.
+for them, and the results are the same on every screen. That includes:
+
+- **Notification rule sets:** Home Assistant follows every notify call and persistent notification itself (by
+  sender, destination and text), so a wall tablet's non-admin login sees phone notifications too (in the browser
+  only admins can).
+- **Templates** (`{{ }}`), rendered by Home Assistant's own template engine.
+- **"On change" alerts**, active from a change until `auto_dismiss_after`.
+- **Announcements and phone pushes** (`tts`, `push_notify`): sent once, by Home Assistant, when an alert starts,
+  however many screens are open (or none); not while it's snoozed or dismissed. The integration's own pushes never
+  count as notifications for another alert.
+
+Only who sees an alert (`visible_to`, per login) is still applied by each screen. Cards without a profile check
+their own alerts, as before; import them (below) to have them checked by Home Assistant.
 
 ### Import your existing cards
 

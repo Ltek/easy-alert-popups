@@ -2,8 +2,8 @@
  * Easy Alert Card (Ltek): the card itself (the alert list on a dashboard)
  * Loaded by easy-alert-card.js where it's needed; it takes the shared code from there.
  */
-// Version: v2026.12.10.86
-const { _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
+// Version: v2026.12.10.87
+const { _ATC_SRV, _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
 
 // ---------------------------------------------------------------------------
 // AtcCardProxy — renders any native HA card config inside an alert slide.
@@ -211,7 +211,11 @@ class EasyAlertCard extends LitElement {
     if (this._profileName) {
       this._profileRaw = config;
       const p = globalThis.__easyAlertShared?.profile?.(this._profileName);
-      this._profileSig = JSON.stringify(p);
+      const sig = JSON.stringify(p);
+      // The profile (first) arrived or changed: what's active now is the starting point, not something new (no
+      // sound, announcement or push for alerts that were already on)
+      if (sig !== this._profileSig) this._initialLoadDone = false;
+      this._profileSig = sig;
       this._profileMissing = !p;
       config = p ? { ...p, type: config.type, profile: this._profileName } : { type: config.type, profile: this._profileName, alerts: [] };
       // Each alert's place in the profile: Easy Alerts & Popups checks it and sends the result by this
@@ -1864,7 +1868,10 @@ class EasyAlertCard extends LitElement {
     // A notification alert: clear the notification too (persistent ones in HA,
     // mobile / notify ones from this card's list).
     if (this._isNotificationAlert(alert) && !es.attributes._sample) {
-      _ATC_NOTIFY.dismiss(this._rawHass || this._hass, alert.entity);
+      if (this._profileName && _ATC_SRV.n?.[alert.entity]) { // Home Assistant's: dismissed there, for every screen
+        if (es.attributes.notification_type === "persistent") this._hass.callService?.("persistent_notification", "dismiss", { notification_id: es.attributes.notification_id });
+        else globalThis.__easyAlertShared?.dismissNotification?.(alert.entity);
+      } else _ATC_NOTIFY.dismiss(this._rawHass || this._hass, alert.entity);
     }
     const key = this._snoozeKey(alert);
     this._dismissed.set(key, es.last_changed);
@@ -2132,6 +2139,7 @@ class EasyAlertCard extends LitElement {
 
   _speakAlert(alert) {
     if (!alert.tts) return;
+    if (alert._srv && _ATC_SRV.actions) return; // a profile's alert: Home Assistant announces it, once
     if (this._config?.tts_enabled === false) return;
     if (!this._hass) return;
     // Build message: explicit tts_message > auto-generated from theme + entity name
@@ -2141,7 +2149,7 @@ class EasyAlertCard extends LitElement {
       : this._buildTtsFallback(alert);
     if (!message) return;
     // Notify path (Alexa, mobile, etc.) — takes priority when set
-    const notifyService = alert.tts_notify_service || this._config?.tts_notify_service;
+    const notifyService = String(alert.tts_notify_service || this._config?.tts_notify_service || "").replace(/^notify\./, "");
     if (notifyService) {
       const notifyType = alert.tts_notify_type || this._config?.tts_notify_type || "tts";
       try {
@@ -2171,9 +2179,10 @@ class EasyAlertCard extends LitElement {
 
   _pushNotifyAlert(alert) {
     if (!alert.push_notify) return;
+    if (alert._srv && _ATC_SRV.actions) return; // a profile's alert: Home Assistant sends the push, once
     if (this._config?.push_notify_enabled === false) return;
     if (!this._hass) return;
-    const notifyService = alert.push_notify_service;
+    const notifyService = String(alert.push_notify_service || "").replace(/^notify\./, ""); // "notify.x" or "x"
     if (!notifyService) return;
     const title = alert.push_notify_title
       ? this._resolveMessage({ ...alert, message: alert.push_notify_title })

@@ -17,7 +17,7 @@ _HOW = ["button", "tap_outside", "escape", "timer", "replaced", "action", "snooz
 
 @callback
 def async_register(hass: HomeAssistant) -> None:
-    for cmd in (ws_subscribe, ws_devices, ws_device_label, ws_closed, ws_shape, ws_snooze, ws_sync):
+    for cmd in (ws_subscribe, ws_devices, ws_device_label, ws_closed, ws_shape, ws_snooze, ws_sync, ws_notification_dismiss):
         websocket_api.async_register_command(hass, cmd)
     # Pages still running a card from before the rename send the old command names: they keep working (and the
     # hello tells them a newer card is there, so they reload once)
@@ -60,7 +60,8 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     send({"type": "hello", "enabled": hub.enabled, "version": VERSION, "card_version": hub.card_version,
           "device_label": hub.label(msg["device_id"]), "shapes": hub.shapes, "sync": hub.sync, "profiles": hub.profiles,
           "banners": hub.banners, "acks": hub.acks_for(screen), "ack": hub.ack_settings(msg["device_id"]),
-          "named": hub.named_for_screens(), "matches": hub.matcher.results if hub.matcher else {}})
+          "named": hub.named_for_screens(), "matches": hub.matcher.results if hub.matcher else {},
+          "notifications": hub.matcher.notifications if hub.matcher else {}, "actions": bool(hub.matcher)})
     if hub.enabled:  # an update without a restart: the first page after it refreshes the card's copy and resource
         from .frontend_setup import async_refresh_frontend  # noqa: PLC0415
 
@@ -192,3 +193,13 @@ def ws_sync(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
 def _fire_closed(hass: HomeAssistant, data: dict[str, Any]) -> None:
     hass.bus.async_fire(EVENT_CLOSED, data)
     hass.bus.async_fire(OLD_EVENT_CLOSED, data)
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/notification_dismiss", vol.Required("entity_id"): vol.All(str, vol.Length(max=128))})
+@callback
+def ws_notification_dismiss(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """A screen dismissed a (notify) notification an alert showed: gone for every screen."""
+    hub = _hub(hass)
+    if hub.matcher:
+        hub.matcher.dismiss_notification(msg["entity_id"])
+    connection.send_result(msg["id"])

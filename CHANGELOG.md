@@ -1,5 +1,15 @@
 # Changelog
 
+## v2026.12.10.23
+
+- **Everything a profile's alerts do is now done by Home Assistant:**
+  - **Notification rule sets:** Home Assistant follows every notify call and persistent notification itself (sender, destination, text, a notify group's copies as one, companion commands ignored, tags replaced), so a wall tablet's non-admin login now sees phone notifications (before, only admin screens could).
+  - **Templates** in alerts and rules, with Home Assistant's own template engine.
+  - **"On change" alerts**, active from a change until auto_dismiss_after.
+  - **Announcements and pushes** (tts, push_notify) are sent once by Home Assistant when an alert starts, whatever number of screens are open (even none); not while snoozed or dismissed. Screens no longer send them for profiles. The integration's own pushes never trigger a notification alert.
+- Fixed: a card's push or announcement set as `notify.mobile_app_x` (with notify.) failed.
+- Easy Alert Card **v2026.12.10.87**.
+
 ## v2026.12.10.22
 
 - **A profile's alerts are checked by Home Assistant:** the integration matches them (rules, rule sets, quick filters, conditions, time windows, every field and operator) whenever a state changes, and once a minute for time and age rules, and sends every screen the result. Screens no longer scan every entity for them; every screen shows the same.
