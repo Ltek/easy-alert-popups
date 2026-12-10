@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.10.19
+// Version: v2026.12.10.20
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -257,46 +257,60 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const themes = this._shared()?.themes?.() || [];
     const designs = this._designs(), dfam = {};
     for (const d of designs) (dfam[d.family] ||= []).push(d);
+    const fams = [...Object.keys(dfam), "Classic"];
+    const cur = fams.includes(this._bfam) ? this._bfam : (fams.find((f) => f === "Security") || fams[0]);
     const groups = {};
     for (const t of themes) (groups[t.category] ||= []).push(t);
     const order = ["critical", "warning", "info", "ok", "style", "timer"];
     const label = { critical: "Critical", warning: "Warning", info: "Information", ok: "Success", style: "Style", timer: "Timer" };
+    const pick = (act, id, slot, cap, title) => `
+      <button class="bpick" data-act="${act}" data-v="${esc(id)}" title="${esc(title)}">
+        ${slot}
+        <div class="bcap"><span>${esc(cap)}</span><span class="bcopy">${ICON.plus} Copy to my styles</span></div>
+      </button>`;
+    const presets = cur === "Classic"
+      ? `<div class="muted">The gradient looks banners had before the animated designs.</div>` +
+        order.filter((c) => groups[c]).map((c) => `<h4 class="bgroup">${label[c] || c}</h4><div class="bgrid small">${groups[c].map((t) =>
+          pick("ban-from", t.id, this._bannerSlot({ theme: t.id, message: t.id.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase()), duration: 0 }),
+            t.id.replace(/_/g, " "), "Copy this look to your styles, then edit it")).join("")}</div>`).join("")
+      : designs.length ? `<div class="bgrid small">${(dfam[cur] || []).map((d) =>
+          pick("ban-design", d.id, this._bannerSlot({ design: d.id, message: d.message || d.name, title: d.secondary, priority: d.priority, duration: 0 }),
+            d.name, "Copy this design to your styles, then edit it")).join("")}</div>`
+      : `<div class="muted">Loading the designs…</div>`;
     return `
+      <h3>User Custom Styles</h3>
       <div class="row-head">
-        <div class="muted">Banners you save here are sent from any automation with <code>banner: &lt;name&gt;</code> and a
-          <code>message</code>. Anything else in the action overrides their settings.</div>
+        <div class="muted">Your banners: sent from any automation with <code>banner: &lt;name&gt;</code> and a <code>message</code>,
+          or picked by an alert in a profile. Anything an alert or action sets itself (words, icon, priority) wins.</div>
         <button class="btn primary" data-act="ban-new">${ICON.plus} New banner</button>
       </div>
       ${lib.length ? `<div class="bgrid">${lib.map(([name, b]) => `
         <div class="bcard">
           ${this._bannerSlot({ message: b.message || name, ...b })}
-          <div class="bfoot"><div class="grow"><div class="name">${esc(name)}</div><div class="muted">${esc([b.design ? this._designName(b.design) : b.theme, b.position, b.priority].filter(Boolean).join(" · ") || "default look")}</div></div>
+          <div class="bfoot"><div class="grow"><div class="name">${esc(name)}</div><div class="muted">${esc([b.design ? this._designName(b.design) : b.theme, b.position, b.priority, b.acknowledge ? "until acknowledged" : ""].filter(Boolean).join(" · ") || "default look")}</div></div>
             <button class="btn small" data-act="ban-here" data-v="${esc(name)}" title="Show it on this screen only">Show Preview</button>
             <button class="btn small" data-act="ban-edit" data-v="${esc(name)}">Edit</button></div>
         </div>`).join("")}</div>`
-        : `<div class="empty">No banners yet. Start from a look below, or <button class="btn primary" data-act="ban-new">${ICON.plus} New banner</button></div>`}
-      <h3>Start from a design</h3>
-      <div class="muted">Animated designs: the icon, its glow and the banner move for the first 2 seconds (each banner can
-        change that). Hover one to play it again; pick one to make a banner from it.</div>
-      ${designs.length ? Object.entries(dfam).map(([fam, ds]) => `
-        <h4 class="bgroup">${esc(fam)} (${ds.length})</h4>
-        <div class="bgrid small">${ds.map((d) => `
-          <button class="bpick" data-act="ban-design" data-v="${esc(d.id)}" title="${esc(d.name)}: make a banner with this design">
-            ${this._bannerSlot({ design: d.id, message: d.message || d.name, title: d.secondary, duration: 0 })}
-            <div class="bcap">${esc(d.name)}</div>
-          </button>`).join("")}</div>`).join("") : `<div class="muted">Loading the designs…</div>`}
-      <h3>Classic looks</h3>
-      <div class="muted">The gradient looks banners had before the designs. Pick one to make a banner from it.</div>
-      ${order.filter((c) => groups[c]).map((c) => `
-        <h4 class="bgroup">${label[c] || c}</h4>
-        <div class="bgrid small">${groups[c].map((t) => `
-          <button class="bpick" data-act="ban-from" data-v="${esc(t.id)}" title="Make a banner with this look">
-            ${this._bannerSlot({ theme: t.id, message: t.id.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase()), duration: 0 })}
-          </button>`).join("")}</div>`).join("")}`;
+        : `<div class="empty">No styles of your own yet. Copy a preset below, or <button class="btn primary" data-act="ban-new">${ICON.plus} New banner</button></div>`}
+      <h3>Preset Banner Styles</h3>
+      <div class="muted">Ready-made styles. They can't be changed: copy one to your styles and edit the copy. Animated ones
+        move for the first 2 seconds (each of your styles can change that); point at one to play it again.</div>
+      <div class="ftabs">${fams.map((f) => `<button class="ftab ${f === cur ? "on" : ""}" data-act="ban-fam" data-v="${esc(f)}">${esc(f)}${f === "Classic" ? ` (${themes.length})` : ` (${(dfam[f] || []).length})`}</button>`).join("")}</div>
+      ${presets}`;
+  }
+
+  /** The priority a style starts with: its design's or look's own (a leak is critical, a washer information). */
+  _naturalPriority(b) {
+    const d = b.design && this._designs().find((x) => x.id === b.design);
+    if (d && b.design !== "soft") return d.priority || "info";
+    const t = b.theme && (this._shared()?.themes?.() || []).find((x) => x.id === b.theme);
+    return t && ["critical", "warning", "info", "low"].includes(t.category) ? t.category : "info";
   }
 
   _openBanner(name, b) {
-    this._be = { old_name: b && name ? name : null, name: name || "", b: JSON.parse(JSON.stringify(b || { design: "soft" })), dirty: !(b && name) };
+    const bb = JSON.parse(JSON.stringify(b || { design: "soft" }));
+    if (!bb.priority) bb.priority = this._naturalPriority(bb); // always a real priority, starting from the style's own
+    this._be = { old_name: b && name ? name : null, name: name || "", b: bb, dirty: !(b && name) };
     this._render();
   }
 
@@ -345,7 +359,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
             ${row("Position", sel("position", pos, "Top (default)"))}
             ${row("Edge margin", `${input("margin", "0", "number")}<span class="unit">px</span>`)}
             ${row("Width", `${input("width", "520")}<span class="unit">px</span>`, "At most this wide. A narrow banner in a corner looks like a toast.")}
-            ${row("Priority", sel("priority", PRIORITIES.map((x) => [x, x[0].toUpperCase() + x.slice(1)]), "From the look"), "Sets the badge; a critical banner shows over an open popup at once.")}
+            ${row("Priority", `<select data-bf="priority">${PRIORITIES.map((x) => `<option value="${x}" ${(b.priority || "info") === x ? "selected" : ""}>${x === "info" ? "Information" : x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select>`,
+              "Sets the badge and which banner gives way; a critical one shows over an open popup at once. An alert's own priority wins.")}
             ${row("Closes after", `${input("duration", "8", "number")}<span class="unit">s</span>`, "0 = until closed")}
             <label class="check"><input type="checkbox" data-bf="acknowledge" ${b.acknowledge ? "checked" : ""}> Stays until acknowledged (an Acknowledge button; acknowledged on one screen, gone from all; several wait in turn, critical first)</label>
             ${b.acknowledge ? "" : `<label class="check"><input type="checkbox" data-bf="dismissible" ${b.dismissible !== false ? "checked" : ""}> Can be closed (✕)</label>`}
@@ -365,6 +380,14 @@ class EasyAlertPopupsPanel extends HTMLElement {
       </div>`;
   }
 
+  /** A name for a copy of a preset that isn't taken yet (doorbell, doorbell-2…). */
+  _freeName(base) {
+    const taken = new Set(Object.keys(this._state.banners || {}));
+    let n = String(base).toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 36) || "banner", i = 2;
+    const b = n;
+    while (taken.has(n)) n = `${b}-${i++}`;
+    return n;
+  }
   _bannerShown() { const b = this._be.b; return { ...b, message: b.message || "The washer is done", duration: b.duration ?? 8 }; }
   _bannerYaml() { return `action: ${DOMAIN}.show\ndata:\n  banner: ${this._be.name || "washer-done"}\n  message: ${this._be.b.message || "The washer is done"}`; }
   _bannerRefresh() {
@@ -939,8 +962,13 @@ data:
       this._tab = v; this._edit = null; this._pe = null; this._be = null; this._imp = null; this._render(); if (v !== "popups") this._reload(); return;
     }
     if (act === "ban-new") { this._openBanner("", null); return; }
-    if (act === "ban-from") { this._openBanner("", { theme: v }); return; }
-    if (act === "ban-design") { const d = this._designs().find((x) => x.id === v) || {}; this._openBanner("", { design: v, ...(d.message ? { message: d.message } : {}), ...(d.secondary ? { title: d.secondary } : {}) }); return; }
+    if (act === "ban-from") { this._openBanner("", { theme: v }); this._be.name = this._freeName(v.replace(/_/g, "-")); this._render(); return; }
+    if (act === "ban-design") {
+      const d = this._designs().find((x) => x.id === v) || {};
+      this._openBanner("", { design: v, ...(d.message ? { message: d.message } : {}), ...(d.secondary ? { title: d.secondary } : {}) });
+      this._be.name = this._freeName(v); this._render(); return;
+    }
+    if (act === "ban-fam") { this._bfam = v; this._render(); return; }
     if (act === "ban-edit") { this._openBanner(v, this._state.banners?.[v]); return; }
     if (act === "ban-back") { if (this._be?.dirty && !confirm("Leave without saving?")) return; this._be = null; this._render(); return; }
     if (act === "ban-save") { await this._bannerSave(); this._render(); return; }
@@ -1263,7 +1291,15 @@ const STYLE = `
   .bpick:hover { border-color: var(--ltek-c-accent); }
   .bgroup { margin: var(--ltek-sp-5) 0 var(--ltek-sp-3); font-size: var(--ltek-fs-group); color: var(--ltek-c-accent); }
   .bpv { padding: var(--ltek-sp-5); }
-  .bcap { font-size: var(--ltek-fs-small); opacity: .7; padding: 4px 4px 0; }
+  .bcap { display: flex; justify-content: space-between; gap: 8px; font-size: var(--ltek-fs-small); padding: 4px 4px 0; }
+  .bcap > span:first-child { opacity: .7; }
+  .bcopy { color: var(--ltek-c-accent); opacity: 0; white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; }
+  .bcopy svg { width: 14px; height: 14px; }
+  .bpick:hover .bcopy, .bpick:focus .bcopy { opacity: 1; }
+  .ftabs { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--ltek-sp-4) 0 var(--ltek-sp-4); }
+  .ftab { font: inherit; font-size: var(--ltek-fs-label); padding: 6px 14px; border-radius: 999px; cursor: pointer; color: inherit;
+    background: transparent; border: 1px solid var(--eap-c-line); }
+  .ftab.on { background: var(--ltek-c-accent); border-color: var(--ltek-c-accent); color: var(--ltek-c-on-accent); }
   .small-in.tiny { width: 64px; }
 `;
 

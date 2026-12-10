@@ -180,7 +180,7 @@ D = [
     ("Appliances", "Printer", "printer", AMBER, "paper", "Printing", "3 of 12 pages", None),
     ("Appliances", "Printer ink (colours)", "printer-alert", PINK, "ink", "Ink is low", "Cyan 8 %", ("bars", [8, 54, 71, 33])),
     ("Appliances", "Printer ink (drops)", "water", PURPLE, "ink-drop", "Order ink", "Magenta 5 %", ("bars", [62, 5, 48, 70])),
-    ("Appliances", "Printer ink (black)", "printer", WHITE, "ink", "Black ink low", "11 %", ("bars", [11])),
+    ("Appliances", "Printer ink (black)", "printer", "96,108,120", "ink", "Black ink low", "11 %", ("bars", [11])),
     ("Appliances", "Water pump", "pump", BLUE, "pump", "Pump running", "Well · 2.1 bar", None),
     ("Appliances", "Sprinkler", "sprinkler-variant", BLUE, "spray", "Sprinklers on", "Front lawn · 8 min", None),
     ("Appliances", "Sprinkler (corner)", "sprinkler", TEAL, "spray-corner", "Watering", "Back garden", None),
@@ -392,7 +392,7 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
   85% { opacity: .8; } 100% { transform: translate(calc(var(--dr) * -.5px), 112px) rotate(200deg); opacity: 0; } }
 .run .fk { animation: fk-fall calc(var(--t) / var(--sp)) linear infinite; animation-delay: var(--dl); }
 .fk { animation: none; }
-.bn[data-r=frost-glass] { background: linear-gradient(135deg, rgba(var(--c), .16), rgba(255,255,255,.04)), #1c1f23; }
+.bn[data-r=frost-glass] { background-image: linear-gradient(135deg, rgba(var(--c), .2), rgba(255,255,255,.04)); }
 @keyframes c-path { from { background-position: 0 0; } to { background-position: 40px 0; } }
 .run .cf[data-k=c-path] { background: repeating-linear-gradient(90deg, rgba(var(--c), .35) 0 10px, transparent 10px 20px) 0 85% / 100% 2px no-repeat; }
 @keyframes c-build { from { background-size: 100% 0%; } to { background-size: 100% 100%; } }
@@ -647,9 +647,9 @@ def slug(name: str) -> str:
 
 
 def card_data() -> dict:
-    designs = {"soft": {"n": "Soft (no animation)", "f": "Soft", "r": "soft"}}
+    designs = {"soft": {"n": "Soft (no animation)", "f": "Soft", "r": "soft", "p": "info"}}
     for fam, name, icon, rgb, r, msg, sec, extra in D:
-        d = {"n": name, "f": fam, "i": f"mdi:{icon}", "c": rgb, "r": r, "m": msg, "s": sec}
+        d = {"n": name, "f": fam, "i": f"mdi:{icon}", "c": rgb, "r": r, "m": msg, "s": sec, "p": prio_for(fam, r, extra)}
         if extra and extra[0] == "level":
             d["b"] = [[u, n, c] for u, n, c in extra[3]]
             d["u"], d["v"] = extra[2], extra[1]
@@ -677,7 +677,7 @@ function waveSvg(rgb, a, w, h) {
   return `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><path d="${d}" fill="rgba(${rgb},${a})"/></svg>`)}')`;
 }
 /** The designs to choose from: [{id, name, family, icon, color}] */
-export const designList = () => Object.entries(DESIGNS).map(([id, d]) => ({ id, name: d.n, family: d.f, icon: d.i || "", color: d.c || "", message: d.m || "", secondary: d.s || "" }));
+export const designList = () => Object.entries(DESIGNS).map(([id, d]) => ({ id, name: d.n, family: d.f, icon: d.i || "", color: d.c || "", message: d.m || "", secondary: d.s || "", priority: d.p || "info" }));
 /**
  * A banner in one of the designs. o: { id, icon (HTML, or "" for the design's own), themeIcon, rgb (the colour when the
  * design has none of its own), msg (HTML), secondary (HTML), badge (HTML), cat, value, animate (first | always | off),

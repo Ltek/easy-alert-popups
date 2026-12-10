@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.10.20
+
+- **Banners tab:** "User Custom Styles" (your banners) above "Preset Banner Styles", which show one family at a time (Soft, Security, Power and devices, Appliances, Levels, Classic) with a tab for each.
+- Presets can't be changed: **Copy to my styles** makes your own copy (named after the preset, with -2, -3… for more copies) to edit.
+- **Priority** always shows a real choice (Critical, Warning, Information, Low): a copy starts with its preset's own (a leak critical, a garage door warning, a washer information); a banner saved without one shows its look's.
+- The frosted fridge and black ink designs are readable in the light theme.
+- Easy Alert Card **v2026.12.10.84**.
+
 ## v2026.12.10.19
 
 - **Banners until acknowledged** (`acknowledge: true`, or "Stays until acknowledged" on a library banner): an Acknowledge button, no timer. Acknowledged on one screen, gone from all (`easy_alerts_closed` with `how: acknowledged`, who and which device). They survive reloads, and `easy_alerts.close` with the id removes one everywhere.
