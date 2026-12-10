@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.10.21
+
+- **Profiles: "Show as" for each alert** (the card's Banners page): not shown, the card's banner, one of your banner styles, or one of your popups (from the Popups tab: it opens on the screen that shows the alert).
+- A banner style that **stays until acknowledged** now works for alerts in profiles too: acknowledged on any screen, the alert is dismissed everywhere until it changes; it goes by itself when the alert clears.
+- The profile editor no longer shows the card's own Popups page or the older banner settings: popups and banner styles are made in their own tabs.
+- Screens get the popups' definitions (what they show, not who they're sent to) and their changes at once.
+- Easy Alert Card **v2026.12.10.85**.
+
 ## v2026.12.10.20
 
 - **Banners tab:** "User Custom Styles" (your banners) above "Preset Banner Styles", which show one family at a time (Soft, Security, Power and devices, Appliances, Levels, Classic) with a tab for each.

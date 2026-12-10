@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.10.84
+// Version: v2026.12.10.85
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.10.84";
+const CARD_VERSION = "2026.12.10.85";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -1763,10 +1763,10 @@ const ET = {
     alert_overlay_off: "Not shown as a banner or popup — click to show it there",
     alert_overlay_each_match: "once for each match",
     alert_overlay_needs_mode: "Turn on Banners or Popups first",
-    overlay_alerts_title: "Alerts that show it",
+    overlay_alerts_title: "Show as, for each alert",
     overlay_row_hide: "Shown — click to hide",
     overlay_row_show: "Hidden — click to show",
-    overlay_alerts_help: "Same order as the Alerts list — reorder there.",
+    overlay_alerts_help: "How each alert appears over the dashboard: the card's banner, one of your banner styles, a popup, or not at all. Same order as the Alerts list — reorder there.",
     priority_migration_notice: "Priority numbers were replaced by the list order: the alerts are now listed in the order they showed on the card. Drag to reorder. Alerts below the old minimum overlay priority are no longer shown in the overlay. Save to keep it.",
     ruleset_field_visibility: "Visibility in Home Assistant",
     ruleset_field_sun: "Sun",
@@ -2123,6 +2123,10 @@ const ET = {
     banner_library: "Make and edit banners: Easy Alerts & Popups → Banners",
     banner_pick_alert: "This alert's banner (from the library)",
     banner_card: "Card's banner",
+    show_as_none: "Not shown",
+    show_as_banners: "Banner styles",
+    show_as_popups: "Popups",
+    show_as_help: "Show as: how this alert appears over the dashboard on every screen (a banner style or a popup, from Easy Alerts & Popups)",
     banner_own_title: "This card's own look (older setting)",
     banner_own_help: "Set here before the banner library. Move it to the library to edit it there and use it on other cards too.",
     banner_move: "Move to the banner library",
@@ -6839,7 +6843,7 @@ class EasyAlertCardEditor extends LitElement {
           s === "general"  ? this._renderGeneralTab()  :
           s === "layout"   ? this._renderLayoutTab()   :
           s === "overlay"  ? this._renderOverlayTab("banners") :
-          s === "popups"   ? this._renderOverlayTab("popups") :
+          s === "popups" && !this.profileMode ? this._renderOverlayTab("popups") :
           s === "allclear" ? this._renderAllClearTab()  :
           s === "rulesets" ? this._renderRuleSetsTab()  :
           s === "history"  ? this._renderHistoryTab()   :
@@ -6920,14 +6924,14 @@ class EasyAlertCardEditor extends LitElement {
         </div>
         ${overlayOn && cfg.overlay_content !== "card" ? html`<span class="hub-badge hub-badge--on">ON</span>` : ""}
       </button>
-      <button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("popups")}">
+      ${this.profileMode ? "" : html`<button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("popups")}">
         <span class="hub-tile-icon">🪟</span>
         <div class="hub-tile-text">
           <span class="hub-tile-label">${this._t("tab_popups")}</span>
           <span class="hub-tile-desc">${this._t("hub_desc_popups")}</span>
         </div>
         ${overlayOn && cfg.overlay_content === "card" ? html`<span class="hub-badge hub-badge--on">ON</span>` : ""}
-      </button>
+      </button>`}
       <button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("allclear")}">
         <span class="hub-tile-icon">✅</span>
         <div class="hub-tile-text">
@@ -8374,7 +8378,17 @@ class EasyAlertCardEditor extends LitElement {
   /** Keys of a card's own banner look, from before the library (each becomes a library banner's setting). */
   static get LOOK_KEYS() { return { overlay_position: "position", overlay_edge_offset: "margin", overlay_banner_width: "width", overlay_scale: "scale", overlay_duration: "duration", overlay_dismissible: "dismissible" }; }
   /** The card still has its own look and no library banner: show those settings, with a way to move them. */
-  _ownLook(cfg) { return !cfg.overlay_banner && Object.keys(EasyAlertCardEditor.LOOK_KEYS).some((k) => cfg[k] != null); }
+  _ownLook(cfg) { return !this.profileMode && !cfg.overlay_banner && Object.keys(EasyAlertCardEditor.LOOK_KEYS).some((k) => cfg[k] != null); }
+  _popupNames() { this._bannerNames(); return globalThis.__easyAlertShared?.popups?.() || []; }
+  /** An alert's "Show as": not shown, the card's banner, one of the banner styles, or one of the popups. */
+  _showAs(a) { return a.overlay === false ? "none" : a.popup ? `popup:${a.popup}` : a.banner ? `banner:${a.banner}` : ""; }
+  _setShowAs(i, v) {
+    const ch = { overlay: undefined, banner: undefined, popup: undefined };
+    if (v === "none") ch.overlay = false;
+    else if (v.startsWith("banner:")) ch.banner = v.slice(7);
+    else if (v.startsWith("popup:")) ch.popup = v.slice(6);
+    this._updateAlert(i, ch);
+  }
   _bannerNames() {
     const sh = globalThis.__easyAlertShared;
     if (!this._bnL) { this._bnL = () => this.requestUpdate(); window.addEventListener("eac-banners", this._bnL); window.addEventListener("eac-profiles", this._bnL); }
@@ -8419,17 +8433,18 @@ class EasyAlertCardEditor extends LitElement {
       <div class="eac-ov-list">
         ${alerts.map((a, i) => html`
           <div class="eac-ov-row ${a.enabled === false ? "eac-row--off" : ""} ${a.overlay === false ? "eac-ov-row--hidden" : ""}">
-            ${this._iconButton(a.overlay !== false ? "mdi:eye-outline" : "mdi:eye-off-outline",
-              this._t(a.overlay !== false ? "overlay_row_hide" : "overlay_row_show"),
-              () => this._updateAlert(i, { overlay: a.overlay !== false ? false : undefined }), false, a.overlay !== false ? "eac-icon--on" : "")}
             <span class="eac-ov-icon">${this._modeIcon(this._getAlertMode(i, a))}</span>
             <span class="eac-ov-name">${a.name || `${this._t("alert_num")} ${i + 1}`}</span>
-            ${this._bannerNames().length || a.banner ? html`
-              <select class="native-select eac-ov-banner" title="${this._t("banner_pick_alert")}"
-                @change="${(e) => this._updateAlert(i, { banner: e.target.value || undefined })}">
-                <option value="" ?selected="${!a.banner}">${this._t("banner_card")}</option>
-                ${[...new Set([...this._bannerNames(), ...(a.banner ? [a.banner] : [])])].map((n) => html`<option value="${n}" ?selected="${n === a.banner}">${n}</option>`)}
-              </select>` : ""}
+            <select class="native-select eac-ov-banner" title="${this._t("show_as_help")}" @change="${(e) => this._setShowAs(i, e.target.value)}">
+              <option value="none" ?selected="${this._showAs(a) === "none"}">${this._t("show_as_none")}</option>
+              <option value="" ?selected="${this._showAs(a) === ""}">${this._t("banner_card")}</option>
+              ${this._bannerNames().length || a.banner ? html`<optgroup label="${this._t("show_as_banners")}">
+                ${[...new Set([...this._bannerNames(), ...(a.banner ? [a.banner] : [])])].map((n) => html`<option value="banner:${n}" ?selected="${a.banner === n && !a.popup && a.overlay !== false}">${n}</option>`)}
+              </optgroup>` : ""}
+              ${this._popupNames().length || a.popup ? html`<optgroup label="${this._t("show_as_popups")}">
+                ${[...new Set([...this._popupNames(), ...(a.popup ? [a.popup] : [])])].map((n) => html`<option value="popup:${n}" ?selected="${a.popup === n && a.overlay !== false}">${n}</option>`)}
+              </optgroup>` : ""}
+            </select>
             ${this._iconButton("mdi:play-outline", this._t("overlay_row_test"), () => this._testOverlay(a))}
           </div>`)}
       </div>`;

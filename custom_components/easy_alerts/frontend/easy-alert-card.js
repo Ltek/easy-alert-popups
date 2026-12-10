@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.10.84
+// Version: v2026.12.10.85
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.10.84";
+const CARD_VERSION = "2026.12.10.85";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2350,6 +2350,7 @@ globalThis.__easyAlertShared = Object.freeze({
   profiles: () => _ATC_OVERLAY.profiles(),
   profilesKnown: () => _ATC_OVERLAY.profilesKnown(),
   banners: () => _ATC_OVERLAY.banners(),
+  popups: () => _ATC_OVERLAY.popups(),
   banner: (n) => _ATC_OVERLAY.banner(n),
   notifications: _ATC_NOTIFY,
   legacyFilterDef: _atcLegacyFilterDef,
@@ -2845,8 +2846,30 @@ const _ATC_OVERLAY = (() => {
     return true;
   }
   function _ackDone(id) { // pressed Acknowledge on this screen
+    const it = _ackStack.find((x) => x.id === id);
+    if (it?.alertKey) { // an alert's banner: acknowledged = dismissed until the alert changes, on every screen
+      const lsc = _getHass()?.states?.[it.alertKey.eid]?.last_changed || "";
+      try { const dm = JSON.parse(localStorage.getItem("eac-dismissed") || "{}") || {}; dm[it.alertKey.key] = lsc; localStorage.setItem("eac-dismissed", JSON.stringify(dm)); _muteCache = null; } catch (_) {}
+      const data = { action: "dismiss", key: it.alertKey.key, lsc, deviceId: _deviceId() };
+      if (_eapOn) _eapSend({ type: `${_eapPfx}/sync`, data });
+      try { window.dispatchEvent(new CustomEvent("eac-sync", { detail: { ...data, deviceId: "ack" } })); } catch (_) {}
+      _ackDrop(id);
+      return;
+    }
     if (_eapOn) _eapSend({ type: `${_eapPfx}/closed`, popup_id: id, how: "acknowledged", device_id: _deviceId() });
     _ackDrop(id);
+  }
+  // An alert's banner waiting to be acknowledged goes when the alert changes (its entity's state changed)
+  let _ackWatchT = null;
+  function _ackWatch() {
+    if (_ackWatchT) return;
+    _ackWatchT = setInterval(() => {
+      const items = _ackStack.filter((x) => x.alertKey);
+      if (!items.length) { clearInterval(_ackWatchT); _ackWatchT = null; return; }
+      const st = _getHass()?.states || {};
+      for (const it of items) if (st[it.alertKey.eid] && st[it.alertKey.eid].last_changed !== it.alertKey.lsc) _ackDrop(it.id);
+    }, 2000);
+    try { _ackWatchT.unref?.(); } catch (_) {}
   }
   function _ackStep(d) {
     if (_ackStack.length < 2) return;
@@ -3311,6 +3334,17 @@ const _ATC_OVERLAY = (() => {
   /** Paints the banner or popup; on Kiosk Satellite, wakes the screen first when asked to. */
   function _paint(...args) {
     const cfg = args[4] || {};
+    if (cfg.__eacAlertPopup && !cfg.__eacInside) { // an alert shown as a library popup
+      const msg = String(args[3] || "").replace(/<[^>]*>/g, "");
+      try { _onPush({ data: { message: msg, ...cfg.__eacAlertPopup } }, true); } catch (_) {}
+      return;
+    }
+    if (cfg.__eacAckAlert && !cfg.__eacInside) { // an alert whose banner style stays until acknowledged
+      const lsc = (args[9] || _getHass())?.states?.[cfg.__eacAckAlert.eid]?.last_changed || "";
+      _ackPut({ id: cfg.__eacAckAlert.id, args, rank: _PRIO_RANK[args[1]] ?? 2, t: Date.now(), alertKey: { ...cfg.__eacAckAlert, lsc } });
+      _ackWatch();
+      return;
+    }
     if (cfg.__eadDesign && !_ead) { _eadLoad().then(() => { try { _paint(...args); } catch (_) {} }); return; }
     if (_wantsWake(cfg) && !cfg.__eacWoken) {
       const a = args.slice(); a[4] = { ...cfg, __eacWoken: true };
@@ -3686,6 +3720,7 @@ const _ATC_OVERLAY = (() => {
   let _eapProfiles = null;
   // The banner library (Easy Alerts & Popups page → Banners): an alert's banner: <name>, or the card's overlay_banner
   let _eapBanners = null;
+  let _eapNamed = null; // the popups defined on the Easy Alerts & Popups page (what they show), for alerts' "Show as"
   // The animated designs (easy-alert-designs.js): loaded the first time a banner with a design is shown
   let _ead = null, _eadP = null;
   function _eadLoad() {
@@ -3711,6 +3746,12 @@ const _ATC_OVERLAY = (() => {
    *  and words); the banner fills in the rest (its design, look, place, size, timing, and the icon and priority the
    *  alert leaves empty). */
   function _libLook(a, cfg, icon, badge, cat, hass, tLang) {
+    // Show as a popup from the library: it opens on this screen (as easy_alerts.show with popup: <name> would)
+    const pn = String(a?.popup || "").trim().toLowerCase();
+    if (pn && _eapNamed?.[pn]) {
+      const key = `${a.entity || ""}||${a.attribute || ""}||${a.operator || "="}||${JSON.stringify(a.state)}`;
+      return { cfg: { ...cfg, __eacAlertPopup: { ..._eapNamed[pn], popup_id: `alert:${pn}:${key}`.slice(0, 64) } }, theme: a?.theme, icon, badge, cat };
+    }
     const n = String(a?.banner || cfg?.overlay_banner || "").trim().toLowerCase();
     const b = n && _eapBanners ? _eapBanners[n] : null;
     if (!b) return { cfg, theme: a?.theme, icon, badge, cat };
@@ -3738,6 +3779,10 @@ const _ATC_OVERLAY = (() => {
       else if (b.theme && !b.design) { const t = THEME_META[b.theme]?.icon; if (t) ic = t; }
     }
     c.__eadIconSet = !!(a?.icon || b.icon);
+    if (b.acknowledge && a?.entity) { // the style stays until acknowledged: acknowledging dismisses the alert everywhere
+      const key = `${a.entity}||${a.attribute || ""}||${a.operator || "="}||${JSON.stringify(a.state)}`;
+      c.__eacAckAlert = { id: `alert:${key}`.slice(0, 120), key, eid: a.entity };
+    }
     const pc = a?.priority ? cat : (_atcPrioWord(b.priority) || cat);
     const bd = a?.badge_label || a?.show_badge === false ? badge
       : b.badge === false ? "" : b.badge ? _ovEsc(b.badge) : pc !== cat && tLang ? _badgeFor(a, pc, tLang) : badge;
@@ -3759,6 +3804,7 @@ const _ATC_OVERLAY = (() => {
         _eapSetProfiles(m.profiles);
         if (m.ack) _ackCfg = { ..._ackCfg, ...m.ack };
         _eapBanners = m.banners && typeof m.banners === "object" ? m.banners : {};
+        _eapNamed = m.named && typeof m.named === "object" ? m.named : {};
         if (Array.isArray(m.acks)) _ackSync(m.acks);
         _eapNewerCard(m.card_version);
         return;
@@ -3766,12 +3812,17 @@ const _ATC_OVERLAY = (() => {
       if (m?.type === "shapes") { _camRatiosMerge(m.shapes); return; }
       if (m?.type === "profiles") { _eapSetProfiles(m.profiles); return; }
       if (m?.type === "ack_clear") { _ackDrop(String(m.popup_id)); return; }
+      if (m?.type === "named") { _eapNamed = m.named || {}; try { window.dispatchEvent(new CustomEvent("eac-banners")); } catch (_) {} return; }
       if (m?.type === "ack_settings") { _ackCfg = { ..._ackCfg, cycle: m.cycle ?? _ackCfg.cycle, cue: m.cue ?? _ackCfg.cue }; if (_ackShowing) _ackRender(); return; }
       if (m?.type === "banners") { _eapBanners = m.banners || {}; try { window.dispatchEvent(new CustomEvent("eac-banners")); } catch (_) {} return; }
       if (m?.type === "sync" && m.data?.action === "shown") { // a notification shown on another screen
         if (m.data.key && !_ovShownElsewhere.has(m.data.key)) _ovShownElsewhere.set(m.data.key, Date.now());
         while (_ovShownElsewhere.size > 500) _ovShownElsewhere.delete(_ovShownElsewhere.keys().next().value);
         return;
+      }
+      if (m?.type === "sync" && m.data?.action === "dismiss" && m.data.key) { // an alert acknowledged on another screen
+        for (const it of [..._ackStack]) if (it.alertKey?.key === m.data.key) _ackDrop(it.id);
+        try { const dm = JSON.parse(localStorage.getItem("eac-dismissed") || "{}") || {}; dm[m.data.key] = m.data.lsc; localStorage.setItem("eac-dismissed", JSON.stringify(dm)); _muteCache = null; } catch (_) {}
       }
       if (m?.type === "sync") { // a snooze / dismiss on any screen: every card on this page applies it
         try { window.dispatchEvent(new CustomEvent("eac-sync", { detail: m.data || {} })); } catch (_) {}
@@ -4616,6 +4667,7 @@ const _ATC_OVERLAY = (() => {
     profile: (name) => { const p = _eapProfiles?.[String(name || "").trim().toLowerCase()]; return p ? JSON.parse(JSON.stringify(p)) : null; },
     profiles: () => Object.keys(_eapProfiles || {}).sort(),
     profilesKnown: () => _eapProfiles !== null,
+    popups: () => Object.keys(_eapNamed || {}).sort(),
     banners: () => Object.keys(_eapBanners || {}).sort(),
     banner: (n) => { const b = _eapBanners?.[String(n || "").trim().toLowerCase()]; return b ? { ...b } : null; },
     /** Send a snooze / dismiss through Easy Alerts & Popups; false when it isn't there (use the event). */

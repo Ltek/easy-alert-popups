@@ -364,6 +364,8 @@ async def test_named_popups(hass: HomeAssistant, hass_ws_client) -> None:
                                        blocking=True, return_response=True)
     assert r["screens"] == 1
     ev = (await client.receive_json())["event"]
+    while ev["type"] == "named":  # saving a popup tells the screens (for profiles' Show as)
+        ev = (await client.receive_json())["event"]
     assert ev["view"] == "eac-popups/doorbell" and ev["title"] == "Override" and ev["priority"] == "warning"
     assert ev["snooze"] == {"key": "id:doorbell", "minutes": 15.0}
     # edit: rename; delete
@@ -766,3 +768,15 @@ async def test_acknowledge_banners(hass: HomeAssistant, hass_ws_client, hass_sto
     assert hub.ack_settings("other") == {"cycle": 5, "cue": "glow"}, "other devices keep the default"
     await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/device_ack", "device_id": "d-tab", "ack_cycle": None})
     assert (await admin.receive_json())["result"] == {"cycle": 5, "cue": "off"}
+
+
+async def test_named_popups_reach_screens(hass: HomeAssistant, hass_ws_client) -> None:
+    """Profiles' "Show as" a popup: screens get what each named popup shows (not who it's sent to), and changes."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "K", "d", "tab", got.append))
+    hub.set_named("door", {"view": "eac-popups/doorbell", "users": ["Kitchen"], "phones": ["mobile_app_x"], "title": "Door"})
+    assert got[-1] == {"type": "named", "named": {"door": {"view": "eac-popups/doorbell", "title": "Door"}}}
+    _, hello = await _ws(hass, hass_ws_client, device_id="d2", device_name="x")
+    assert hello["named"] == {"door": {"view": "eac-popups/doorbell", "title": "Door"}}

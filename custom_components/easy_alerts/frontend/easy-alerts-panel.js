@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.10.20
+// Version: v2026.12.10.21
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -565,6 +565,7 @@ profile: ${esc(e.name || "wall")}</pre>
       if (!el) throw new Error("The card's editor didn't load.");
       if (this._pe !== pe) return;
       el.hass = this._hass;
+      el.profileMode = true; // a profile: alerts choose a banner style or popup; no card-only popup or banner settings
       el.setConfig(pe.config);
       el.addEventListener("config-changed", (ev) => {
         ev.stopPropagation();

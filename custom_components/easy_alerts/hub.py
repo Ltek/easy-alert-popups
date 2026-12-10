@@ -304,6 +304,11 @@ class Hub:
         return sorted(out, key=lambda x: x["until"])
 
     # ── Popups defined in Settings ─────────────────────────────────────────────
+    def named_for_screens(self) -> dict[str, dict[str, Any]]:
+        """The popups defined here, as an alert in a profile shows them (on its own screen): what, not to whom."""
+        drop = {"users", "devices", "phones", "phone_image", "close_all"}
+        return {k: {f: v for f, v in p.items() if f not in drop} for k, p in self.named.items()}
+
     @callback
     def set_named(self, name: str, conf: dict[str, Any] | None) -> None:
         """Add, change (conf) or delete (None) a popup defined in Settings."""
@@ -312,6 +317,7 @@ class Hub:
         else:
             self.named[name] = {k: v for k, v in conf.items() if v not in (None, "", [], {})}
         self._save(1)
+        self.send({"type": "named", "named": self.named_for_screens()}, [], [])
 
     # ── Profiles: an Easy Alert Card's settings, kept here; a card with profile: <name> shows them ──
     def _look_to_library(self, name: str, conf: dict[str, Any]) -> dict[str, Any]:

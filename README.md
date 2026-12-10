@@ -258,6 +258,11 @@ type: custom:easy-alert-card
 profile: wall
 ```
 
+In a profile, each alert has a **Show as** (the card's Banners page): not shown, the card's banner, one of your
+banner styles, or one of your popups. A banner style that stays until acknowledged works for alerts too:
+acknowledging it on any screen dismisses the alert everywhere until it changes. The profile editor leaves out the
+card's own Popups page and older banner settings: popups and banner looks live in their own tabs.
+
 Every card using a profile follows its changes at once, on every screen and for every login (a wall tablet too),
 without a reload. In the dashboard's card editor, a card with a profile shows only the profile picker and a link to
 edit it; choose **None** to copy the profile's settings onto that card and edit them there. Cards without a
