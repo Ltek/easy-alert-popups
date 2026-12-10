@@ -1,0 +1,4355 @@
+{
+ "now_ms": 1796929300449,
+ "tz": "UTC",
+ "states": {
+  "binary_sensor.front_door": {
+   "entity_id": "binary_sensor.front_door",
+   "state": "on",
+   "attributes": {
+    "device_class": "door",
+    "friendly_name": "Front Door"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "binary_sensor.back_door": {
+   "entity_id": "binary_sensor.back_door",
+   "state": "off",
+   "attributes": {
+    "device_class": "door",
+    "friendly_name": "Back Door"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "binary_sensor.entry_window": {
+   "entity_id": "binary_sensor.entry_window",
+   "state": "on",
+   "attributes": {
+    "device_class": "window",
+    "friendly_name": "Entry Window"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "binary_sensor.kitchen_leak": {
+   "entity_id": "binary_sensor.kitchen_leak",
+   "state": "on",
+   "attributes": {
+    "device_class": "moisture",
+    "friendly_name": "Kitchen Leak"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "binary_sensor.laundry_leak": {
+   "entity_id": "binary_sensor.laundry_leak",
+   "state": "off",
+   "attributes": {
+    "device_class": "moisture",
+    "friendly_name": "Laundry Leak"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "valve.water_main": {
+   "entity_id": "valve.water_main",
+   "state": "closed",
+   "attributes": {
+    "friendly_name": "Water Main"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "sensor.phone_battery_level": {
+   "entity_id": "sensor.phone_battery_level",
+   "state": "12",
+   "attributes": {
+    "device_class": "battery",
+    "friendly_name": "Phone Battery",
+    "unit_of_measurement": "%"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "sensor.remote_battery": {
+   "entity_id": "sensor.remote_battery",
+   "state": "55",
+   "attributes": {
+    "device_class": "battery",
+    "friendly_name": "Remote Battery"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "sensor.lock_battery": {
+   "entity_id": "sensor.lock_battery",
+   "state": "unavailable",
+   "attributes": {
+    "device_class": "battery",
+    "friendly_name": "Lock Battery"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "sensor.motion_battery_level": {
+   "entity_id": "sensor.motion_battery_level",
+   "state": "9",
+   "attributes": {
+    "device_class": "battery",
+    "friendly_name": "Motion Sensor"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "lock.front_door": {
+   "entity_id": "lock.front_door",
+   "state": "unlocked",
+   "attributes": {
+    "friendly_name": "Front Door Lock",
+    "battery_level": 18,
+    "nested": {
+     "level": 3
+    },
+    "codes": [
+     "1",
+     "2"
+    ]
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "light.kitchen": {
+   "entity_id": "light.kitchen",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Kitchen Light"
+   },
+   "last_changed": "2026-12-10T19:01:00.149Z",
+   "last_updated": "2026-12-10T19:01:00.149Z"
+  },
+  "sensor.no_registry": {
+   "entity_id": "sensor.no_registry",
+   "state": "1",
+   "attributes": {
+    "friendly_name": "No Registry Entry"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "sensor.temp_battery_room": {
+   "entity_id": "sensor.temp_battery_room",
+   "state": "22",
+   "attributes": {
+    "device_class": "temperature",
+    "friendly_name": "Battery Room Temp"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "notify.s23": {
+   "entity_id": "notify.s23",
+   "state": "unknown",
+   "attributes": {
+    "friendly_name": "S23"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "notify.pixel_7": {
+   "entity_id": "notify.pixel_7",
+   "state": "unknown",
+   "attributes": {
+    "friendly_name": "Pixel 7"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "notify.living_room_tv_notification": {
+   "entity_id": "notify.living_room_tv_notification",
+   "state": "unknown",
+   "attributes": {
+    "friendly_name": "Living Room TV"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "automation.garage_bypass": {
+   "entity_id": "automation.garage_bypass",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Garage Bypass",
+    "id": "111"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "automation.robyn_zone": {
+   "entity_id": "automation.robyn_zone",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Smart Zone Robyn",
+    "id": "222"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "script.leak_alert": {
+   "entity_id": "script.leak_alert",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Leak Alert"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "sensor.outside_temp": {
+   "entity_id": "sensor.outside_temp",
+   "state": "21.5",
+   "attributes": {
+    "device_class": "temperature",
+    "friendly_name": "Outside Temp",
+    "unit_of_measurement": "°C"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "sensor.last_seen": {
+   "entity_id": "sensor.last_seen",
+   "state": "2026-12-10T17:01:30.149Z",
+   "attributes": {
+    "device_class": "timestamp",
+    "friendly_name": "Last Seen"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "sensor.epoch_seen": {
+   "entity_id": "sensor.epoch_seen",
+   "state": "1796929260",
+   "attributes": {
+    "friendly_name": "Epoch Seen"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "binary_sensor.hidden_door": {
+   "entity_id": "binary_sensor.hidden_door",
+   "state": "on",
+   "attributes": {
+    "device_class": "door",
+    "friendly_name": "Hidden Door"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "binary_sensor.rain_piezo": {
+   "entity_id": "binary_sensor.rain_piezo",
+   "state": "on",
+   "attributes": {
+    "device_class": "moisture",
+    "friendly_name": "Rain Piezo"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "binary_sensor.basement_smoke": {
+   "entity_id": "binary_sensor.basement_smoke",
+   "state": "detected",
+   "attributes": {
+    "device_class": "smoke",
+    "friendly_name": "Basement Smoke"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "binary_sensor.co_detector": {
+   "entity_id": "binary_sensor.co_detector",
+   "state": "off",
+   "attributes": {
+    "device_class": "carbon_monoxide",
+    "friendly_name": "CO Detector"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "sun.sun": {
+   "entity_id": "sun.sun",
+   "state": "below_horizon",
+   "attributes": {
+    "friendly_name": "Sun"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "cover.garage": {
+   "entity_id": "cover.garage",
+   "state": "open",
+   "attributes": {
+    "device_class": "garage",
+    "friendly_name": "Garage Door",
+    "current_position": 100
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  },
+  "sensor.unknown_thing": {
+   "entity_id": "sensor.unknown_thing",
+   "state": "unknown",
+   "attributes": {
+    "friendly_name": "Unknown Thing"
+   },
+   "last_changed": "2026-01-01T00:00:00Z",
+   "last_updated": "2026-01-01T00:00:00Z"
+  }
+ },
+ "entities": {
+  "binary_sensor.front_door": {
+   "entity_id": "binary_sensor.front_door",
+   "labels": [
+    "security"
+   ],
+   "area_id": "entry",
+   "platform": "zwave_js"
+  },
+  "binary_sensor.back_door": {
+   "entity_id": "binary_sensor.back_door",
+   "labels": [
+    "security"
+   ],
+   "device_id": "dev_kitchen",
+   "platform": "zwave_js"
+  },
+  "binary_sensor.entry_window": {
+   "entity_id": "binary_sensor.entry_window",
+   "labels": [
+    "security",
+    "ignore_alerts"
+   ],
+   "device_id": "dev_entry",
+   "platform": "zha"
+  },
+  "binary_sensor.kitchen_leak": {
+   "entity_id": "binary_sensor.kitchen_leak",
+   "labels": [
+    "water"
+   ],
+   "device_id": "dev_kitchen",
+   "platform": "zha"
+  },
+  "binary_sensor.laundry_leak": {
+   "entity_id": "binary_sensor.laundry_leak",
+   "labels": [
+    "water"
+   ],
+   "area_id": "utility"
+  },
+  "valve.water_main": {
+   "entity_id": "valve.water_main",
+   "labels": [
+    "water_main"
+   ],
+   "area_id": "utility"
+  },
+  "sensor.phone_battery_level": {
+   "entity_id": "sensor.phone_battery_level",
+   "labels": [],
+   "platform": "mobile_app"
+  },
+  "sensor.remote_battery": {
+   "entity_id": "sensor.remote_battery",
+   "labels": [
+    "ignore_battery"
+   ]
+  },
+  "sensor.lock_battery": {
+   "entity_id": "sensor.lock_battery",
+   "labels": [],
+   "device_id": "dev_entry"
+  },
+  "sensor.motion_battery_level": {
+   "entity_id": "sensor.motion_battery_level",
+   "labels": [],
+   "device_id": "dev_noarea"
+  },
+  "lock.front_door": {
+   "entity_id": "lock.front_door",
+   "labels": [
+    "security"
+   ],
+   "area_id": "entry",
+   "platform": "zwave_js"
+  },
+  "light.kitchen": {
+   "entity_id": "light.kitchen",
+   "labels": [],
+   "area_id": "kitchen",
+   "platform": "hue"
+  },
+  "sensor.temp_battery_room": {
+   "entity_id": "sensor.temp_battery_room",
+   "labels": []
+  },
+  "notify.s23": {
+   "entity_id": "notify.s23",
+   "labels": [],
+   "platform": "mobile_app",
+   "device_id": "dev_s23"
+  },
+  "notify.pixel_7": {
+   "entity_id": "notify.pixel_7",
+   "labels": [],
+   "platform": "mobile_app",
+   "device_id": "dev_pixel7"
+  },
+  "notify.living_room_tv_notification": {
+   "entity_id": "notify.living_room_tv_notification",
+   "labels": [],
+   "platform": "pipup"
+  },
+  "automation.garage_bypass": {
+   "entity_id": "automation.garage_bypass",
+   "labels": []
+  },
+  "automation.robyn_zone": {
+   "entity_id": "automation.robyn_zone",
+   "labels": []
+  },
+  "script.leak_alert": {
+   "entity_id": "script.leak_alert",
+   "labels": []
+  },
+  "sensor.outside_temp": {
+   "entity_id": "sensor.outside_temp",
+   "labels": [],
+   "area_id": "entry"
+  },
+  "sensor.last_seen": {
+   "entity_id": "sensor.last_seen",
+   "labels": []
+  },
+  "sensor.epoch_seen": {
+   "entity_id": "sensor.epoch_seen",
+   "labels": []
+  },
+  "binary_sensor.hidden_door": {
+   "entity_id": "binary_sensor.hidden_door",
+   "labels": [],
+   "hidden": true
+  },
+  "binary_sensor.rain_piezo": {
+   "entity_id": "binary_sensor.rain_piezo",
+   "labels": [],
+   "area_id": "utility"
+  },
+  "binary_sensor.basement_smoke": {
+   "entity_id": "binary_sensor.basement_smoke",
+   "labels": [],
+   "area_id": "utility"
+  },
+  "binary_sensor.co_detector": {
+   "entity_id": "binary_sensor.co_detector",
+   "labels": []
+  },
+  "sun.sun": {
+   "entity_id": "sun.sun",
+   "labels": []
+  },
+  "cover.garage": {
+   "entity_id": "cover.garage",
+   "labels": [],
+   "area_id": "utility",
+   "platform": "myq"
+  },
+  "sensor.unknown_thing": {
+   "entity_id": "sensor.unknown_thing",
+   "labels": []
+  }
+ },
+ "devices": {
+  "dev_entry": {
+   "id": "dev_entry",
+   "area_id": "entry"
+  },
+  "dev_kitchen": {
+   "id": "dev_kitchen",
+   "area_id": "kitchen"
+  },
+  "dev_noarea": {
+   "id": "dev_noarea",
+   "area_id": null
+  },
+  "dev_s23": {
+   "id": "dev_s23",
+   "name": "S23",
+   "area_id": null
+  },
+  "dev_pixel7": {
+   "id": "dev_pixel7",
+   "name": "Pixel 7",
+   "name_by_user": "Dad Pixel",
+   "area_id": null
+  }
+ },
+ "areas": {
+  "entry": {
+   "area_id": "entry",
+   "name": "Entry",
+   "floor_id": "ground"
+  },
+  "kitchen": {
+   "area_id": "kitchen",
+   "name": "Kitchen",
+   "floor_id": "ground"
+  },
+  "utility": {
+   "area_id": "utility",
+   "name": "Utility Room",
+   "floor_id": "basement"
+  }
+ },
+ "floors": {
+  "ground": {
+   "floor_id": "ground",
+   "name": "Ground Floor"
+  },
+  "basement": {
+   "floor_id": "basement",
+   "name": "Basement"
+  }
+ },
+ "cases": [
+  {
+   "name": "user: smoke",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "smoke",
+      "name": "smoke"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "smoke",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "smoke"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "carbon_monoxide",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "carbon_monoxide"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "moisture_2",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "moisture"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "wet",
+           "leak",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "exclude",
+        "match": "any",
+        "rules": [
+         {
+          "field": "entity_id",
+          "op": "in",
+          "values": [
+           "binary_sensor.rain_piezo"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "door",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "door"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "open"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "window",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "window"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "open"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.basement_smoke"
+    ]
+   ]
+  },
+  {
+   "name": "user: carbon_monoxide",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "carbon_monoxide",
+      "name": "carbon_monoxide"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "smoke",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "smoke"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "carbon_monoxide",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "carbon_monoxide"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "moisture_2",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "moisture"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "wet",
+           "leak",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "exclude",
+        "match": "any",
+        "rules": [
+         {
+          "field": "entity_id",
+          "op": "in",
+          "values": [
+           "binary_sensor.rain_piezo"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "door",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "door"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "open"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "window",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "window"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "open"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "user: moisture_2",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "moisture_2",
+      "name": "moisture_2"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "smoke",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "smoke"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "carbon_monoxide",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "carbon_monoxide"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "moisture_2",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "moisture"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "wet",
+           "leak",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "exclude",
+        "match": "any",
+        "rules": [
+         {
+          "field": "entity_id",
+          "op": "in",
+          "values": [
+           "binary_sensor.rain_piezo"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "door",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "door"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "open"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "window",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "window"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "open"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.kitchen_leak"
+    ]
+   ]
+  },
+  {
+   "name": "user: door",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "door",
+      "name": "door"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "smoke",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "smoke"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "carbon_monoxide",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "carbon_monoxide"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "moisture_2",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "moisture"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "wet",
+           "leak",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "exclude",
+        "match": "any",
+        "rules": [
+         {
+          "field": "entity_id",
+          "op": "in",
+          "values": [
+           "binary_sensor.rain_piezo"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "door",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "door"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "open"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "window",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "window"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "open"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.hidden_door"
+    ]
+   ]
+  },
+  {
+   "name": "user: window",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "window",
+      "name": "window"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "smoke",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "smoke"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "carbon_monoxide",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "carbon_monoxide"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "moisture_2",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "moisture"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "wet",
+           "leak",
+           "detected"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "exclude",
+        "match": "any",
+        "rules": [
+         {
+          "field": "entity_id",
+          "op": "in",
+          "values": [
+           "binary_sensor.rain_piezo"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "door",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "door"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "open"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "window",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "window"
+          ],
+          "case_sensitive": true
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "open"
+          ],
+          "exact": true,
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.entry_window"
+    ]
+   ]
+  },
+  {
+   "name": "entity on (no state = on)",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "binary_sensor.front_door"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "entity state =",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "lock.front_door",
+      "state": "unlocked"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "entity state != ",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "lock.front_door",
+      "state": "locked",
+      "operator": "!="
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "entity numeric <",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "sensor.phone_battery_level",
+      "state": "20",
+      "operator": "<"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.phone_battery_level"
+    ]
+   ]
+  },
+  {
+   "name": "entity numeric > (fails)",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "sensor.phone_battery_level",
+      "state": "20",
+      "operator": ">"
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "entity = numbers as numbers",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "sensor.outside_temp",
+      "state": "21.50",
+      "operator": "="
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.outside_temp"
+    ]
+   ]
+  },
+  {
+   "name": "entity state list",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "cover.garage",
+      "state": [
+       "open",
+       "opening"
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "cover.garage"
+    ]
+   ]
+  },
+  {
+   "name": "entity contains",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "lock.front_door",
+      "state": "LOCK",
+      "operator": "contains"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "entity attribute",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "lock.front_door",
+      "attribute": "battery_level",
+      "state": "20",
+      "operator": "<"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "entity nested attribute",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "lock.front_door",
+      "attribute": "nested.level",
+      "state": "3"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "entity list attribute index",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "lock.front_door",
+      "attribute": "codes[1]",
+      "state": "2"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "entity missing",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "binary_sensor.nope"
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "entity unknown operator",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "sensor.outside_temp",
+      "state": "21.5",
+      "operator": "~"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.outside_temp"
+    ]
+   ]
+  },
+  {
+   "name": "disabled",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "binary_sensor.front_door",
+      "enabled": false
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "conditions AND",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "binary_sensor.front_door",
+      "conditions": [
+       {
+        "entity": "lock.front_door",
+        "state": "unlocked"
+       },
+       {
+        "entity": "sun.sun",
+        "state": "below_horizon"
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "conditions AND fails",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "binary_sensor.front_door",
+      "conditions": [
+       {
+        "entity": "lock.front_door",
+        "state": "locked"
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "conditions OR",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "binary_sensor.back_door",
+      "conditions_logic": "or",
+      "conditions": [
+       {
+        "entity": "lock.front_door",
+        "state": "unlocked"
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.back_door"
+    ]
+   ]
+  },
+  {
+   "name": "conditions OR, no own state",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "binary_sensor.back_door",
+      "state": "",
+      "conditions_logic": "or",
+      "conditions": [
+       {
+        "entity": "lock.front_door",
+        "state": "locked"
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "condition {entity}",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "lock.front_door",
+      "state": "unlocked",
+      "conditions": [
+       {
+        "entity": "{entity}",
+        "attribute": "battery_level",
+        "state": "18"
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "condition missing entity",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "binary_sensor.front_door",
+      "conditions": [
+       {
+        "entity": "sensor.none",
+        "state": "on"
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "time_range now",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "binary_sensor.front_door",
+      "time_range": {
+       "from": "18:56",
+       "to": "19:06"
+      }
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "time_range not now",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "binary_sensor.front_door",
+      "time_range": {
+       "from": "20:01",
+       "to": "21:01"
+      }
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "time_range over midnight",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "binary_sensor.front_door",
+      "time_range": {
+       "from": "18:59",
+       "to": "18:57"
+      }
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "device_class filter",
+   "conf": {
+    "alerts": [
+     {
+      "device_class": "moisture",
+      "state": "on"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.kitchen_leak",
+     "binary_sensor.rain_piezo"
+    ]
+   ]
+  },
+  {
+   "name": "device_class list",
+   "conf": {
+    "alerts": [
+     {
+      "device_class": [
+       "door",
+       "window"
+      ],
+      "state": "on"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.entry_window",
+     "binary_sensor.hidden_door"
+    ]
+   ]
+  },
+  {
+   "name": "label filter",
+   "conf": {
+    "alerts": [
+     {
+      "label_filter": "security"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.back_door",
+     "binary_sensor.entry_window",
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "area filter",
+   "conf": {
+    "alerts": [
+     {
+      "area_filter": "entry"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.entry_window",
+     "sensor.lock_battery",
+     "lock.front_door",
+     "sensor.outside_temp"
+    ]
+   ]
+  },
+  {
+   "name": "entity_filter text",
+   "conf": {
+    "alerts": [
+     {
+      "entity_filter": "battery"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.phone_battery_level",
+     "sensor.remote_battery",
+     "sensor.lock_battery",
+     "sensor.motion_battery_level",
+     "sensor.temp_battery_room"
+    ]
+   ]
+  },
+  {
+   "name": "entity_filter wildcard",
+   "conf": {
+    "alerts": [
+     {
+      "entity_filter": "sensor.*_battery*"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.phone_battery_level",
+     "sensor.remote_battery",
+     "sensor.lock_battery",
+     "sensor.motion_battery_level",
+     "sensor.temp_battery_room"
+    ]
+   ]
+  },
+  {
+   "name": "entity_filter by name",
+   "conf": {
+    "alerts": [
+     {
+      "entity_filter": "Front Door"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "filter exclude",
+   "conf": {
+    "alerts": [
+     {
+      "device_class": "door",
+      "entity_filter_exclude": [
+       "binary_sensor.back_door"
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.hidden_door"
+    ]
+   ]
+  },
+  {
+   "name": "filter label exclude",
+   "conf": {
+    "alerts": [
+     {
+      "label_filter": "security",
+      "label_filter_exclude": [
+       "ignore_alerts"
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.back_door",
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "battery below 20",
+   "conf": {
+    "alerts": [
+     {
+      "device_class": "battery",
+      "state": "20",
+      "operator": "<"
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.phone_battery_level",
+     "sensor.motion_battery_level"
+    ]
+   ]
+  },
+  {
+   "name": "rules: state in exact",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on"
+          ],
+          "exact": true
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.entry_window",
+     "binary_sensor.kitchen_leak",
+     "light.kitchen",
+     "automation.garage_bypass",
+     "automation.robyn_zone",
+     "binary_sensor.hidden_door",
+     "binary_sensor.rain_piezo"
+    ]
+   ]
+  },
+  {
+   "name": "rules: state eq, any case",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "eq",
+          "value": "ON"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.entry_window",
+     "binary_sensor.kitchen_leak",
+     "light.kitchen",
+     "automation.garage_bypass",
+     "automation.robyn_zone",
+     "binary_sensor.hidden_door",
+     "binary_sensor.rain_piezo"
+    ]
+   ]
+  },
+  {
+   "name": "rules: state eq number",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "eq",
+          "value": "9.0"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.motion_battery_level"
+    ]
+   ]
+  },
+  {
+   "name": "rules: state ne",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "ne",
+          "value": "off"
+         },
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "binary_sensor"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.entry_window",
+     "binary_sensor.kitchen_leak",
+     "binary_sensor.hidden_door",
+     "binary_sensor.rain_piezo",
+     "binary_sensor.basement_smoke"
+    ]
+   ]
+  },
+  {
+   "name": "rules: state not_in",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "not_in",
+          "values": [
+           "on",
+           "off",
+           "unknown"
+          ]
+         },
+         {
+          "field": "domain",
+          "op": "in",
+          "values": [
+           "sensor",
+           "cover"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.phone_battery_level",
+     "sensor.remote_battery",
+     "sensor.lock_battery",
+     "sensor.motion_battery_level",
+     "sensor.no_registry",
+     "sensor.temp_battery_room",
+     "sensor.outside_temp",
+     "sensor.last_seen",
+     "sensor.epoch_seen",
+     "cover.garage"
+    ]
+   ]
+  },
+  {
+   "name": "rules: state contains",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "contains",
+          "value": "lock"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: state not_contains",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "not_contains",
+          "value": "o"
+         },
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "sensor"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.phone_battery_level",
+     "sensor.remote_battery",
+     "sensor.lock_battery",
+     "sensor.motion_battery_level",
+     "sensor.no_registry",
+     "sensor.temp_battery_room",
+     "sensor.outside_temp",
+     "sensor.last_seen",
+     "sensor.epoch_seen"
+    ]
+   ]
+  },
+  {
+   "name": "rules: state regex",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "regex",
+          "value": "^(open|unlocked)$"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door",
+     "cover.garage"
+    ]
+   ]
+  },
+  {
+   "name": "rules: state regex bad",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "regex",
+          "value": "(["
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "rules: state gt",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "gt",
+          "value": "20"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.remote_battery",
+     "sensor.temp_battery_room",
+     "sensor.outside_temp",
+     "sensor.last_seen",
+     "sensor.epoch_seen"
+    ]
+   ]
+  },
+  {
+   "name": "rules: state lt",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "lt",
+          "value": "15"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.phone_battery_level",
+     "sensor.motion_battery_level",
+     "sensor.no_registry"
+    ]
+   ]
+  },
+  {
+   "name": "rules: state ge / le",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "ge",
+          "value": "12"
+         },
+         {
+          "field": "state",
+          "op": "le",
+          "value": "22"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.phone_battery_level",
+     "sensor.temp_battery_room",
+     "sensor.outside_temp"
+    ]
+   ]
+  },
+  {
+   "name": "rules: state between",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "between",
+          "value": "10",
+          "value2": "30"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.phone_battery_level",
+     "sensor.temp_battery_room",
+     "sensor.outside_temp"
+    ]
+   ]
+  },
+  {
+   "name": "rules: domain",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "domain",
+          "op": "in",
+          "values": [
+           "lock",
+           "valve"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "valve.water_main",
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: entity_id contains",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "entity_id",
+          "op": "contains",
+          "value": "door"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.back_door",
+     "lock.front_door",
+     "binary_sensor.hidden_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: name regex",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "name",
+          "op": "regex",
+          "value": "leak$"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.kitchen_leak",
+     "binary_sensor.laundry_leak"
+    ]
+   ]
+  },
+  {
+   "name": "rules: name case-sensitive",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "name",
+          "op": "eq",
+          "value": "front door",
+          "case_sensitive": true
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "rules: device_class",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "battery"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.phone_battery_level",
+     "sensor.remote_battery",
+     "sensor.lock_battery",
+     "sensor.motion_battery_level"
+    ]
+   ]
+  },
+  {
+   "name": "rules: area by id",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "area",
+          "op": "eq",
+          "value": "kitchen"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.back_door",
+     "binary_sensor.kitchen_leak",
+     "light.kitchen"
+    ]
+   ]
+  },
+  {
+   "name": "rules: area by name",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "area",
+          "op": "eq",
+          "value": "Utility Room"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.laundry_leak",
+     "valve.water_main",
+     "binary_sensor.rain_piezo",
+     "binary_sensor.basement_smoke",
+     "cover.garage"
+    ]
+   ]
+  },
+  {
+   "name": "rules: area include device area",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "area",
+          "op": "in",
+          "values": [
+           "entry"
+          ],
+          "include_device_area": true
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.entry_window",
+     "sensor.lock_battery",
+     "lock.front_door",
+     "sensor.outside_temp"
+    ]
+   ]
+  },
+  {
+   "name": "rules: floor",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "floor",
+          "op": "eq",
+          "value": "Basement"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.laundry_leak",
+     "valve.water_main",
+     "binary_sensor.rain_piezo",
+     "binary_sensor.basement_smoke",
+     "cover.garage"
+    ]
+   ]
+  },
+  {
+   "name": "rules: label",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "label",
+          "op": "in",
+          "values": [
+           "water",
+           "water_main"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.kitchen_leak",
+     "binary_sensor.laundry_leak",
+     "valve.water_main"
+    ]
+   ]
+  },
+  {
+   "name": "rules: integration",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "integration",
+          "op": "eq",
+          "value": "zwave_js"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.back_door",
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: attribute",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "attribute",
+          "attribute": "battery_level",
+          "op": "lt",
+          "value": "20"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: attribute list",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "attribute",
+          "attribute": "codes",
+          "op": "in",
+          "values": [
+           "2"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: attribute nested",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "attribute",
+          "attribute": "nested.level",
+          "op": "eq",
+          "value": "3"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: attribute as text",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "attribute",
+          "attribute": "current_position",
+          "op": "eq",
+          "value": "100",
+          "as_text": true
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "cover.garage"
+    ]
+   ]
+  },
+  {
+   "name": "rules: attribute unit",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "attribute",
+          "attribute": "unit_of_measurement",
+          "op": "eq",
+          "value": "%"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.phone_battery_level"
+    ]
+   ]
+  },
+  {
+   "name": "rules: last_changed_ago gt",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "last_changed_ago",
+          "op": "gt",
+          "value": "3600"
+         },
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "light"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "rules: last_changed_ago lt",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "last_changed_ago",
+          "op": "lt",
+          "value": "60"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "light.kitchen"
+    ]
+   ]
+  },
+  {
+   "name": "rules: other_entity",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "other_entity",
+          "entity": "sun.sun",
+          "op": "eq",
+          "value": "below_horizon"
+         },
+         {
+          "field": "device_class",
+          "op": "eq",
+          "value": "door"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.back_door",
+     "binary_sensor.hidden_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: other_entity attribute",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "other_entity",
+          "entity": "lock.front_door",
+          "attribute": "battery_level",
+          "op": "lt",
+          "value": "50"
+         },
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "lock"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: other_entity this",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "other_entity",
+          "entity": "{entity}",
+          "op": "eq",
+          "value": "on"
+         },
+         {
+          "field": "device_class",
+          "op": "eq",
+          "value": "door"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.hidden_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: other_entity missing",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "other_entity",
+          "entity": "sensor.none",
+          "op": "ne",
+          "value": "x"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "rules: time between now",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "time",
+          "op": "between",
+          "value": "18:51",
+          "value2": "19:11"
+         },
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "lock"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: time between not now",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "time",
+          "op": "between",
+          "value": "19:31",
+          "value2": "19:41"
+         },
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "lock"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "rules: time gt",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "time",
+          "op": "gt",
+          "value": "00:00"
+         },
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "valve"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "valve.water_main"
+    ]
+   ]
+  },
+  {
+   "name": "rules: weekday today",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "weekday",
+          "op": "in",
+          "values": [
+           "thu"
+          ]
+         },
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "valve"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "valve.water_main"
+    ]
+   ]
+  },
+  {
+   "name": "rules: weekday number",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "weekday",
+          "op": "in",
+          "values": [
+           "1",
+           "2",
+           "3",
+           "4",
+           "5",
+           "6",
+           "7"
+          ]
+         },
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "valve"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "valve.water_main"
+    ]
+   ]
+  },
+  {
+   "name": "rules: sun",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "sun",
+          "op": "eq",
+          "value": "below_horizon"
+         },
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "lock"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: visibility hidden",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "visibility",
+          "op": "eq",
+          "value": "hidden"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.hidden_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: visibility shown door",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "visibility",
+          "op": "eq",
+          "value": "shown"
+         },
+         {
+          "field": "device_class",
+          "op": "eq",
+          "value": "door"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.back_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: older",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "older",
+          "value": "3600"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.phone_battery_level",
+     "sensor.remote_battery",
+     "sensor.motion_battery_level",
+     "sensor.no_registry",
+     "sensor.temp_battery_room",
+     "sensor.outside_temp",
+     "sensor.last_seen"
+    ]
+   ]
+  },
+  {
+   "name": "rules: newer",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "newer",
+          "value": "120"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "sensor.epoch_seen"
+    ]
+   ]
+  },
+  {
+   "name": "rules: unknown field",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "nope",
+          "op": "eq",
+          "value": "x"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "rules: unknown op",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "nope",
+          "value": "x"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "rules: disabled rule",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "eq",
+          "value": "on",
+          "enabled": false
+         },
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "lock"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: empty values",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "rules: any group",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "any",
+        "rules": [
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "lock"
+         },
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "valve"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "valve.water_main",
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: two include groups",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "label",
+          "op": "in",
+          "values": [
+           "security"
+          ]
+         }
+        ]
+       },
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "in",
+          "values": [
+           "on",
+           "unlocked"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.entry_window",
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules: only exclude",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "exclude",
+        "match": "any",
+        "rules": [
+         {
+          "field": "domain",
+          "op": "eq",
+          "value": "lock"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "rules: flat rules alias",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "rules": [
+       {
+        "field": "device_class",
+        "op": "eq",
+        "value": "moisture"
+       },
+       {
+        "field": "state",
+        "op": "eq",
+        "value": "on"
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.kitchen_leak",
+     "binary_sensor.rain_piezo"
+    ]
+   ]
+  },
+  {
+   "name": "rules: inline object",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": {
+       "groups": [
+        {
+         "mode": "include",
+         "match": "all",
+         "rules": [
+          {
+           "field": "domain",
+           "op": "eq",
+           "value": "valve"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "expect": [
+    [
+     "valve.water_main"
+    ]
+   ]
+  },
+  {
+   "name": "rules: missing id",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "nope"
+     }
+    ],
+    "rule_sets": []
+   },
+   "expect": [
+    []
+   ]
+  },
+  {
+   "name": "rules + alert condition",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x",
+      "state": "on"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "in",
+          "values": [
+           "door",
+           "window",
+           "moisture"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.entry_window",
+     "binary_sensor.kitchen_leak",
+     "binary_sensor.hidden_door",
+     "binary_sensor.rain_piezo"
+    ]
+   ]
+  },
+  {
+   "name": "rules + extra condition",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x",
+      "conditions": [
+       {
+        "entity": "lock.front_door",
+        "state": "unlocked"
+       }
+      ]
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "device_class",
+          "op": "eq",
+          "value": "door"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.front_door",
+     "binary_sensor.back_door",
+     "binary_sensor.hidden_door"
+    ]
+   ]
+  },
+  {
+   "name": "rules + quick filter",
+   "conf": {
+    "alerts": [
+     {
+      "rule_set": "x",
+      "label_filter": "water"
+     }
+    ],
+    "rule_sets": [
+     {
+      "id": "x",
+      "groups": [
+       {
+        "mode": "include",
+        "match": "all",
+        "rules": [
+         {
+          "field": "state",
+          "op": "eq",
+          "value": "on"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": [
+    [
+     "binary_sensor.kitchen_leak"
+    ]
+   ]
+  },
+  {
+   "name": "single entity + inline rules pass",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "lock.front_door",
+      "state": "unlocked",
+      "rule_set": {
+       "groups": [
+        {
+         "mode": "include",
+         "match": "all",
+         "rules": [
+          {
+           "field": "other_entity",
+           "entity": "sun.sun",
+           "op": "eq",
+           "value": "below_horizon"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "expect": [
+    [
+     "lock.front_door"
+    ]
+   ]
+  },
+  {
+   "name": "single entity + inline rules fail",
+   "conf": {
+    "alerts": [
+     {
+      "entity": "lock.front_door",
+      "state": "unlocked",
+      "rule_set": {
+       "groups": [
+        {
+         "mode": "include",
+         "match": "all",
+         "rules": [
+          {
+           "field": "other_entity",
+           "entity": "sun.sun",
+           "op": "eq",
+           "value": "above_horizon"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "expect": [
+    []
+   ]
+  }
+ ]
+}

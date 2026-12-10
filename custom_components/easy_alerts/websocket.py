@@ -60,7 +60,7 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     send({"type": "hello", "enabled": hub.enabled, "version": VERSION, "card_version": hub.card_version,
           "device_label": hub.label(msg["device_id"]), "shapes": hub.shapes, "sync": hub.sync, "profiles": hub.profiles,
           "banners": hub.banners, "acks": hub.acks_for(screen), "ack": hub.ack_settings(msg["device_id"]),
-          "named": hub.named_for_screens()})
+          "named": hub.named_for_screens(), "matches": hub.matcher.results if hub.matcher else {}})
     if hub.enabled:  # an update without a restart: the first page after it refreshes the card's copy and resource
         from .frontend_setup import async_refresh_frontend  # noqa: PLC0415
 

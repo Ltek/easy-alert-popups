@@ -259,3 +259,10 @@ def async_register(hass: HomeAssistant) -> None:
 
     hass.services.async_register(OLD_DOMAIN, "show", old(show), schema=SHOW_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(OLD_DOMAIN, "close", old(close), schema=CLOSE_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
+    # Their descriptions (there's no services.yaml for the old name: without these, HA logs an error)
+    from homeassistant.helpers.service import async_set_service_schema  # noqa: PLC0415
+
+    for svc in ("show", "close"):
+        async_set_service_schema(hass, OLD_DOMAIN, svc, {
+            "name": f"{svc.title()} (old name)",
+            "description": f"The old name of {DOMAIN}.{svc}: it still works; use {DOMAIN}.{svc} instead.", "fields": {}})

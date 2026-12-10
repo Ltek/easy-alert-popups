@@ -45,6 +45,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await _async_take_over_old(hass, hub)
     hub.card_version = await hass.async_add_executor_job(card_version)
     hub.enabled = True
+    from .matcher import Matcher  # noqa: PLC0415
+
+    if hub.matcher is None:  # the profiles' alert rules, checked here; screens draw the results
+        hub.matcher = Matcher(hass, hub)
+        hub.matcher.start()
     await async_register_frontend(hass)
     from .panel import async_register_panel  # noqa: PLC0415
 
@@ -62,6 +67,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hub: Hub | None = hass.data.get(DOMAIN)
     if hub:
         hub.enabled = False
+        if hub.matcher:
+            hub.matcher.stop()
+            hub.matcher = None
     from .panel import async_remove_panel  # noqa: PLC0415
 
     async_remove_panel(hass)

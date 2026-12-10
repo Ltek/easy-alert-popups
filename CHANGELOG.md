@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.10.22
+
+- **A profile's alerts are checked by Home Assistant:** the integration matches them (rules, rule sets, quick filters, conditions, time windows, every field and operator) whenever a state changes, and once a minute for time and age rules, and sends every screen the result. Screens no longer scan every entity for them; every screen shows the same.
+- Still checked on each screen, as before: alerts on a rule set that watches notifications, alerts with a template, and "on change" alerts. Cards without a profile check their own alerts; **Profiles → Import from dashboards** moves them to the server.
+- The Python engine is held to the card's: 98 cases (including your own rule sets) are decided by the card's engine and must give the same answers in Python, in every release.
+- Home Assistant no longer logs an error at startup about the old action names (easy_alert_popups.show / .close).
+- Easy Alert Card **v2026.12.10.86**.
+
 ## v2026.12.10.21
 
 - **Profiles: "Show as" for each alert** (the card's Banners page): not shown, the card's banner, one of your banner styles, or one of your popups (from the Popups tab: it opens on the screen that shows the alert).

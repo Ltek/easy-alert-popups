@@ -268,6 +268,12 @@ without a reload. In the dashboard's card editor, a card with a profile shows on
 edit it; choose **None** to copy the profile's settings onto that card and edit them there. Cards without a
 `profile` keep their own settings, as before.
 
+**Checked by Home Assistant:** a profile's alerts are matched by the integration itself, whenever a state changes
+(and once a minute, for time and age rules), and every screen gets the result. Screens no longer scan every entity
+for them, and the results are the same on every screen. Two kinds are still checked on each screen, as before:
+alerts on a rule set that watches notifications, and alerts with a template (`{{ }}`) in them. Cards without a
+profile check their own alerts, as before; import them (below) to have them checked by Home Assistant.
+
 ### Import your existing cards
 
 Profiles → **Import from dashboards** lists every Easy Alert Card that still has its own settings, with the profile

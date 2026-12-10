@@ -50,6 +50,7 @@ class Hub:
     profiles: dict[str, dict[str, Any]] = field(default_factory=dict)  # Easy Alert Card settings: name → card config
     banners: dict[str, dict[str, Any]] = field(default_factory=dict)  # the banner library: name → banner settings
     acks: dict[str, dict[str, Any]] = field(default_factory=dict)  # banners waiting to be acknowledged: id → message
+    matcher: Any = None  # matcher.Matcher: the profiles' alert rules, checked here
     # card snoozes, dismissals and the notifications already shown as banners (key → when, ms)
     sync: dict[str, dict[str, Any]] = field(default_factory=lambda: {"snooze": {}, "dismiss": {}, "shown": {}})
     card_version: str = ""
@@ -347,6 +348,8 @@ class Hub:
                 name, {k: v for k, v in conf.items() if k not in ("type", "profile")})
         self._save(1)
         self.send({"type": "profiles", "profiles": self.profiles}, [], [])
+        if self.matcher:
+            self.matcher.check()
 
     @callback
     def set_banner(self, name: str, conf: dict[str, Any] | None) -> None:

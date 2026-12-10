@@ -2,8 +2,8 @@
  * Easy Alert Card (Ltek): the card itself (the alert list on a dashboard)
  * Loaded by easy-alert-card.js where it's needed; it takes the shared code from there.
  */
-// Version: v2026.12.10.85
-const { LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
+// Version: v2026.12.10.86
+const { _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
 
 // ---------------------------------------------------------------------------
 // AtcCardProxy — renders any native HA card config inside an alert slide.
@@ -214,6 +214,8 @@ class EasyAlertCard extends LitElement {
       this._profileSig = JSON.stringify(p);
       this._profileMissing = !p;
       config = p ? { ...p, type: config.type, profile: this._profileName } : { type: config.type, profile: this._profileName, alerts: [] };
+      // Each alert's place in the profile: Easy Alerts & Popups checks it and sends the result by this
+      if (Array.isArray(config.alerts)) config.alerts = config.alerts.map((a, i) => (a && typeof a === "object" ? { ...a, _srv: { p: this._profileName, i } } : a));
     } else this._profileMissing = false;
     this._configSig = _atcConfigSig(config);
     this._config = {
@@ -404,7 +406,7 @@ class EasyAlertCard extends LitElement {
         // rules in the set — are ignored, as test mode always did); a sample when none exist.
         let matched = this._testMode && !_atcIsNotificationSet(alert._rule_set_def || alert.rule_set)
           ? (_atcPossibleEntities(this._hass, alert) || [])
-          : _atcFilterEntities(this._hass, alert);
+          : (_atcServerMatches(this._hass, alert) || _atcFilterEntities(this._hass, alert));
         if (!matched.length && samples?.has(idx)) matched = [samples.get(idx)];
         for (const [entityId, state] of matched) {
           const friendlyName = state.attributes.friendly_name || entityId;
@@ -2930,6 +2932,9 @@ class EasyAlertCard extends LitElement {
     };
     window.addEventListener("eac-profiles", this._onProfiles);
     this._onProfiles(); // the profiles may have arrived before this card was on the page
+    // Home Assistant sent new results for the profiles' alerts: show them
+    this._onMatches ??= () => { if (!this._profileName || !this._hass) return; this._lastSignature = null; this._computeActiveAlerts(); this.requestUpdate(); };
+    window.addEventListener("eac-matches", this._onMatches);
     if (!this._svResizeObs && typeof ResizeObserver === "function") {
       this._svResizeObs = new ResizeObserver(() => this._syncSvMarquee());
     }
@@ -2971,6 +2976,7 @@ class EasyAlertCard extends LitElement {
     super.disconnectedCallback();
     this._mounted = false;
     if (this._onProfiles) window.removeEventListener("eac-profiles", this._onProfiles);
+    if (this._onMatches) window.removeEventListener("eac-matches", this._onMatches);
     try { this._svResizeObs?.disconnect(); } catch (_) {}
     if (this._notifyUnsub) { this._notifyUnsub(); this._notifyUnsub = null; }
     if (this._previewListener) { window.removeEventListener("eac-editor-preview", this._previewListener); this._previewListener = null; }

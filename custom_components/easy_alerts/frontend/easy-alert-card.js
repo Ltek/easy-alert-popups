@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.10.85
+// Version: v2026.12.10.86
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.10.85";
+const CARD_VERSION = "2026.12.10.86";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2060,12 +2060,35 @@ function _atcConditionsPass(hass, alert, es, ctx) {
 function _atcAlertMatches(hass, alert, ctx) {
   if (alert.enabled === false) return []; // switched off in the editor (#232)
   if (!_evalVisibleTo(hass, alert) || !_evalTimeRange(alert)) return [];
+  const srv = _atcServerMatches(hass, alert);
+  if (srv) return srv; // a profile's alert, checked by Easy Alerts & Popups
   if (_atcIsFilterAlert(alert)) {
     return _atcFilterEntities(hass, alert, { ctx })
       .filter(([eid, es]) => _atcConditionsPass(hass, { ...alert, entity: eid, _expanded: true }, es, ctx));
   }
   const es = alert.entity ? hass.states?.[alert.entity] : null;
   return es && _atcConditionsPass(hass, alert, es, ctx) ? [[alert.entity, es]] : [];
+}
+
+// ---------------------------------------------------------------------------
+// Alerts checked by Easy Alerts & Popups (Phase 5 step 4): a profile's alerts are matched in Home Assistant, which
+// sends {profile: {alert index: [entity ids] | null}} to every screen. An alert in a profile carries _srv: {p, i}.
+// null (or nothing yet) = this screen checks the alert itself, as before.
+// ---------------------------------------------------------------------------
+const _ATC_SRV = { m: null };
+function _atcServerSet(matches, full, gone) {
+  if (full || !_ATC_SRV.m) _ATC_SRV.m = {};
+  Object.assign(_ATC_SRV.m, matches || {});
+  for (const g of gone || []) delete _ATC_SRV.m[g];
+  try { window.dispatchEvent(new CustomEvent("eac-matches")); } catch (_) {}
+}
+/** [[entityId, stateObj]] from Home Assistant for this alert, or null to check it here. */
+function _atcServerMatches(hass, alert) {
+  const s = alert?._srv;
+  const ids = s && _ATC_SRV.m ? _ATC_SRV.m[s.p]?.[String(s.i)] : null;
+  if (!Array.isArray(ids)) return null;
+  const st = hass?.states || {};
+  return ids.filter((e) => st[e]).map((e) => [e, st[e]]);
 }
 
 // ---------------------------------------------------------------------------
@@ -3805,6 +3828,7 @@ const _ATC_OVERLAY = (() => {
         if (m.ack) _ackCfg = { ..._ackCfg, ...m.ack };
         _eapBanners = m.banners && typeof m.banners === "object" ? m.banners : {};
         _eapNamed = m.named && typeof m.named === "object" ? m.named : {};
+        _atcServerSet(m.matches || {}, true);
         if (Array.isArray(m.acks)) _ackSync(m.acks);
         _eapNewerCard(m.card_version);
         return;
@@ -3812,6 +3836,7 @@ const _ATC_OVERLAY = (() => {
       if (m?.type === "shapes") { _camRatiosMerge(m.shapes); return; }
       if (m?.type === "profiles") { _eapSetProfiles(m.profiles); return; }
       if (m?.type === "ack_clear") { _ackDrop(String(m.popup_id)); return; }
+      if (m?.type === "matches") { _atcServerSet(m.matches, m.full, m.gone); try { _tick(); } catch (_) {} return; }
       if (m?.type === "named") { _eapNamed = m.named || {}; try { window.dispatchEvent(new CustomEvent("eac-banners")); } catch (_) {} return; }
       if (m?.type === "ack_settings") { _ackCfg = { ..._ackCfg, cycle: m.cycle ?? _ackCfg.cycle, cue: m.cue ?? _ackCfg.cue }; if (_ackShowing) _ackRender(); return; }
       if (m?.type === "banners") { _eapBanners = m.banners || {}; try { window.dispatchEvent(new CustomEvent("eac-banners")); } catch (_) {} return; }
@@ -4827,7 +4852,7 @@ _eacRestoreOverlayRegs();
 // dashboard that uses it, on any dashboard being edited (to add one), or in a popup that holds one. Home Assistant
 // waits for a card that's defined late and draws it then.
 globalThis.__easyAlertCardLoad = () => _EAC_BODY.load(); // the card's body (the Easy Alerts & Popups page uses it)
-globalThis.__easyAlertCore = Object.freeze({ LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY });
+globalThis.__easyAlertCore = Object.freeze({ _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY });
 const _EAC_BODY = (() => {
   let loading = null, timer = null, seen = null;
   const load = () => loading ??= (async () => {

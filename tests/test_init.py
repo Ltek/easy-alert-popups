@@ -563,7 +563,7 @@ async def test_profiles(hass: HomeAssistant, hass_ws_client, hass_read_only_acce
     r = await admin.receive_json()
     assert r["success"] and r["result"] == {"name": "wall"}
     assert hub.profiles == {"wall": {"alerts": cfg["alerts"]}}, "type and profile aren't kept"
-    assert got[-1] == {"type": "profiles", "profiles": hub.profiles}, "open screens get it at once"
+    assert {"type": "profiles", "profiles": hub.profiles} in got, "open screens get it at once"
     await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "bad name!", "config": {}})
     assert (await admin.receive_json())["error"]["code"] == "bad_name"
     await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "wall", "config": {}})
@@ -577,7 +577,8 @@ async def test_profiles(hass: HomeAssistant, hass_ws_client, hass_read_only_acce
     await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "kitchen", "old_name": "wall", "config": {"alerts": []}})
     assert (await admin.receive_json())["success"] and set(hub.profiles) == {"kitchen"}
     await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_delete", "name": "kitchen"})
-    assert (await admin.receive_json())["success"] and hub.profiles == {} and got[-1]["profiles"] == {}
+    assert (await admin.receive_json())["success"] and hub.profiles == {}
+    assert [x for x in got if x["type"] == "profiles"][-1]["profiles"] == {}
     await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
     assert (await admin.receive_json())["result"]["profiles"] == {}
 
@@ -780,3 +781,43 @@ async def test_named_popups_reach_screens(hass: HomeAssistant, hass_ws_client) -
     assert got[-1] == {"type": "named", "named": {"door": {"view": "eac-popups/doorbell", "title": "Door"}}}
     _, hello = await _ws(hass, hass_ws_client, device_id="d2", device_name="x")
     assert hello["named"] == {"door": {"view": "eac-popups/doorbell", "title": "Door"}}
+
+
+async def test_alerts_checked_in_home_assistant(hass: HomeAssistant, hass_ws_client) -> None:
+    """Phase 5 step 4: a profile's alerts are matched here; screens get the results, and changes as states change."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    hass.states.async_set("binary_sensor.kitchen_leak", "off", {"device_class": "moisture"})
+    hass.states.async_set("binary_sensor.basement_leak", "on", {"device_class": "moisture"})
+    hass.states.async_set("binary_sensor.rain", "on", {"device_class": "moisture"})
+    await hass.async_block_till_done()
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "K", "d", "tab", got.append))
+    leak = {"id": "leak", "groups": [
+        {"mode": "include", "match": "all", "rules": [{"field": "device_class", "op": "in", "values": ["moisture"], "case_sensitive": True}]},
+        {"mode": "include", "match": "all", "rules": [{"field": "state", "op": "in", "values": ["on", "wet"], "exact": True}]},
+        {"mode": "exclude", "match": "any", "rules": [{"field": "entity_id", "op": "in", "values": ["binary_sensor.rain"]}]}]}
+    hub.set_profile("wall", {"alerts": [{"rule_set": "leak"}, {"rule_set": "n"}],
+                             "rule_sets": [leak, {"id": "n", "watch": "notifications", "groups": []}]})
+    m = [x for x in got if x["type"] == "matches"][-1]
+    assert m["matches"] == {"wall": {"0": ["binary_sensor.basement_leak"], "1": None}}, "notifications: the screen's"
+    n = len(got)
+    hass.states.async_set("binary_sensor.kitchen_leak", "on", {"device_class": "moisture"})
+    await hass.async_block_till_done()
+    from datetime import timedelta  # noqa: PLC0415
+
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed  # noqa: PLC0415
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1))
+    await hass.async_block_till_done()
+    m = [x for x in got[n:] if x["type"] == "matches"]
+    assert m and sorted(m[-1]["matches"]["wall"]["0"]) == ["binary_sensor.basement_leak", "binary_sensor.kitchen_leak"]
+    # a screen opening later gets them in its hello; nothing new = nothing sent
+    _, hello = await _ws(hass, hass_ws_client, device_id="d2", device_name="x")
+    assert sorted(hello["matches"]["wall"]["0"]) == ["binary_sensor.basement_leak", "binary_sensor.kitchen_leak"]
+    n = len(got)
+    hub.matcher.check()
+    assert not [x for x in got[n:] if x["type"] == "matches"], "no change: nothing sent"
+    hub.set_profile("wall", None)
+    assert [x for x in got if x["type"] == "matches"][-1]["matches"] == {} or [x for x in got if x["type"] == "matches"][-1].get("full")
