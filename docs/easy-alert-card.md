@@ -63,15 +63,22 @@ the integration's [CHANGELOG.md](../CHANGELOG.md).
 
 ## 🚚 Moving from AlertTicker Card
 
-Easy Alert Card reads every AlertTicker Card option, so your existing config works as it is.
+Easy Alert Card reads every AlertTicker Card option, so an AlertTicker card's setup carries over as it is.
 
-1. **Install** Easy Alert Card from HACS (see [Installation](#install-via-hacs)). You can keep AlertTicker Card installed — the two use different card types, storage and events, so they don't interfere.
-2. **Switch a card** — either:
-   - edit the card's YAML and change `type: custom:easy-alert-card` to `type: custom:easy-alert-card`, or
-   - add an Easy Alert Card, open **📥 Import from AlertTicker Card** on its main screen, paste the old card's YAML (the card alone, or a whole view / dashboard that contains it) and click **Import**.
-3. **Open the editor once and Save.** It converts the old setup the same way every time: filters and extra conditions become [rule sets](#-rule-sets), priority becomes the list order, and per-alert look settings (icon, colors, badge…) move into [custom themes](#-themes).
+1. **Install Easy Alerts & Popups** from HACS (it includes this card; see its [README](../README.md#install)). You can
+   keep AlertTicker Card installed: the two use different card types, storage and events.
+2. **Bring a card over**, either:
+   - edit the card's YAML and change `type: custom:alertticker-card` to `type: custom:easy-alert-card`, or
+   - add an Easy Alert Card, open **📥 Import from AlertTicker Card** on its editor's main screen, paste the old
+     card's YAML (the card alone, or a whole view or dashboard that contains it) and click **Import**.
+3. **Open the editor once and Save.** Filters and extra conditions become [rule sets](#-rule-sets), priority becomes
+   the list order, and per-alert look settings (icon, colors, badge…) move into [custom themes](#-themes).
+4. **Move it to the server:** on the Easy Alerts & Popups page → Profiles → **Import from dashboards**. The card's
+   alerts, rule sets and themes become a profile (checked by Home Assistant), and the card just shows it.
 
-Snoozes, dismissed alerts, sticky alerts and history saved in your browser by AlertTicker Card are copied over the first time Easy Alert Card loads; AlertTicker's own data isn't changed. When all your cards are moved, you can remove AlertTicker Card.
+Snoozes, dismissed alerts, sticky alerts and history saved in your browser by AlertTicker Card are copied over the
+first time Easy Alert Card loads; AlertTicker's own data isn't changed. When all your cards are moved, you can remove
+AlertTicker Card.
 
 ---
 

@@ -24,21 +24,6 @@ don't install the card yourself. If you still have Easy Alert Card installed on 
 2026-12-05), remove it there and restart; until then the newer copy is used, Settings → Repairs says so if the
 separate one is older, and the card never loads twice.
 
-## Updating from Easy Alert Popups
-
-This integration was called **Easy Alert Popups** (`easy_alert_popups`) until 2026-12-05. To Home Assistant the new
-name is a new integration, so after the update:
-
-1. Restart Home Assistant.
-2. Settings → Devices & services → Add integration → **Easy Alerts & Popups**.
-3. It moves your popups, device names, snoozes and settings over, removes the old Easy Alert Popups entry, and says
-   in Settings → Repairs to restart once more. Restart, then reload your screens (a wall tablet too).
-4. Change `easy_alert_popups.show` / `.close` to `easy_alerts.show` / `.close` in your automations and scripts, and
-   the event `easy_alert_popups_closed` to `easy_alerts_closed`. The old names still work for now; Repairs reminds
-   you while an automation uses them.
-
-If the folder `custom_components/easy_alert_popups` is still there afterwards, you can delete it.
-
 ## The Easy Alerts & Popups page
 
 Everything is set up on one admin page: **Easy Alerts & Popups** in the sidebar, or Settings → Devices & services →
