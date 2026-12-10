@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.10.24
+
+- **History, persistent latches and trigger snapshots are kept by Home Assistant** for profiles (they were each browser's own): the same on every screen, after a reload or on a new device, and in backups. Recorded once when an alert starts; a persistent alert stays latched until dismissed on any screen; Clear history clears it everywhere.
+- **Several profiles in one card:** `profiles: [safety, notifications]` shows their alerts together, in that order (the first one's look); each alert's rule set comes from its own profile. The dashboard's card editor: tick the profiles, order them with ▲ ▼.
+- **Rule Sets and Themes libraries** (new tabs): shared by every profile, edited with the card's own rule set and theme editors, each showing which profiles use it. Profiles' own rule sets and themes moved in by themselves (a different one with a used id gets a new id; its alerts follow). The profile editor edits the same libraries.
+- Deleting a profile also deletes its history and latches.
+- Easy Alert Card **v2026.12.10.88**.
+
 ## v2026.12.10.23
 
 - **Everything a profile's alerts do is now done by Home Assistant:**

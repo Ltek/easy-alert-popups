@@ -563,14 +563,14 @@ async def test_profiles(hass: HomeAssistant, hass_ws_client, hass_read_only_acce
     r = await admin.receive_json()
     assert r["success"] and r["result"] == {"name": "wall"}
     assert hub.profiles == {"wall": {"alerts": cfg["alerts"]}}, "type and profile aren't kept"
-    assert {"type": "profiles", "profiles": hub.profiles} in got, "open screens get it at once"
+    assert {"type": "profiles", "profiles": hub.effective_profiles()} in got, "open screens get it at once"
     await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "bad name!", "config": {}})
     assert (await admin.receive_json())["error"]["code"] == "bad_name"
     await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "wall", "config": {}})
     assert (await admin.receive_json())["error"]["code"] == "name_taken", "a new profile can't take a used name"
     # a non-admin page (the tablet) gets profiles in its hello, but can't change them
     client, hello = await _ws(hass, hass_ws_client, user=hass_read_only_access_token, device_id="d2", device_name="tab")
-    assert hello["profiles"] == {"wall": {"alerts": cfg["alerts"]}}
+    assert hello["profiles"] == {"wall": {"alerts": cfg["alerts"], "rule_sets": [], "custom_themes": {}}}
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "x", "config": {}})
     assert (await client.receive_json())["error"]["code"] == "unauthorized"
     # rename keeps it; delete removes it; both reach the screens
@@ -931,3 +931,83 @@ async def test_templates_checked_in_home_assistant(hass: HomeAssistant) -> None:
             {"field": "state", "op": "gt", "value": "{{ 20 + 5 }}"}, {"field": "domain", "op": "eq", "value": "sensor"}]}]}},
         {"entity": "lock.front", "state": "{{ broken("}]})
     assert hub.matcher.results["t"] == {"0": ["lock.front"], "1": ["sensor.temp"], "2": []}
+
+
+async def test_history_latches_snapshots_on_server(hass: HomeAssistant, hass_ws_client, freezer) -> None:
+    """Step 1: a profile's history, persistent latches and trigger snapshots are kept here, for every screen."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    hass.states.async_set("binary_sensor.leak", "off", {"device_class": "moisture", "friendly_name": "Basement Leak"})
+    await hass.async_block_till_done()
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "K", "d", "tab", got.append))
+    hub.set_profile("home", {"history_keep": 2, "alerts": [{"rule_set": "m", "persistent": True, "message": "Leak: {name}", "theme": "water"}],
+                             "rule_sets": [{"id": "m", "groups": [{"mode": "include", "match": "all", "rules": [
+                                 {"field": "device_class", "op": "eq", "value": "moisture"}, {"field": "state", "op": "eq", "value": "on"}]}]}]})
+    hass.states.async_set("binary_sensor.leak", "on", {"device_class": "moisture", "friendly_name": "Basement Leak"})
+    await _tick(hass)
+    h = hub.history["home"]
+    assert len(h) == 1 and h[0]["message"] == "Leak: Basement Leak" and h[0]["entity"] == "binary_sensor.leak"
+    assert [x for x in got if x["type"] == "history"][-1]["add"][0]["message"] == "Leak: Basement Leak"
+    key = 'binary_sensor.leak||||=||undefined'
+    assert hub.latched["home"] == [key] and hub.triggers["home"][key]["state"] == "on"
+    # the sensor clears: the persistent alert stays (latched), until it's dismissed
+    hass.states.async_set("binary_sensor.leak", "off", {"device_class": "moisture", "friendly_name": "Basement Leak"})
+    await _tick(hass)
+    assert hub.matcher.results["home"]["0"] == ["binary_sensor.leak"], "latched"
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/sync", "data": {"action": "persistent_dismiss", "key": key}})
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert hub.matcher.results["home"]["0"] == [] and "home" not in hub.latched
+    assert {"type": "latched", "profile": "home", "keys": []} in got
+    # history keeps its limit; a screen opening later gets it all; Clear clears it everywhere
+    for _ in range(2):
+        hass.states.async_set("binary_sensor.leak", "on", {"device_class": "moisture"})
+        await _tick(hass)
+        await client.send_json_auto_id({"type": f"{DOMAIN}/sync", "data": {"action": "persistent_dismiss", "key": key}})
+        assert (await client.receive_json())["success"]
+        hass.states.async_set("binary_sensor.leak", "off", {"device_class": "moisture"})
+        await _tick(hass)
+    assert len(hub.history["home"]) == 2, "history_keep: 2"
+    _, hello = await _ws(hass, hass_ws_client, device_id="d2", device_name="x")
+    assert len(hello["history"]["home"]) == 2 and "latched" in hello and "triggers" in hello
+    await client.send_json_auto_id({"type": f"{DOMAIN}/history_clear", "profile": "home"})
+    assert (await client.receive_json())["success"]
+    assert hub.history["home"] == [] and {"type": "history", "profile": "home", "all": []} in got
+
+
+async def test_rule_set_and_theme_libraries(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
+    """Step 3: rule sets and themes are shared libraries. Profiles' own move in (a clash gets a new id and the
+    alerts follow); every profile and screen sees the whole library; the editor's edits are the library's."""
+    leak = {"id": "leak", "groups": [{"mode": "include", "match": "all", "rules": [{"field": "state", "op": "eq", "value": "on"}]}]}
+    leak2 = {"id": "leak", "groups": [{"mode": "include", "match": "all", "rules": [{"field": "state", "op": "eq", "value": "wet"}]}]}
+    hass_storage["easy_alerts.devices"] = {"version": 1, "minor_version": 1, "key": "easy_alerts.devices", "data": {
+        "banners_moved": True, "profiles": {
+            "home": {"alerts": [{"rule_set": "leak", "theme": "w"}], "rule_sets": [leak], "custom_themes": {"w": {"base": "water"}}},
+            "wall": {"alerts": [{"rule_set": "leak", "theme": "w"}], "rule_sets": [leak2], "custom_themes": {"w": {"base": "water"}},
+                     "theme_associations": {"w": {"items": []}}}}}}
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    assert {r["id"] for r in hub.rule_sets} == {"leak", "leak_wall"}, "the second one with the same id but other rules"
+    assert hub.profiles["wall"]["alerts"][0]["rule_set"] == "leak_wall" and "rule_sets" not in hub.profiles["wall"]
+    assert hub.themes == {"w": {"base": "water"}}, "the same theme: one"
+    eff = hub.effective("home")
+    assert {r["id"] for r in eff["rule_sets"]} == {"leak", "leak_wall"} and eff["custom_themes"] == {"w": {"base": "water"}}
+    # the profile editor saves the library it shows: an edit is the library's; a deleted one goes if unused elsewhere
+    client = await hass_ws_client(hass)
+    edited = {**leak, "groups": [{"mode": "include", "match": "all", "rules": [{"field": "state", "op": "eq", "value": "detected"}]}]}
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "home", "old_name": "home",
+                                    "config": {"alerts": [{"rule_set": "leak"}], "rule_sets": [edited], "custom_themes": {}}})
+    assert (await client.receive_json())["success"]
+    assert next(r for r in hub.rule_sets if r["id"] == "leak") == edited
+    assert {r["id"] for r in hub.rule_sets} == {"leak", "leak_wall"}, "leak_wall: wall still uses it"
+    assert hub.themes == {"w": {"base": "water"}}, "w: wall still uses it"
+    # the library page
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
+    st = (await client.receive_json())["result"]
+    assert st["uses"]["rule_sets"] == {"leak": ["home"], "leak_wall": ["wall"]} and st["uses"]["themes"] == {"w": ["wall"]}
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/library_save", "rule_sets": [edited, edited]})
+    assert (await client.receive_json())["error"]["code"] == "bad_ids"
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/library_save", "rule_sets": [edited], "themes": {}})
+    assert (await client.receive_json())["success"] and [r["id"] for r in hub.rule_sets] == ["leak"] and hub.themes == {}

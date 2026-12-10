@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.10.87
+// Version: v2026.12.10.88
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.10.87";
+const CARD_VERSION = "2026.12.10.88";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -1589,6 +1589,8 @@ const ET = {
     ruleset_id_help: "Alerts refer to the set by this ID. Changing it updates those alerts too.",
     ruleset_used_by: "Alerts using it",
     ruleset_unused: "Not used by any alert",
+    lib_used_by: "Used by profiles:",
+    lib_unused: "Not used by any profile",
     ruleset_delete_confirm: "{n} alert(s) use this rule set and will show nothing until you pick another one. Delete it?",
     ruleset_group_include: "Include entities matching",
     ruleset_group_exclude: "Exclude entities matching",
@@ -6836,7 +6838,7 @@ class EasyAlertCardEditor extends LitElement {
   // -------------------------------------------------------------------------
   render() {
     if (!this._config) return html``;
-    const s = this._activeSection;
+    const s = this.libraryMode || this._activeSection;
     return html`
       <div class="editor-wrapper">
         ${s === null       ? this._renderHub()        :
@@ -7000,6 +7002,7 @@ class EasyAlertCardEditor extends LitElement {
   }
 
   _renderSectionHeader(titleKey) {
+    if (this.libraryMode) return html``; // the Easy Alerts & Popups page's Rule Sets / Themes tab: that page only
     return html`
       <div class="section-header">
         <button class="section-back-btn" @click="${() => this._sectionChanged(null)}">
@@ -10331,6 +10334,11 @@ class EasyAlertCardEditor extends LitElement {
     } else {
       out.push(chip(n("ruleset_chip_rules", rules)));
     }
+    if (this.libraryMode) { // the library page: which profiles use it
+      const ps = this.libraryUses?.[rs.id] || [];
+      out.push(chip(ps.length ? `${this._t("lib_used_by")} ${ps.join(", ")}` : this._t("lib_unused"), ps.length ? "" : "rs-chip--off"));
+      return out;
+    }
     out.push(chip(used ? n("ruleset_chip_used", used) : this._t("ruleset_unused"), used ? "" : "rs-chip--off"));
     return out;
   }
@@ -10437,6 +10445,11 @@ class EasyAlertCardEditor extends LitElement {
 
   /** Alerts that use this rule set, each openable, plus "Create alert from this rule set". */
   _renderRsUsage(rs, si) {
+    if (this.libraryMode) {
+      const ps = this.libraryUses?.[rs.id] || [];
+      return html`<div class="rs-section-title">🚨 ${this._t("lib_used_by")}</div>
+        <div class="helper-text">${ps.length ? ps.join(", ") : this._t("lib_unused")}</div>`;
+    }
     const users = (this._config.alerts || []).map((a, i) => ({ a, i })).filter(({ a }) => a && a.rule_set === rs.id);
     return html`
       <div class="rs-section-title">🚨 ${this._t("rs_alerts_using")}</div>

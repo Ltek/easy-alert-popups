@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.10.23
+// Version: v2026.12.10.24
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -196,7 +196,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const foot = `<div class="foot"><a class="star" href="https://github.com/Ltek/easy-alert-popups" target="_blank" rel="noopener">⭐ Star on GitHub</a>
       <a class="issue" href="https://github.com/Ltek/easy-alert-popups/issues" target="_blank" rel="noopener">🐛 Report an issue</a></div>`;
     const st = this._state;
-    const tabs = [["popups", "Popups"], ["banners", "Banners"], ["profiles", "Profiles"], ["devices", "Devices"], ["activity", "Activity"], ["settings", "Settings"]];
+    const tabs = [["popups", "Popups"], ["banners", "Banners"], ["profiles", "Profiles"], ["rulesets", "Rule Sets"], ["themes", "Themes"], ["devices", "Devices"], ["activity", "Activity"], ["settings", "Settings"]];
     this._main.innerHTML = `
       <div class="top">
         <div class="lead">${this._narrow ? `<button class="icon menu" data-act="menu" title="Menu">${ICON.menu}</button>` : ""}
@@ -207,11 +207,16 @@ class EasyAlertPopupsPanel extends HTMLElement {
       <div class="body">${!st ? `<div class="muted">Loading…</div>` : st.error ? `<div class="msg err">${esc(st.error)}</div>`
         : this._tab === "popups" ? (this._edit ? this._renderEditor() : this._renderPopups())
         : this._tab === "banners" ? (this._be ? this._renderBannerEditor() : this._renderBanners())
+        : this._tab === "rulesets" || this._tab === "themes" ? this._renderLibrary(this._tab)
         : this._tab === "profiles" ? (this._pe ? this._renderProfileEditor() : this._imp ? this._renderImport() : this._renderProfiles())
         : this._tab === "devices" ? this._renderDevices()
         : this._tab === "activity" ? this._renderActivity() : this._renderSettings()}${foot}</div>`;
     if (this._edit) this._renderPreview();
     if (this._tab === "banners") this._drawBanners();
+    if (this._le && (this._tab === "rulesets" || this._tab === "themes")) {
+      const ed = this._root.getElementById("le-ed");
+      if (ed) ed.replaceChildren(this._le.el || Object.assign(document.createElement("div"), { className: "muted pad", textContent: this._le.err || "Loading the editor…" }));
+    } else if (this._tab === "rulesets" || this._tab === "themes") this._openLibrary(this._tab);
     if (this._pe && this._tab === "profiles") { // the editor and preview elements live on across redraws
       const ed = this._root.getElementById("pe-ed"), pv = this._root.getElementById("pe-pv");
       if (ed) ed.replaceChildren(this._pe.el || Object.assign(document.createElement("div"), { className: "muted pad", textContent: this._pe.err || "Loading the editor…" }));
@@ -429,6 +434,60 @@ class EasyAlertPopupsPanel extends HTMLElement {
       const res = r?.response || {};
       this._toast(res.screens ? `Shown on ${res.screens} screen(s).` : (res.reason || "Reached no screen."), !res.screens);
     } catch (err) { this._toast(err?.message || String(err), true); }
+  }
+
+  // ── Rule Sets / Themes: the libraries every profile shares, edited with the card's own editors ──────────────────
+  _renderLibrary(kind) {
+    const st = this._state, le = this._le?.kind === kind ? this._le : null;
+    const uses = st.uses?.[kind === "rulesets" ? "rule_sets" : "themes"] || {};
+    const items = kind === "rulesets" ? (st.rule_sets || []).map((r) => [String(r.id), r.name || r.id]) : Object.entries(st.themes || {}).map(([k, t]) => [k, t.name || k]);
+    const saved = le && !le.dirty;
+    return `
+      <div class="toolbar">
+        <div class="muted grow">${kind === "rulesets"
+          ? "Rule sets: which entities (or notifications) an alert covers. Every profile can use any of them; a change here changes it for all."
+          : "Your themes (copies of the built-in ones with your own look). Every profile can use any of them."}</div>
+        <button class="btn ${saved ? "saved" : "accent"}" data-act="lib-save" id="lsavebtn" ${le ? "" : "disabled"}>${saved ? "Saved" : "Save"}</button>
+      </div>
+      ${items.length ? `<div class="libuse">${items.map(([id, n]) => `<span class="chip">${esc(n)} <span class="muted">${(uses[id] || []).length ? "· " + esc(uses[id].join(", ")) : "· not used"}</span></span>`).join("")}</div>` : ""}
+      <section class="grp"><div id="le-ed"></div></section>`;
+  }
+
+  async _openLibrary(kind) {
+    if (this._le?.kind === kind) return;
+    const st = this._state;
+    const conf = { type: "custom:easy-alert-card", alerts: [], rule_sets: JSON.parse(JSON.stringify(st.rule_sets || [])), custom_themes: JSON.parse(JSON.stringify(st.themes || {})) };
+    const le = this._le = { kind, config: conf, dirty: false, el: null, err: "" };
+    try {
+      for (let i = 0; i < 40 && !globalThis.__easyAlertCardLoad; i++) await new Promise((r) => setTimeout(r, 250));
+      if (!globalThis.__easyAlertCardLoad) throw new Error("Easy Alert Card isn't loaded on this page: reload the page.");
+      await globalThis.__easyAlertCardLoad();
+      const el = await customElements.get("easy-alert-card").loadEditor();
+      if (!el) throw new Error("The card's editor didn't load.");
+      if (this._le !== le) return;
+      el.hass = this._hass; el.profileMode = true; el.libraryMode = kind === "rulesets" ? "rulesets" : "layout";
+      el.libraryUses = st.uses?.[kind === "rulesets" ? "rule_sets" : "themes"] || {};
+      el.setConfig(conf);
+      el.addEventListener("config-changed", (ev) => {
+        ev.stopPropagation();
+        const c = ev.detail?.config;
+        if (!c || this._le !== le) return;
+        le.config = c; le.dirty = true;
+        try { el.setConfig(c); } catch (_) {}
+        const b = this._root.getElementById("lsavebtn"); if (b) { b.textContent = "Save"; b.classList.remove("saved"); b.classList.add("accent"); }
+      });
+      le.el = el;
+    } catch (err) { le.err = err?.message || String(err); }
+    this._render();
+  }
+
+  async _saveLibrary() {
+    const le = this._le;
+    if (!le) return;
+    const msg = { type: `${DOMAIN}/admin/library_save` };
+    if (le.kind === "rulesets") msg.rule_sets = le.config.rule_sets || []; else msg.themes = le.config.custom_themes || {};
+    try { await this._ws(msg); le.dirty = false; await this._reload(); this._toast("Saved: every profile using them follows."); }
+    catch (err) { this._toast(err?.message || String(err), true); }
   }
 
   // ── Profiles: an Easy Alert Card's alerts and look, kept here; a card shows one with profile: <name> ─────
@@ -960,7 +1019,8 @@ data:
     if (act === "menu") { this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })); return; }
     if (act === "tab") {
       if ((this._pe?.dirty || this._be?.dirty) && !confirm("Leave without saving?")) return;
-      this._tab = v; this._edit = null; this._pe = null; this._be = null; this._imp = null; this._render(); if (v !== "popups") this._reload(); return;
+      if (this._le?.dirty && !confirm("Leave without saving?")) return;
+      this._tab = v; this._edit = null; this._pe = null; this._be = null; this._imp = null; this._le = null; this._render(); if (v !== "popups") this._reload(); return;
     }
     if (act === "ban-new") { this._openBanner("", null); return; }
     if (act === "ban-from") { this._openBanner("", { theme: v }); this._be.name = this._freeName(v.replace(/_/g, "-")); this._render(); return; }
@@ -986,6 +1046,7 @@ data:
       this._be = null; await this._reload(); this._toast("Deleted."); return;
     }
     if (act === "ban-copy") { try { await navigator.clipboard.writeText(this._bannerYaml()); this._toast("Copied."); } catch (_) { this._toast("Couldn't copy: select the text instead.", true); } return; }
+    if (act === "lib-save") { await this._saveLibrary(); return; }
     if (act === "prof-new") { this._openProfile("", null); return; }
     if (act === "imp-scan") { this._importScan(); return; }
     if (act === "imp-close") { this._imp = null; this._render(); return; }
@@ -1302,6 +1363,8 @@ const STYLE = `
     background: transparent; border: 1px solid var(--eap-c-line); }
   .ftab.on { background: var(--ltek-c-accent); border-color: var(--ltek-c-accent); color: var(--ltek-c-on-accent); }
   .small-in.tiny { width: 64px; }
+  .libuse { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--ltek-sp-4); }
+  .chip { font-size: var(--ltek-fs-small); border: 1px solid var(--eap-c-line); border-radius: 999px; padding: 3px 10px; }
 `;
 
 if (!customElements.get("easy-alerts-panel")) customElements.define("easy-alerts-panel", EasyAlertPopupsPanel);

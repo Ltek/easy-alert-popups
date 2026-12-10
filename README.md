@@ -284,6 +284,29 @@ for them, and the results are the same on every screen. That includes:
 Only who sees an alert (`visible_to`, per login) is still applied by each screen. Cards without a profile check
 their own alerts, as before; import them (below) to have them checked by Home Assistant.
 
+### Several profiles in one card
+
+```yaml
+type: custom:easy-alert-card
+profiles: [safety, notifications]
+```
+
+The card shows the alerts of all of them, in that order, with the first one's look. In the dashboard's card editor,
+tick the profiles and order them with ▲ ▼.
+
+### Kept by Home Assistant
+
+A profile's **history**, its **persistent** alerts (latched until dismissed) and what each alert's entity was when
+it started (`{trigger_state}`) are kept by the integration: the same on every screen, after a reload or on a new
+device, and in your backups. Clear history clears it everywhere.
+
+### Rule Sets and Themes
+
+The page's **Rule Sets** and **Themes** tabs are libraries every profile shares, edited with the card's own editors;
+each shows which profiles use it. A change there changes it for every profile (the profile editor's Rule Sets and
+Themes pages edit the same libraries). Profiles' own rule sets and themes moved in by themselves; one with the same
+id as another but different rules got its own id (`leak_wall`).
+
 ### Import your existing cards
 
 Profiles → **Import from dashboards** lists every Easy Alert Card that still has its own settings, with the profile

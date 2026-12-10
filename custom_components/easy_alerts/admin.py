@@ -24,7 +24,7 @@ _POPUP_KEYS = ("view", "card", "title", "message", "theme", "priority", "duratio
 @callback
 def async_register(hass: HomeAssistant) -> None:
     for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml, ws_activity_clear,
-                ws_profile_save, ws_profile_delete, ws_device_ack, ws_banner_save, ws_banner_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore):
+                ws_profile_save, ws_profile_delete, ws_library_save, ws_device_ack, ws_banner_save, ws_banner_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -47,7 +47,10 @@ def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         "card_source": "bundled" if fe.get("card_url") else "separate",
         "stale_card": dict(issue.translation_placeholders or {}) if issue else None,
         "popups": hub.named,
-        "profiles": hub.profiles,
+        "profiles": hub.effective_profiles(),
+        "rule_sets": hub.rule_sets, "themes": hub.themes,
+        "uses": {"rule_sets": {str(r["id"]): hub._uses("rule_set", str(r["id"])) for r in hub.rule_sets},  # noqa: SLF001
+                 "themes": {k: hub._uses("theme", k) for k in hub.themes}},  # noqa: SLF001
         "banners": hub.banners,
         "acks": [{k: v for k, v in m.items() if k != "_to"} for m in hub.acks.values()],
         "devices": hub.device_list(),
@@ -213,7 +216,7 @@ def ws_profile_save(hass: HomeAssistant, connection: websocket_api.ActiveConnect
         return
     if old and old != name:
         hub.profiles.pop(old, None)
-    hub.set_profile(name, msg["config"])
+    hub.set_profile(name, msg["config"], clash="update")  # the editor shows the libraries: its edits are theirs
     connection.send_result(msg["id"], {"name": name})
 
 
@@ -360,3 +363,19 @@ def ws_device_ack(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
     hub._save(1)  # noqa: SLF001
     hub.push_ack_settings()
     connection.send_result(msg["id"], hub.ack_settings(msg["device_id"]))
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/admin/library_save", vol.Optional("rule_sets"): list, vol.Optional("themes"): dict}
+)
+@websocket_api.require_admin
+@callback
+def ws_library_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The rule set / theme libraries, edited on the page (as a whole)."""
+    hub = _hub(hass)
+    ids = [str(r.get("id")) for r in msg.get("rule_sets") or [] if isinstance(r, dict)]
+    if len(ids) != len(set(ids)) or any(not i or i == "None" for i in ids):
+        connection.send_error(msg["id"], "bad_ids", "Every rule set needs its own id.")
+        return
+    hub.set_library(msg.get("rule_sets"), msg.get("themes"))
+    connection.send_result(msg["id"], {"rule_sets": len(hub.rule_sets), "themes": len(hub.themes)})

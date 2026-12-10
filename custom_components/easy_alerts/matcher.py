@@ -144,18 +144,20 @@ class Matcher:
             _LOGGER.exception("Easy Alerts & Popups: couldn't read the states to check the alerts")
             return
         new: dict[str, dict[str, list[str] | None]] = {}
-        for name, conf in self.hub.profiles.items():
+        for name, conf in self.hub.effective_profiles().items():
             try:
                 self.notify.retention_s = float(conf.get("notifications_retention") or 3600)
                 res = engine.profile_matches(world, conf)
                 for i, a in enumerate(conf.get("alerts") or []):
                     if isinstance(a, dict) and a.get("on_change") and a.get("entity"):
                         res[str(i)] = self._on_change_matches(world, name, i, a)
+                self._latch(name, conf, res)
                 new[name] = res
             except Exception:  # noqa: BLE001 - that profile: the screens check it themselves
                 _LOGGER.exception("Easy Alerts & Popups: couldn't check profile %s", name)
         if self._started:
             self._fire_actions(world, new)
+            self._record(world, new)
         used = {e for r in new.values() for ids in r.values() if ids for e in ids if e.startswith("notification.")}
         notifs = {k: v for k, v in notes.items() if k in used}
         changed = {k: v for k, v in new.items() if self.results.get(k) != v}
@@ -168,6 +170,82 @@ class Matcher:
                 msg["notifications"] = notifs
             self.hub.send(msg, [], [])
 
+    # ── Persistent latches, history, trigger snapshots (for every screen) ──────────────────────────────────
+    @staticmethod
+    def key(a: dict, eid: str) -> str:
+        """An alert's snooze key on one entity, as the card's _snoozeKey."""
+        state = "undefined" if "state" not in a else json.dumps(a.get("state"), separators=(",", ":"), ensure_ascii=False)
+        return f"{eid}||{a.get('attribute') or ''}||{a.get('operator') or '='}||{state}"
+
+    def _latch(self, name: str, conf: dict, res: dict[str, list[str] | None]) -> None:
+        """Persistent alerts: once on, an entity stays (in the results, and latched) until it's dismissed."""
+        keys = self.hub.latched.setdefault(name, [])
+        before = list(keys)
+        for k, ids in res.items():
+            a = (conf.get("alerts") or [])[int(k)] if int(k) < len(conf.get("alerts") or []) else None
+            if not isinstance(a, dict) or not a.get("persistent") or ids is None:
+                continue
+            for eid in ids:
+                kk = self.key({**a, "entity": eid}, eid)
+                if kk not in keys:
+                    keys.append(kk)
+            for kk in keys:  # still latched, though the condition cleared: kept in the results
+                eid = kk.split("||", 1)[0]
+                if eid not in ids and self.key({**a, "entity": eid}, eid) == kk and (self.hass.states.get(eid) or eid.startswith("notification.")):
+                    ids.append(eid)
+        if not keys:
+            self.hub.latched.pop(name, None)
+        if keys != before:
+            self.hub._save(5)  # noqa: SLF001
+            self.hub.send({"type": "latched", "profile": name, "keys": list(keys)}, [], [])
+
+    def _record(self, w: engine.World, new: dict[str, dict[str, list[str] | None]]) -> None:
+        """A new match: into the profile's history, and its entity's state as it started (for {trigger_state})."""
+        for name, res in new.items():
+            conf = self.hub.effective(name) if name in self.hub.profiles else {}
+            alerts = conf.get("alerts") or []
+            before = self.results.get(name) or {}
+            added: list[dict[str, Any]] = []
+            trig = self.hub.triggers.setdefault(name, {})
+            live: set[str] = set()
+            for k, ids in res.items():
+                a = alerts[int(k)] if int(k) < len(alerts) else None
+                if not isinstance(a, dict) or ids is None:
+                    continue
+                for eid in ids:
+                    kk = self.key({**a, "entity": eid}, eid)
+                    live.add(kk)
+                    if eid in (before.get(k) or []):
+                        continue
+                    one = {**a, "entity": eid}
+                    es = w.states.get(eid) or (w.notifications or {}).get(eid)
+                    at = getattr(es, "attributes", {}) or {}
+                    st = engine.cond_value(es, a.get("attribute")) if es is not None and a.get("attribute") else (es.state if es is not None else None)
+                    if kk not in trig:
+                        trig[kk] = {"state": es.state if es is not None else "", "attribute_state": st if a.get("attribute") else None,
+                                    "ts": int(w.now.timestamp() * 1000)}
+                    sec = None, None
+                    if a.get("secondary_entity") and (ses := w.states.get(a["secondary_entity"])):
+                        sec = (ses.attributes.get("friendly_name") or a["secondary_entity"],
+                               engine.cond_value(ses, a.get("secondary_attribute")) if a.get("secondary_attribute") else ses.state)
+                    if a.get("history") is False:
+                        continue
+                    added.append({"ts": int(w.now.timestamp() * 1000),
+                                  "message": self._resolve(one, a.get("history_message") or a.get("message") or "", w),
+                                  "theme": a.get("theme") or "emergency", "entity": eid,
+                                  "entityName": at.get("friendly_name") or eid, "entityState": st,
+                                  "secondaryName": sec[0], "secondaryState": sec[1]})
+            for kk in [kk for kk in trig if kk not in live]:
+                trig.pop(kk, None)  # no longer active: its snapshot goes (as the card did)
+            if not trig:
+                self.hub.triggers.pop(name, None)
+            if added:
+                hist = added[::-1] + self.hub.history.get(name, [])
+                self.hub.history[name] = _prune_history(hist, conf)
+                self.hub.send({"type": "history", "profile": name, "add": added[::-1]}, [], [])
+                self.hub.send({"type": "triggers", "profile": name, "triggers": self.hub.triggers.get(name, {})}, [], [])
+                self.hub._save(5)  # noqa: SLF001
+
     @callback
     def dismiss_notification(self, entity_id: str) -> None:
         self.notify.dismiss(entity_id)
@@ -175,7 +253,7 @@ class Matcher:
     # ── Announcements and pushes ──────────────────────────────────────────────────────────────────────────
     def _fire_actions(self, w: engine.World, new: dict[str, dict[str, list[str] | None]]) -> None:
         for name, res in new.items():
-            conf = self.hub.profiles.get(name) or {}
+            conf = self.hub.effective(name) if name in self.hub.profiles else {}
             alerts = conf.get("alerts") or []
             before = self.results.get(name) or {}
             for k, ids in res.items():
@@ -314,3 +392,19 @@ def _iso_eq(a: Any, b: Any) -> bool:
 
     pa = dt_util.parse_datetime(str(a))
     return pa is not None and abs(pa.timestamp() - b.timestamp()) < 0.001
+
+
+def _prune_history(lst: list[dict[str, Any]], conf: dict) -> list[dict[str, Any]]:
+    """As the card's _atcPruneHistory: the last N events, or the last N days (1–5)."""
+    if conf.get("history_keep_mode") == "days":
+        try:
+            days = min(5, max(1, int(float(conf.get("history_keep") or 1))))
+        except ValueError:
+            days = 1
+        cutoff = (time.time() - days * 86400) * 1000
+        return [e for e in lst if e.get("ts", 0) >= cutoff][:5000]
+    try:
+        n = min(5000, max(1, int(float(conf.get("history_keep") or conf.get("history_max_events") or 50))))
+    except ValueError:
+        n = 50
+    return lst[:n]

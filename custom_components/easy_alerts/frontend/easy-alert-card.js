@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.10.87
+// Version: v2026.12.10.88
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.10.87";
+const CARD_VERSION = "2026.12.10.88";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2086,7 +2086,23 @@ function _atcAlertMatches(hass, alert, ctx) {
 // ---------------------------------------------------------------------------
 // Also from Home Assistant: the notifications those alerts matched (n: id → entry, as _ATC_NOTIFY builds them; a
 // wall tablet's login can't see the events behind them), and actions: it sends the alerts' announcements and pushes.
-const _ATC_SRV = { m: null, n: null, v: 0, actions: false };
+const _ATC_SRV = { m: null, n: null, v: 0, actions: false, h: null, l: null, t: null };
+/** History, persistent latches, trigger snapshots: kept by Easy Alerts & Popups per profile (hello, then changes). */
+function _atcServerState(m) {
+  if (m.type === "hello") {
+    _ATC_SRV.h = m.history && typeof m.history === "object" ? m.history : null;
+    _ATC_SRV.l = m.latched && typeof m.latched === "object" ? m.latched : null;
+    _ATC_SRV.t = m.triggers && typeof m.triggers === "object" ? m.triggers : null;
+  } else if (m.type === "history" && m.profile) {
+    _ATC_SRV.h ||= {};
+    _ATC_SRV.h[m.profile] = m.all ? m.all : [...(m.add || []), ...(_ATC_SRV.h[m.profile] || [])].slice(0, 5000);
+  } else if (m.type === "latched" && m.profile) {
+    (_ATC_SRV.l ||= {})[m.profile] = m.keys || [];
+  } else if (m.type === "triggers" && m.profile) {
+    (_ATC_SRV.t ||= {})[m.profile] = m.triggers || {};
+  } else return;
+  try { window.dispatchEvent(new CustomEvent("eac-srvstate", { detail: { profile: m.profile } })); } catch (_) {}
+}
 function _atcServerSet(matches, full, gone, notifications) {
   if (full || !_ATC_SRV.m) _ATC_SRV.m = {};
   Object.assign(_ATC_SRV.m, matches || {});
@@ -3838,6 +3854,7 @@ const _ATC_OVERLAY = (() => {
         _camRatiosMerge(m.shapes);
         // What Home Assistant does for profiles comes first: the cards redraw when the profiles arrive
         _ATC_SRV.actions = !!m.actions;
+        _atcServerState(m);
         _atcServerSet(m.matches || {}, true, null, m.notifications || {});
         _eapSetProfiles(m.profiles);
         if (m.ack) _ackCfg = { ..._ackCfg, ...m.ack };
@@ -3850,6 +3867,7 @@ const _ATC_OVERLAY = (() => {
       if (m?.type === "shapes") { _camRatiosMerge(m.shapes); return; }
       if (m?.type === "profiles") { _eapSetProfiles(m.profiles); return; }
       if (m?.type === "ack_clear") { _ackDrop(String(m.popup_id)); return; }
+      if (m?.type === "history" || m?.type === "latched" || m?.type === "triggers") { _atcServerState(m); return; }
       if (m?.type === "matches") { _atcServerSet(m.matches, m.full, m.gone, m.notifications); try { _tick(); } catch (_) {} return; }
       if (m?.type === "named") { _eapNamed = m.named || {}; try { window.dispatchEvent(new CustomEvent("eac-banners")); } catch (_) {} return; }
       if (m?.type === "ack_settings") { _ackCfg = { ..._ackCfg, cycle: m.cycle ?? _ackCfg.cycle, cue: m.cue ?? _ackCfg.cue }; if (_ackShowing) _ackRender(); return; }
@@ -4700,6 +4718,7 @@ const _ATC_OVERLAY = (() => {
     },
     integrationOn: () => _eapOn,
     dismissNotification: (eid) => _eapSend({ type: `${_eapPfx}/notification_dismiss`, entity_id: eid }),
+    clearHistory: (profile) => _eapSend({ type: `${_eapPfx}/history_clear`, profile }),
     bannerElement: (d, hass) => _bannerElement(d || {}, hass),
     bannerCss: () => { _ensureStyle(); return _style.textContent + (_ead ? _ead.DESIGN_CSS : ""); },
     loadDesigns: () => _eadLoad(),

@@ -2,7 +2,7 @@
  * Easy Alert Card (Ltek): the card itself (the alert list on a dashboard)
  * Loaded by easy-alert-card.js where it's needed; it takes the shared code from there.
  */
-// Version: v2026.12.10.87
+// Version: v2026.12.10.88
 const { _ATC_SRV, _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
 
 // ---------------------------------------------------------------------------
@@ -207,19 +207,36 @@ class EasyAlertCard extends LitElement {
   setConfig(config) {
     if (!config) throw new Error("Easy Alert Card: invalid configuration");
     // profile: <name>: the settings come from Easy Alerts & Popups (made on its page); the card's own are not used
-    this._profileName = config.profile ? String(config.profile).trim().toLowerCase() : null;
+    // profile: <name>, or profiles: [a, b]: the alerts of all of them together, in that order (the look: the first's)
+    const names = [...new Set((Array.isArray(config.profiles) ? config.profiles : config.profile ? [config.profile] : [])
+      .map((n) => String(n || "").trim().toLowerCase()).filter(Boolean))];
+    this._profileNames = names;
+    this._profileName = names[0] || null;
     if (this._profileName) {
       this._profileRaw = config;
-      const p = globalThis.__easyAlertShared?.profile?.(this._profileName);
-      const sig = JSON.stringify(p);
-      // The profile (first) arrived or changed: what's active now is the starting point, not something new (no
+      const sh = globalThis.__easyAlertShared;
+      const found = names.map((n) => [n, sh?.profile?.(n)]).filter(([, p]) => p);
+      const sig = JSON.stringify(found);
+      // The profiles (first) arrived or changed: what's active now is the starting point, not something new (no
       // sound, announcement or push for alerts that were already on)
       if (sig !== this._profileSig) this._initialLoadDone = false;
       this._profileSig = sig;
-      this._profileMissing = !p;
-      config = p ? { ...p, type: config.type, profile: this._profileName } : { type: config.type, profile: this._profileName, alerts: [] };
-      // Each alert's place in the profile: Easy Alerts & Popups checks it and sends the result by this
-      if (Array.isArray(config.alerts)) config.alerts = config.alerts.map((a, i) => (a && typeof a === "object" ? { ...a, _srv: { p: this._profileName, i } } : a));
+      this._profileMissing = !found.length;
+      const first = found[0]?.[1];
+      const alerts = [], themes = {};
+      for (const [n, p] of found) {
+        // Each alert's place in its profile: Easy Alerts & Popups checks it and sends the result by this. A rule set
+        // by id is resolved in its own profile (two profiles may use the same id for different rules).
+        (p.alerts || []).forEach((a, i) => {
+          if (!a || typeof a !== "object") return;
+          const rs = a.rule_set && typeof a.rule_set !== "object" ? (p.rule_sets || []).find((r) => r && String(r.id) === String(a.rule_set)) : null;
+          alerts.push({ ...a, ...(found.length > 1 && rs ? { rule_set: rs } : {}), _srv: { p: n, i } });
+        });
+        for (const [k, v] of Object.entries(p.custom_themes || {})) if (!(k in themes)) themes[k] = v;
+      }
+      const ruleSets = found.length > 1 ? [] : (first?.rule_sets || []);
+      config = first ? { ...first, type: config.type, profile: this._profileName, ...(names.length > 1 ? { profiles: names } : {}),
+        alerts, rule_sets: ruleSets, custom_themes: themes } : { type: config.type, profile: this._profileName, alerts: [] };
     } else this._profileMissing = false;
     this._configSig = _atcConfigSig(config);
     this._config = {
@@ -528,7 +545,7 @@ class EasyAlertCard extends LitElement {
           }
         }
         // persistent: latch on first true so it stays visible after sensor clears
-        if (alert.persistent) {
+        if (alert.persistent && !this._srvKept) { // a profile's latches are Easy Alerts & Popups'
           const pKey = this._snoozeKey(alert);
           if (!this._persistentLatched.has(pKey)) {
             this._persistentLatched.add(pKey);
@@ -568,7 +585,7 @@ class EasyAlertCard extends LitElement {
           // Capture trigger state snapshot BEFORE recording history / TTS / push,
           // so those consumers can already substitute {trigger_state}/{trigger_time}
           // via _resolveMessage.
-          if (alert.entity && this._hass && !this._triggerStates.has(key)) {
+          if (alert.entity && this._hass && !this._triggerStates.has(key) && !this._srvKept) {
             const es = this._hass.states[alert.entity];
             if (es) {
               this._triggerStates.set(key, {
@@ -1884,6 +1901,7 @@ class EasyAlertCard extends LitElement {
   // ---- Persistent alarm helpers ---------------------------------------------
 
   _loadPersistent() {
+    if (this._srvKept) { this._loadServerKept(); return; }
     try {
       const raw = localStorage.getItem("eac-persistent");
       if (!raw) return;
@@ -1894,6 +1912,7 @@ class EasyAlertCard extends LitElement {
   }
 
   _savePersistent() {
+    if (this._srvKept) return;
     try {
       localStorage.setItem("eac-persistent", JSON.stringify([...this._persistentLatched]));
     } catch (_) {}
@@ -1906,6 +1925,7 @@ class EasyAlertCard extends LitElement {
   // returns to normal).
 
   _loadTriggerStates() {
+    if (this._srvKept) { this._loadServerKept(); return; }
     try {
       const raw = localStorage.getItem("eac-trigger-states");
       if (!raw) return;
@@ -1916,6 +1936,7 @@ class EasyAlertCard extends LitElement {
   }
 
   _saveTriggerStates() {
+    if (this._srvKept) return;
     try {
       localStorage.setItem("eac-trigger-states", JSON.stringify(Object.fromEntries(this._triggerStates)));
     } catch (_) {}
@@ -2044,7 +2065,19 @@ class EasyAlertCard extends LitElement {
   }
 
   /** Load history from localStorage */
+  /** A profile's history, latches and snapshots come from Easy Alerts & Popups (the same on every screen). */
+  get _srvKept() { return !!(this._profileName && _ATC_SRV.actions); }
+  _loadServerKept() {
+    if (!this._srvKept) return;
+    const ps = this._profileNames?.length ? this._profileNames : [this._profileName];
+    const hist = ps.flatMap((p) => _ATC_SRV.h?.[p] || []).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    this._history = _atcPruneHistory(hist.map((e) => ({ icon: (THEME_META[e.theme] || {}).icon || "🔔", ...e })), this._config);
+    this._persistentLatched = new Set(ps.flatMap((p) => _ATC_SRV.l?.[p] || []));
+    this._triggerStates = new Map(ps.flatMap((p) => Object.entries(_ATC_SRV.t?.[p] || {})));
+  }
+
   _loadHistory() {
+    if (this._srvKept) { this._loadServerKept(); return; }
     try {
       const raw = localStorage.getItem(this._historyKey);
       if (raw) this._history = _atcPruneHistory(JSON.parse(raw), this._config);
@@ -2053,6 +2086,7 @@ class EasyAlertCard extends LitElement {
 
   /** Persist history to localStorage */
   _saveHistory() {
+    if (this._srvKept) return;
     try {
       localStorage.setItem(this._historyKey, JSON.stringify(this._history));
     } catch (_) {}
@@ -2060,6 +2094,7 @@ class EasyAlertCard extends LitElement {
 
   /** Record a new alert event into history */
   _recordHistory(alert) {
+    if (this._srvKept) return; // Easy Alerts & Popups records it, once, for every screen
     const es = this._hass && alert.entity ? this._hass.states[alert.entity] : null;
     const entityName  = es ? (es.attributes.friendly_name || alert.entity) : (alert.entity || "");
     const entityState = es ? this._formatStateValue(es, alert.attribute || null) : null;
@@ -2282,6 +2317,7 @@ class EasyAlertCard extends LitElement {
 
   /** Clear all history */
   _clearHistory() {
+    if (this._srvKept) for (const p of this._profileNames || [this._profileName]) globalThis.__easyAlertShared?.clearHistory?.(p);
     this._history = [];
     this._saveHistory();
     this.requestUpdate();
@@ -2936,7 +2972,8 @@ class EasyAlertCard extends LitElement {
     // A profile changed (or first arrived): show its new settings
     this._onProfiles ??= () => {
       if (!this._profileName || !this._profileRaw) return;
-      const sig = JSON.stringify(globalThis.__easyAlertShared?.profile?.(this._profileName));
+      const sh = globalThis.__easyAlertShared;
+      const sig = JSON.stringify((this._profileNames || []).map((n) => [n, sh?.profile?.(n)]).filter(([, p]) => p));
       if (sig !== this._profileSig || this._profileMissing) { this.setConfig(this._profileRaw); this.requestUpdate(); }
     };
     window.addEventListener("eac-profiles", this._onProfiles);
@@ -2944,6 +2981,9 @@ class EasyAlertCard extends LitElement {
     // Home Assistant sent new results for the profiles' alerts: show them
     this._onMatches ??= () => { if (!this._profileName || !this._hass) return; this._lastSignature = null; this._computeActiveAlerts(); this.requestUpdate(); };
     window.addEventListener("eac-matches", this._onMatches);
+    this._onSrvState ??= (e) => { if (!this._profileName || (e.detail?.profile && !(this._profileNames || []).includes(e.detail.profile))) return; this._loadServerKept(); this._lastSignature = null; if (this._hass) this._computeActiveAlerts(); this.requestUpdate(); };
+    window.addEventListener("eac-srvstate", this._onSrvState);
+    this._loadServerKept();
     if (!this._svResizeObs && typeof ResizeObserver === "function") {
       this._svResizeObs = new ResizeObserver(() => this._syncSvMarquee());
     }
@@ -2986,6 +3026,7 @@ class EasyAlertCard extends LitElement {
     this._mounted = false;
     if (this._onProfiles) window.removeEventListener("eac-profiles", this._onProfiles);
     if (this._onMatches) window.removeEventListener("eac-matches", this._onMatches);
+    if (this._onSrvState) window.removeEventListener("eac-srvstate", this._onSrvState);
     try { this._svResizeObs?.disconnect(); } catch (_) {}
     if (this._notifyUnsub) { this._notifyUnsub(); this._notifyUnsub = null; }
     if (this._previewListener) { window.removeEventListener("eac-editor-preview", this._previewListener); this._previewListener = null; }
@@ -5000,7 +5041,7 @@ class EasyAlertCard extends LitElement {
     if (this._profileName && this._profileMissing) {
       const sh = globalThis.__easyAlertShared;
       const why = !sh?.profilesKnown?.() ? "waiting for Easy Alerts & Popups…"
-        : `no profile named “${this._profileName}”${sh.profiles().length ? ` (profiles: ${sh.profiles().join(", ")})` : ""}. Make it on the Easy Alerts & Popups page → Profiles.`;
+        : `no profile named “${(this._profileNames || [this._profileName]).join("”, “")}”${sh.profiles().length ? ` (profiles: ${sh.profiles().join(", ")})` : ""}. Make it on the Easy Alerts & Popups page → Profiles.`;
       return html`<ha-card><div style="padding:16px;opacity:.75">Easy Alert Card: ${why}</div></ha-card>`;
     }
 
@@ -10801,47 +10842,74 @@ class EasyAlertCardConfig extends HTMLElement {
   }
   disconnectedCallback() { window.removeEventListener("eac-profiles", this._onProfiles); }
   _fire(config) { this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true })); }
+  _picked() {
+    const c = this._cfg || {};
+    return [...new Set((Array.isArray(c.profiles) ? c.profiles : c.profile ? [c.profile] : []).map((n) => String(n).trim().toLowerCase()).filter(Boolean))];
+  }
+  /** The card with these profiles: one = profile:, more = profiles: [..], none = this card's own settings. */
+  _use(list) {
+    const base = { type: this._cfg.type || "custom:easy-alert-card" };
+    for (const k of ["view_layout", "grid_options", "layout_options", "visibility"]) if (this._cfg[k] != null) base[k] = this._cfg[k];
+    if (list.length === 1) this._fire({ ...base, profile: list[0] });
+    else if (list.length > 1) this._fire({ ...base, profiles: list });
+    else { // stop using profiles: keep the first one's settings on this card, to edit here
+      const p = globalThis.__easyAlertShared?.profile?.(this._picked()[0]) || {};
+      this._fire({ ...p, ...base });
+    }
+  }
   setConfig(cfg) {
     this._cfg = cfg || {};
     const sh = globalThis.__easyAlertShared, names = sh?.profiles?.() || [];
     const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-    const cur = this._cfg.profile ? String(this._cfg.profile).trim().toLowerCase() : "";
+    const cur = this._picked();
     if (!this._bar) {
       this._bar = document.createElement("div");
-      this._bar.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:4px 0 12px;font-size:14px;";
+      this._bar.style.cssText = "display:flex;flex-direction:column;gap:6px;padding:4px 0 12px;font-size:14px;";
       this.prepend(this._bar);
       this._bar.addEventListener("change", (e) => {
-        if (e.target.dataset.f !== "profile") return;
-        const v = e.target.value;
-        if (v) this._fire({ type: this._cfg.type || "custom:easy-alert-card", profile: v });
-        else { // stop using the profile: keep its settings on this card, to edit here
-          const p = sh?.profile?.(cur) || {};
-          this._fire({ ...p, type: this._cfg.type || "custom:easy-alert-card" });
-        }
+        const t = e.target;
+        if (t.dataset.pf == null) return;
+        const now = this._picked();
+        const order = [...this._bar.querySelectorAll("input[data-pf]")].map((x) => x.dataset.pf);
+        const want = t.checked ? [...now, t.dataset.pf] : now.filter((n) => n !== t.dataset.pf);
+        // in the order they're listed (the first one's look is the card's)
+        this._use([...want.filter((n) => !order.includes(n)), ...order.filter((n) => want.includes(n))]);
+      });
+      this._bar.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-mv]");
+        if (!b) return;
+        const list = this._picked(), i = list.indexOf(b.dataset.v), j = i + Number(b.dataset.mv);
+        if (i < 0 || j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+        this._use(list);
       });
     }
-    const opts = [...new Set([...names, ...(cur ? [cur] : [])])];
+    const all = [...cur, ...names.filter((n) => !cur.includes(n))];
     const known = sh?.profilesKnown?.();
-    this._bar.innerHTML = !known && !cur ? "" : `
-      <label style="font-weight:500">Profile</label>
-      <select data-f="profile" style="min-width:160px;padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color,#444);background:var(--card-background-color);color:var(--primary-text-color)">
-        <option value="">None: this card's own settings${cur ? " (copies the profile's)" : ""}</option>
-        ${opts.map((n) => `<option value="${esc(n)}" ${n === cur ? "selected" : ""}>${esc(n)}${names.includes(n) ? "" : " (not found)"}</option>`).join("")}
-      </select>
-      <a href="/easy-alerts?tab=profiles${cur ? `&profile=${encodeURIComponent(cur)}` : ""}" target="_top" style="color:var(--primary-color)">${cur ? "Edit this profile" : "Profiles"}</a>`;
-    if (cur) {
+    this._bar.innerHTML = !known && !cur.length ? "" : `
+      <div style="font-weight:500">Profiles <span style="font-weight:400;opacity:.7">— the alerts of each ticked one, in this order; the first one's look</span></div>
+      ${all.length ? all.map((n) => { const i = cur.indexOf(n); return `
+        <label style="display:flex;align-items:center;gap:8px">
+          <input type="checkbox" data-pf="${esc(n)}" ${i >= 0 ? "checked" : ""}>
+          <span>${esc(n)}${names.includes(n) ? "" : " (not found)"}</span>
+          ${i >= 0 && cur.length > 1 ? `<span style="margin-left:auto;display:flex;gap:2px">
+            <button data-mv="-1" data-v="${esc(n)}" ${i === 0 ? "disabled" : ""} title="Earlier">▲</button>
+            <button data-mv="1" data-v="${esc(n)}" ${i === cur.length - 1 ? "disabled" : ""} title="Later">▼</button></span>` : ""}
+        </label>`; }).join("") : `<div style="opacity:.75">No profiles yet.</div>`}
+      <a href="/easy-alerts?tab=profiles${cur[0] ? `&profile=${encodeURIComponent(cur[0])}` : ""}" target="_top" style="color:var(--primary-color)">${cur.length ? "Edit profiles" : "Profiles"}</a>`;
+    if (cur.length) {
       if (this._ed) { this._ed.remove(); this._ed = null; }
       if (!this._note) { this._note = document.createElement("div"); this._note.style.cssText = "opacity:.75;font-size:13px;line-height:1.4;"; this.appendChild(this._note); }
-      this._note.textContent = names.includes(cur)
-        ? "This card shows the profile's alerts and look. Change them on the Easy Alerts & Popups page: every card using this profile follows."
-        : (known ? `No profile named “${cur}” yet: make it on the Easy Alerts & Popups page → Profiles.` : "Waiting for Easy Alerts & Popups…");
+      const missing = cur.filter((n) => !names.includes(n));
+      this._note.textContent = !known ? "Waiting for Easy Alerts & Popups…"
+        : missing.length ? `No profile named “${missing.join("”, “")}” yet: make it on the Easy Alerts & Popups page → Profiles.`
+        : "This card shows these profiles' alerts. Change them on the Easy Alerts & Popups page: every card using them follows. Untick them all to give this card its own settings.";
       return;
     }
     if (this._note) { this._note.remove(); this._note = null; }
     if (this._ed) { this._ed.setConfig(this._cfg); return; }
-    const want = this._cfg;
     customElements.get("easy-alert-card").loadEditor().then((ed) => {
-      if (!ed || this._ed || this._cfg !== want && this._cfg.profile) return;
+      if (!ed || this._ed || this._picked().length) return;
       this._ed = ed;
       if (this._hass) ed.hass = this._hass;
       if (this._lovelace) ed.lovelace = this._lovelace;

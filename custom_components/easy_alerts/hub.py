@@ -51,6 +51,14 @@ class Hub:
     banners: dict[str, dict[str, Any]] = field(default_factory=dict)  # the banner library: name → banner settings
     acks: dict[str, dict[str, Any]] = field(default_factory=dict)  # banners waiting to be acknowledged: id → message
     matcher: Any = None  # matcher.Matcher: the profiles' alert rules, checked here
+    # Kept here for every screen (they were each browser's own): per profile, the alert history (newest first), the
+    # persistent alerts still latched (their snooze keys) and what each alert's entity was when it started
+    # The libraries every profile shares: rule sets (a list, each with its id) and custom themes (id → theme)
+    rule_sets: list[dict[str, Any]] = field(default_factory=list)
+    themes: dict[str, dict[str, Any]] = field(default_factory=dict)
+    history: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    latched: dict[str, list[str]] = field(default_factory=dict)
+    triggers: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
     # card snoozes, dismissals and the notifications already shown as banners (key → when, ms)
     sync: dict[str, dict[str, Any]] = field(default_factory=lambda: {"snooze": {}, "dismiss": {}, "shown": {}})
     card_version: str = ""
@@ -79,6 +87,11 @@ class Hub:
         self.profiles = {str(k): dict(v) for k, v in (data.get("profiles") or {}).items() if isinstance(v, dict)}
         self.banners = {str(k): dict(v) for k, v in (data.get("banners") or {}).items() if isinstance(v, dict)}
         self.acks = {str(k): dict(v) for k, v in (data.get("acks") or {}).items() if isinstance(v, dict)}
+        self.rule_sets = [r for r in data.get("rule_sets") or [] if isinstance(r, dict) and r.get("id")]
+        self.themes = {str(k): dict(v) for k, v in (data.get("themes") or {}).items() if isinstance(v, dict)}
+        self.history = {str(k): list(v) for k, v in (data.get("history") or {}).items() if isinstance(v, list)}
+        self.latched = {str(k): list(v) for k, v in (data.get("latched") or {}).items() if isinstance(v, list)}
+        self.triggers = {str(k): dict(v) for k, v in (data.get("triggers") or {}).items() if isinstance(v, dict)}
         # Named popups that were only a banner (a message, no view or cards) move to the banner library, once.
         # popup: <name> still finds them there, so automations keep working.
         if not data.get("banners_moved"):
@@ -92,6 +105,11 @@ class Hub:
             new = self._look_to_library(k, self.profiles[k])
             if new is not self.profiles[k]:
                 self.profiles[k] = new
+                self._save(1)
+        # ... and their own rule sets and custom themes move into the shared libraries (once)
+        for k in list(self.profiles):
+            if self.profiles[k].get("rule_sets") or self.profiles[k].get("custom_themes"):
+                self.profiles[k] = self._to_libraries(k, self.profiles[k], clash="rename")
                 self._save(1)
         self.settings = dict(data.get("settings") or {})
         self.activity = deque((a for a in data.get("activity") or [] if isinstance(a, dict)), maxlen=ACTIVITY_KEPT)
@@ -108,7 +126,9 @@ class Hub:
                 lambda: {"devices": self.devices, "shapes": self.shapes, "snoozed": self.snoozed, "named": self.named,
                          "sync": self.sync, "settings": self.settings, "activity": list(self.activity),
                          "profiles": self.profiles, "banners": self.banners, "banners_moved": True,
-                         "acks": self.acks}, delay)
+                         "acks": self.acks, "rule_sets": self.rule_sets, "themes": self.themes,
+                         "history": self.history, "latched": self.latched,
+                         "triggers": self.triggers}, delay)
 
     # ── Screens ───────────────────────────────────────────────────────────────
     @callback
@@ -338,16 +358,98 @@ class Hub:
         self.send({"type": "banners", "banners": self.banners}, [], [])
         return {**{k: v for k, v in conf.items() if k not in LOOK_KEYS}, "overlay_banner": bname}
 
+    # ── The rule set and theme libraries ──────────────────────────────────────────────────────────────────
+    def effective(self, name: str) -> dict[str, Any]:
+        """A profile as the screens and the checks see it: with every library rule set and theme."""
+        p = self.profiles.get(name) or {}
+        return {**p, "rule_sets": [dict(r) for r in self.rule_sets], "custom_themes": dict(self.themes)}
+
+    def effective_profiles(self) -> dict[str, dict[str, Any]]:
+        return {k: self.effective(k) for k in self.profiles}
+
+    def _uses(self, kind: str, rid: str, but: str | None = None) -> list[str]:
+        """The profiles that use a rule set / theme (one aside)."""
+        out = []
+        for n, p in self.profiles.items():
+            if n == but:
+                continue
+            alerts = [a for a in p.get("alerts") or [] if isinstance(a, dict)]
+            if kind == "rule_set" and any(str(a.get("rule_set")) == rid for a in alerts):
+                out.append(n)
+            if kind == "theme" and (any(a.get("theme") == rid for a in alerts) or rid in (p.get("theme_associations") or {})):
+                out.append(n)
+        return out
+
+    def _to_libraries(self, name: str, conf: dict[str, Any], clash: str) -> dict[str, Any]:
+        """A profile's own rule sets and custom themes into the libraries; the profile keeps neither.
+        clash="rename": one with an id the library already has for something else gets a new id (and the profile's
+        alerts follow), as when moving cards over. clash="update": it replaces the library's (the profile editor shows
+        the library, so an edit there is an edit of the library); library ones missing from the list, and used by
+        no other profile, are deleted."""
+        conf = dict(conf)
+        rs = [r for r in conf.pop("rule_sets", None) or [] if isinstance(r, dict) and r.get("id")]
+        th = {str(k): v for k, v in (conf.pop("custom_themes", None) or {}).items() if isinstance(v, dict)}
+        lib = {str(r["id"]): r for r in self.rule_sets}
+        ren: dict[str, str] = {}
+        for r in rs:
+            rid = str(r["id"])
+            if clash == "rename" and rid in lib and lib[rid] != r:
+                n, i = f"{rid}_{name}", 2
+                while n in lib:
+                    n, i = f"{rid}_{name}_{i}", i + 1
+                ren[rid] = n
+                r = {**r, "id": n}
+                rid = n
+            lib[rid] = r
+        if clash == "update":
+            given = {str(r["id"]) for r in rs}
+            for rid in [k for k in lib if k not in given and not self._uses("rule_set", k, but=name)]:
+                lib.pop(rid)
+        self.rule_sets = list(lib.values())
+        tren: dict[str, str] = {}
+        for tid, t in th.items():
+            if clash == "rename" and tid in self.themes and self.themes[tid] != t:
+                n, i = f"{tid}_{name}", 2
+                while n in self.themes:
+                    n, i = f"{tid}_{name}_{i}", i + 1
+                tren[tid] = n
+                tid = n
+            self.themes[tid] = t
+        if clash == "update":
+            for tid in [k for k in self.themes if k not in th and not self._uses("theme", k, but=name)]:
+                self.themes.pop(tid)
+        if ren or tren:
+            conf["alerts"] = [({**a, **({"rule_set": ren[str(a.get("rule_set"))]} if str(a.get("rule_set")) in ren else {}),
+                                **({"theme": tren[a.get("theme")]} if a.get("theme") in tren else {})} if isinstance(a, dict) else a)
+                              for a in conf.get("alerts") or []]
+            if isinstance(conf.get("theme_associations"), dict):
+                conf["theme_associations"] = {tren.get(k, k): v for k, v in conf["theme_associations"].items()}
+        return conf
+
     @callback
-    def set_profile(self, name: str, conf: dict[str, Any] | None) -> None:
+    def set_library(self, rule_sets: list[dict[str, Any]] | None = None, themes: dict[str, dict[str, Any]] | None = None) -> None:
+        """The libraries edited on the page: replaced as given."""
+        if rule_sets is not None:
+            self.rule_sets = [r for r in rule_sets if isinstance(r, dict) and r.get("id")]
+        if themes is not None:
+            self.themes = {str(k): dict(v) for k, v in themes.items() if isinstance(v, dict)}
+        self._save(1)
+        self.send({"type": "profiles", "profiles": self.effective_profiles()}, [], [])
+        if self.matcher:
+            self.matcher.check()
+
+    @callback
+    def set_profile(self, name: str, conf: dict[str, Any] | None, clash: str = "rename") -> None:
         """Add, change (conf) or delete (None) a profile; every open screen gets the new list at once."""
         if conf is None:
             self.profiles.pop(name, None)
+            for kept in (self.history, self.latched, self.triggers):
+                kept.pop(name, None)
         else:
-            self.profiles[name] = self._look_to_library(
-                name, {k: v for k, v in conf.items() if k not in ("type", "profile")})
+            body = {k: v for k, v in conf.items() if k not in ("type", "profile")}
+            self.profiles[name] = self._look_to_library(name, self._to_libraries(name, body, clash))
         self._save(1)
-        self.send({"type": "profiles", "profiles": self.profiles}, [], [])
+        self.send({"type": "profiles", "profiles": self.effective_profiles()}, [], [])
         if self.matcher:
             self.matcher.check()
 
@@ -377,7 +479,13 @@ class Hub:
         elif action == "undismiss_all":
             dm.clear()
         elif action == "persistent_dismiss" and key:
-            pass  # nothing kept: the other screens drop their latch when they get it
+            # a persistent alert dismissed: unlatched for every screen (profiles' latches are kept here)
+            for p, keys in self.latched.items():
+                if key in keys:
+                    keys.remove(key)
+                    self.send({"type": "latched", "profile": p, "keys": list(keys)}, [], [])
+            if self.matcher:
+                self.matcher.check()
         elif action == "shown" and key:  # a notification shown as a banner: not again on a screen opened later
             sh = self.sync.setdefault("shown", {})
             if key in sh:
