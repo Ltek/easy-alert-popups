@@ -49,6 +49,7 @@ class Hub:
     named: dict[str, dict[str, Any]] = field(default_factory=dict)   # popups defined in Settings: name → defaults
     profiles: dict[str, dict[str, Any]] = field(default_factory=dict)  # Easy Alert Card settings: name → card config
     banners: dict[str, dict[str, Any]] = field(default_factory=dict)  # the banner library: name → banner settings
+    acks: dict[str, dict[str, Any]] = field(default_factory=dict)  # banners waiting to be acknowledged: id → message
     # card snoozes, dismissals and the notifications already shown as banners (key → when, ms)
     sync: dict[str, dict[str, Any]] = field(default_factory=lambda: {"snooze": {}, "dismiss": {}, "shown": {}})
     card_version: str = ""
@@ -76,6 +77,7 @@ class Hub:
         self.named = {str(k): dict(v) for k, v in (data.get("named") or {}).items() if isinstance(v, dict)}
         self.profiles = {str(k): dict(v) for k, v in (data.get("profiles") or {}).items() if isinstance(v, dict)}
         self.banners = {str(k): dict(v) for k, v in (data.get("banners") or {}).items() if isinstance(v, dict)}
+        self.acks = {str(k): dict(v) for k, v in (data.get("acks") or {}).items() if isinstance(v, dict)}
         # Named popups that were only a banner (a message, no view or cards) move to the banner library, once.
         # popup: <name> still finds them there, so automations keep working.
         if not data.get("banners_moved"):
@@ -104,7 +106,8 @@ class Hub:
             self._store.async_delay_save(
                 lambda: {"devices": self.devices, "shapes": self.shapes, "snoozed": self.snoozed, "named": self.named,
                          "sync": self.sync, "settings": self.settings, "activity": list(self.activity),
-                         "profiles": self.profiles, "banners": self.banners, "banners_moved": True}, delay)
+                         "profiles": self.profiles, "banners": self.banners, "banners_moved": True,
+                         "acks": self.acks}, delay)
 
     # ── Screens ───────────────────────────────────────────────────────────────
     @callback
@@ -214,6 +217,46 @@ class Hub:
     def sidebar(self) -> bool:
         return bool(self.settings.get("sidebar", True))
 
+    def ack_settings(self, device_id: str = "") -> dict[str, Any]:
+        """How a screen shows banners waiting to be acknowledged: seconds per banner when several wait, and the cue
+        while a critical one waits. A device's own setting wins over the default."""
+        d = self.devices.get(device_id) or {}
+        return {"cycle": d.get("ack_cycle") or self.settings.get("ack_cycle") or 3,
+                "cue": d.get("ack_cue") or self.settings.get("ack_cue") or "glow_pulse"}
+
+    @callback
+    def push_ack_settings(self) -> None:
+        for s in list(self.screens.values()):
+            try:
+                s.send({"type": "ack_settings", **self.ack_settings(s.device_id)})
+            except Exception:  # noqa: BLE001 - a closed connection; its removal follows
+                pass
+
+    @callback
+    def ack_add(self, message: dict[str, Any], users: list[str], devices: list[str]) -> None:
+        self.acks[message["popup_id"]] = {**message, "_to": {"users": list(users), "devices": list(devices)}}
+        while len(self.acks) > 50:
+            self.acks.pop(next(iter(self.acks)))
+        self._save(1)
+
+    def acks_for(self, screen: Screen) -> list[dict[str, Any]]:
+        """The banners waiting to be acknowledged that this screen is meant to show (as they were sent)."""
+        out = []
+        for m in self.acks.values():
+            to = m.get("_to") or {}
+            if self.matches(screen, to.get("users") or [], to.get("devices") or []):
+                out.append({k: v for k, v in m.items() if k != "_to"})
+        return out
+
+    @callback
+    def ack_clear(self, popup_id: str) -> bool:
+        """Acknowledged (or closed by an action): gone from every screen. True when it was waiting."""
+        if self.acks.pop(popup_id, None) is None:
+            return False
+        self._save(1)
+        self.send({"type": "ack_clear", "popup_id": popup_id}, [], [])
+        return True
+
     def defaults(self) -> dict[str, Any]:
         return {k: v for k, v in (self.settings.get("defaults") or {}).items() if v not in (None, "")}
 
@@ -221,6 +264,12 @@ class Hub:
     def set_settings(self, changes: dict[str, Any]) -> None:
         if "sidebar" in changes:
             self.settings["sidebar"] = bool(changes["sidebar"])
+        for k in ("ack_cycle", "ack_cue"):
+            if k in changes:
+                if changes[k] in (None, ""):
+                    self.settings.pop(k, None)
+                else:
+                    self.settings[k] = changes[k]
         if "defaults" in changes:
             self.settings["defaults"] = {k: v for k, v in (changes["defaults"] or {}).items() if v not in (None, "")}
         self._save(1)

@@ -141,6 +141,36 @@ The same as a popup that holds any card: give `card:` (or `view:`) with `positio
 A critical banner (`priority: critical`) shows at once, even over an open popup. Other banners wait until the popup
 closes.
 
+### Banners that stay until acknowledged
+
+For emergencies and anything that mustn't be missed, add `acknowledge: true` (or tick **Stays until acknowledged**
+on a library banner):
+
+```yaml
+- action: easy_alerts.show
+  data:
+    message: Water leak under the sink
+    priority: critical
+    design: water-leak
+    acknowledge: true
+    id: kitchen-leak
+```
+
+- It shows an **Acknowledge** button instead of ✕ and never closes on its own. Acknowledged on one screen, it's gone
+  from every screen, and Home Assistant gets `easy_alerts_closed` with `how: acknowledged`, who and which device
+  (so an automation can repeat or escalate when nobody does).
+- Several wait in turn, **critical first**, then the newest: each shows for 3 seconds ("1 of 3", with ‹ › to step
+  through). There's no "acknowledge all", on purpose.
+- While a critical one waits, the banner **glows and pulses** red, whichever one is showing.
+- They survive a reload: a screen that reloads, wakes or opens later shows them again.
+- Other banners wait until they're all acknowledged (a critical one shows on top for its time).
+- `easy_alerts.close` with the `id` takes one off every screen (for example when the leak sensor is dry again).
+- Settings tab → **Banners until acknowledged**: how long each shows and the critical cue (glow and pulse, glow,
+  pulse or off); the Devices tab sets them per device. The Activity tab lists what's waiting.
+
+Between ordinary banners, a newer one replaces the one showing, unless that one has a higher priority: then the newer
+one waits and shows after it (if its time hasn't run out).
+
 ### Close it
 
 ✕, a tap outside, Escape, or after `duration`. A newer popup replaces the open one. From an automation:

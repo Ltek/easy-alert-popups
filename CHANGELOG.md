@@ -1,5 +1,15 @@
 # Changelog
 
+## v2026.12.10.19
+
+- **Banners until acknowledged** (`acknowledge: true`, or "Stays until acknowledged" on a library banner): an Acknowledge button, no timer. Acknowledged on one screen, gone from all (`easy_alerts_closed` with `how: acknowledged`, who and which device). They survive reloads, and `easy_alerts.close` with the id removes one everywhere.
+- **They stack and cycle:** critical first, then newest, 3 seconds each by default ("1 of 3", with ‹ › to step). No "acknowledge all".
+- **Critical cue:** while a critical one waits, the banner glows and pulses red on every slide (glow and pulse, glow, pulse or off; steady for reduced motion).
+- Settings tab → Banners until acknowledged (cycle time, cue); the Devices tab sets them per device; the Activity tab lists what's waiting, with Remove.
+- **Banner priority:** other banners wait while any are waiting to be acknowledged (a critical one shows on top for its time); between ordinary pushed banners, a lower one waits behind a higher one.
+- `easy_alerts.close` also closes an ordinary banner (with its id, or any without one).
+- Easy Alert Card **v2026.12.10.83**.
+
 ## v2026.12.10.18
 
 - **Animated banner designs** in the banner library: 78 designs in families (security, power and devices, appliances, levels) and a plain **Soft** look, each with its own MDI icon, colour and movement (the icon, a glow, a soft halo, and effects across the banner: water, frost, sprinklers, light sweeps, flowing colour…). The Banners tab shows them all moving; pick one to make a banner.

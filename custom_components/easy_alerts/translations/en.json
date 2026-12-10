@@ -119,6 +119,10 @@
           "name": "Banner",
           "description": "A banner from the library (Easy Alerts & Popups page → Banners), by name. Give it a message; anything else here overrides its settings."
         },
+        "acknowledge": {
+          "name": "Until acknowledged",
+          "description": "A banner that stays on every screen until someone presses Acknowledge (on any screen), even after a reload. Several wait in turn, critical first. easy_alerts.close with its id removes it."
+        },
         "design": {
           "name": "Design",
           "description": "A banner's animated design (e.g. doorbell, fan, water-tank; the Banners tab lists them all), or soft for the plain new look. Empty: the classic look."

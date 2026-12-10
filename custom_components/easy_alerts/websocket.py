@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant, callback
 from .const import DOMAIN, EVENT_CLOSED, OLD_DOMAIN, OLD_EVENT_CLOSED, VERSION, WS_CLOSED, WS_DEVICES, WS_SHAPE, WS_SNOOZE, WS_SUBSCRIBE
 from .hub import Hub, Screen
 
-_HOW = ["button", "tap_outside", "escape", "timer", "replaced", "action", "snooze", "other"]
+_HOW = ["button", "tap_outside", "escape", "timer", "replaced", "action", "snooze", "acknowledged", "other"]
 
 
 @callback
@@ -51,14 +51,15 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     def send(message: dict[str, Any]) -> None:
         connection.send_message(websocket_api.event_message(msg_id, message))
 
-    remove = hub.add(Screen(user_id=user.id if user else "", user_name=user.name if user else "",
-                            device_id=msg["device_id"], device_name=msg["device_name"], send=send,
-                            card_version=msg["card_version"]))
+    screen = Screen(user_id=user.id if user else "", user_name=user.name if user else "",
+                    device_id=msg["device_id"], device_name=msg["device_name"], send=send,
+                    card_version=msg["card_version"])
+    remove = hub.add(screen)
     connection.subscriptions[msg_id] = remove
     connection.send_result(msg_id)
     send({"type": "hello", "enabled": hub.enabled, "version": VERSION, "card_version": hub.card_version,
           "device_label": hub.label(msg["device_id"]), "shapes": hub.shapes, "sync": hub.sync, "profiles": hub.profiles,
-          "banners": hub.banners})
+          "banners": hub.banners, "acks": hub.acks_for(screen), "ack": hub.ack_settings(msg["device_id"])})
     if hub.enabled:  # an update without a restart: the first page after it refreshes the card's copy and resource
         from .frontend_setup import async_refresh_frontend  # noqa: PLC0415
 
@@ -115,6 +116,8 @@ def ws_closed(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     if msg["how"] not in ("replaced", "action"):
         hub.log(kind="closed", popup_id=pid, view=info.get("view"), how=msg["how"], user=user.name if user else None,
                 device=hub.label(msg["device_id"]) or None)
+    if pid and msg["how"] == "acknowledged":  # acknowledged on one screen: gone from all of them
+        hub.ack_clear(pid)
     if pid and info.get("close_all") and msg["how"] not in ("replaced", "action", "timer"):
         info["close_all"] = False  # once: the other screens' closed reports don't close it again
         hub.send({"type": "close", "popup_id": pid}, [], [])

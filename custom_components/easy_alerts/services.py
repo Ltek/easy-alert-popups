@@ -41,6 +41,7 @@ SHOW_SCHEMA = vol.Schema(
     {
         vol.Optional("popup"): cv.string,
         vol.Optional("banner"): cv.string,
+        vol.Optional("acknowledge"): cv.boolean,
         vol.Optional("design"): vol.All(cv.string, vol.Length(max=40)),
         vol.Optional("animate"): vol.In(["first", "always", "off"]),
         vol.Optional("flow"): vol.In(["left_to_right", "right_to_left"]),
@@ -78,7 +79,7 @@ CLOSE_SCHEMA = vol.Schema({vol.Optional("id"): vol.All(cv.string, vol.Length(max
 
 _SHOW_FIELDS = ("view", "card", "title", "message", "theme", "icon", "badge", "priority", "duration", "position",
                 "width", "height", "dismissible", "wake", "hide_title", "margin", "modal", "section", "image", "tap", "scale",
-                "design", "animate", "flow", "value")
+                "design", "animate", "flow", "value", "acknowledge")
 
 
 def _hub(hass: HomeAssistant) -> Hub:
@@ -207,6 +208,12 @@ def async_register(hass: HomeAssistant) -> None:
         pid = d.get("id") or uuid.uuid4().hex[:12]
         popup = bool(d.get("view") or d.get("card"))
         message = {"type": "show", "popup_id": pid, **{k: d[k] for k in _SHOW_FIELDS if k in d}}
+        if d.get("acknowledge") and not popup:  # a banner that stays until acknowledged: kept for every screen
+            message["acknowledge"] = True
+            message["t"] = int(time.time() * 1000)
+            hub.ack_add(message, d.get("users", []), d.get("devices", []))
+        else:
+            message.pop("acknowledge", None)
         if popup and key and d.get("snooze", 30) > 0:
             message["snooze"] = {"key": key, "minutes": d.get("snooze", 30)}
         hub.popups[pid] = {"close_all": bool(d.get("close_all")), "view": d.get("view")}
@@ -228,6 +235,8 @@ def async_register(hass: HomeAssistant) -> None:
         msg: dict[str, Any] = {"type": "close"}
         if call.data.get("id"):
             msg["popup_id"] = call.data["id"]
+            if _hub(hass).ack_clear(call.data["id"]):  # a banner waiting to be acknowledged: gone everywhere
+                users, devices = [], []
         sent = _hub(hass).send(msg, users, devices)
         _hub(hass).log(kind="close", popup_id=call.data.get("id"), screens=sent, targets=[*users, *devices])
         res: dict[str, Any] = {"screens": sent}

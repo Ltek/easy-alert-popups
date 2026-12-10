@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.10.82
+// Version: v2026.12.10.83
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.10.82";
+const CARD_VERSION = "2026.12.10.83";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2554,6 +2554,27 @@ const _ATC_OVERLAY = (() => {
       .eac-ov-h-right .eac-ov-toast { margin-left: auto; margin-right: 0; }
       .eac-ov-icon img { width: 26px; height: 26px; object-fit: contain; border-radius: 4px; display: block; }
       .eac-ov-toast.eac-ov-tap { cursor: pointer; }
+      /* Banners that stay until acknowledged */
+      .eac-ack-ctl { position: relative; z-index: 3; display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
+      .eac-ack-btn { border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+        color: #fff; background: rgba(255,255,255,.18); box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); white-space: nowrap; }
+      .eac-ack-btn:hover { background: rgba(255,255,255,.3); }
+      .ead .eac-ack-btn { color: inherit; background: rgba(var(--c), .2); box-shadow: inset 0 0 0 1px rgba(var(--c), .55); }
+      .ead .eac-ack-btn:hover { background: rgba(var(--c), .32); }
+      .eac-ack-nav { border: 0; background: none; color: inherit; opacity: .7; font-size: 22px; line-height: 1; padding: 0 4px; cursor: pointer; }
+      .eac-ack-nav:hover { opacity: 1; }
+      /* While a critical banner waits to be acknowledged: glow and / or pulse (designs are clipped: inside edge) */
+      @keyframes eac-ack-pulse { 0%, 100% { box-shadow: 0 0 0 2px rgba(255,23,68,.95), 0 0 10px 2px rgba(255,23,68,.45); }
+        50% { box-shadow: 0 0 0 3px rgba(255,23,68,1), 0 0 30px 10px rgba(255,23,68,.75); } }
+      @keyframes eac-ack-pulse-in { 0%, 100% { box-shadow: inset 0 0 0 2px rgba(255,23,68,.95), inset 0 0 12px rgba(255,23,68,.35); }
+        50% { box-shadow: inset 0 0 0 3px rgba(255,23,68,1), inset 0 0 34px rgba(255,23,68,.65); } }
+      .eac-ack-cue-glow, .eac-ack-cue-glow_pulse { box-shadow: 0 0 0 2px rgba(255,23,68,.95), 0 0 22px 6px rgba(255,23,68,.6) !important; }
+      .eac-ack-cue-pulse { box-shadow: 0 0 0 2px rgba(255,23,68,.95) !important; }
+      .eac-ack-cue-pulse, .eac-ack-cue-glow_pulse { animation: eac-ack-pulse 1.2s ease-in-out infinite !important; }
+      .ead.eac-ack-cue-glow, .ead.eac-ack-cue-glow_pulse { box-shadow: inset 0 0 0 2px rgba(255,23,68,.95), inset 0 0 22px rgba(255,23,68,.5) !important; }
+      .ead.eac-ack-cue-pulse { box-shadow: inset 0 0 0 2px rgba(255,23,68,.95) !important; }
+      .ead.eac-ack-cue-pulse, .ead.eac-ack-cue-glow_pulse { animation: eac-ack-pulse-in 1.2s ease-in-out infinite !important; }
+      @media (prefers-reduced-motion: reduce) { .eac-ack-cue-pulse, .eac-ack-cue-glow_pulse { animation: none !important; } }
       .eac-ov-toast {
         pointer-events: auto; position: relative;
         display: flex; align-items: center; gap: 12px;
@@ -2798,6 +2819,91 @@ const _ATC_OVERLAY = (() => {
   // inside it keep running, and their banners show above it.
   let _pp = null;          // { root, panel, body, el, sig, cfg, timer, hassPoll, hass, onClose }
   let _ppPendingPush = null; // the newest pushed banner that came while a popup was open
+  // ── Banners that stay until acknowledged (Easy Alerts & Popups' acknowledge) ──────────────────────────────
+  // They stack: one shows at a time, cycling every few seconds ("1 of 3"), critical first, then newest. Acknowledge
+  // clears the one showing, on every screen. Other banners wait until the stack is empty (a critical one shows on top
+  // for its time). While a critical one waits, the banner glows and/or pulses.
+  let _ackStack = [], _ackCur = null, _ackTimer = null, _ackShowing = false, _ackPaused = false;
+  let _ackCfg = { cycle: 3, cue: "glow_pulse" };
+  let _bnPending = null;  // an ordinary banner waiting: {args, rank, until}
+  let _curPush = null;    // the ordinary pushed banner on screen: {rank, until, id}
+  const _ackSort = () => _ackStack.sort((a, b) => b.rank - a.rank || b.t - a.t);
+  function _ackPut(it) {
+    const i = _ackStack.findIndex((x) => x.id === it.id);
+    if (i >= 0) _ackStack[i] = it; else _ackStack.push(it);
+    _ackSort();
+    const cur = _ackStack.find((x) => x.id === _ackCur);
+    if (!cur || it.rank > cur.rank) _ackCur = it.id; // a more important one shows at once
+    _ackRender();
+  }
+  function _ackDrop(id) {
+    const n = _ackStack.length;
+    _ackStack = _ackStack.filter((x) => x.id !== id);
+    if (_ackStack.length === n) return false;
+    if (_ackCur === id) _ackCur = _ackStack[0]?.id ?? null;
+    _ackRender();
+    return true;
+  }
+  function _ackDone(id) { // pressed Acknowledge on this screen
+    if (_eapOn) _eapSend({ type: `${_eapPfx}/closed`, popup_id: id, how: "acknowledged", device_id: _deviceId() });
+    _ackDrop(id);
+  }
+  function _ackStep(d) {
+    if (_ackStack.length < 2) return;
+    const i = Math.max(0, _ackStack.findIndex((x) => x.id === _ackCur));
+    _ackCur = _ackStack[(i + d + _ackStack.length) % _ackStack.length].id;
+    _ackRender();
+  }
+  function _ackRender() {
+    clearTimeout(_ackTimer); _ackTimer = null;
+    if (!_ackStack.length) {
+      if (_ackShowing) { _ackShowing = false; try { _root.innerHTML = ""; _root.style.display = "none"; _setTopLayer(false); } catch (_) {} }
+      if (_bnPending && !_ackPaused) { const w = _bnPending; _bnPending = null; if (Date.now() < w.until) setTimeout(() => { try { _paint(...w.args); } catch (_) {} }, 200); }
+      return;
+    }
+    if (_ackPaused) return; // a critical banner (or an editor preview) is on top for now
+    const anyCrit = _ackStack.some((x) => x.rank >= 4);
+    if (_ppOpen() && !anyCrit) { _ackShowing = false; return; } // waits behind the popup unless one is critical
+    let i = _ackStack.findIndex((x) => x.id === _ackCur);
+    if (i < 0) { i = 0; _ackCur = _ackStack[0].id; }
+    const it = _ackStack[i];
+    const [icon, cat, badge, msg, cfg0, theme, secondary, cameraUrl] = it.args;
+    if (cfg0.__eadDesign && !_ead) { _eadLoad().then(() => _ackRender()); return; }
+    const cfg = { ...cfg0, overlay_dismissible: false, overlay_duration: 0, overlay_tap: undefined };
+    _ensureStyle();
+    _ensureRoot(cfg.overlay_position);
+    _applyEdges(cfg);
+    clearTimeout(_autoTimer);
+    const n = _ackStack.length;
+    const { toast } = _buildToast(icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, false, it.args[9], null, n > 1 ? `${i + 1} of ${n}` : "");
+    const ctl = document.createElement("div");
+    ctl.className = "eac-ack-ctl";
+    ctl.innerHTML = (n > 1 ? `<button class="eac-ack-nav" data-d="-1" title="Previous">‹</button><button class="eac-ack-nav" data-d="1" title="Next">›</button>` : "") +
+      `<button class="eac-ack-btn">Acknowledge</button>`;
+    ctl.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.classList.contains("eac-ack-btn")) _ackDone(it.id); else _ackStep(Number(b.dataset.d));
+    });
+    const bar = toast.querySelector(".eac-ov-bar");
+    toast.insertBefore(ctl, bar || null);
+    toast.classList.add("eac-ack");
+    if (anyCrit && _ackCfg.cue !== "off") toast.classList.add(`eac-ack-cue-${_ackCfg.cue}`);
+    _root.innerHTML = "";
+    _root.style.display = "";
+    _root.appendChild(toast);
+    _setTopLayer(_ppOpen());
+    _ackShowing = true;
+    if (n > 1) _ackTimer = setTimeout(() => _ackStep(1), Math.max(1, Number(_ackCfg.cycle) || 3) * 1000);
+  }
+  /** The integration's list of banners waiting (in its hello): it's the truth after a reload or reconnect. */
+  function _ackSync(list, hass) {
+    const ids = new Set((list || []).map((m) => String(m.popup_id)));
+    _ackStack = _ackStack.filter((x) => ids.has(x.id));
+    for (const m of list || []) _onPush({ data: m }, true);
+    if (!_ackStack.length) _ackRender();
+  }
   let _ppPendingPopup = null; // a lower-priority popup that came while one was open
   let _ppRotDone = null;   // { cardId, keys } when the popup came from a rotation: closed = done
   let _paintingRotation = false;
@@ -3075,6 +3181,7 @@ const _ATC_OVERLAY = (() => {
       const w = _ppPendingPopup; _ppPendingPopup = null;
       if (Date.now() < w.until) setTimeout(() => { try { if (!_ppOpen()) _ppShow(...w.args); } catch (_) {} }, 300);
     }
+    if (!replacing && _ackStack.length) setTimeout(_ackRender, 300); // banners waiting to be acknowledged come back
     if (!replacing && _ppPendingPush) { // a pushed banner waited behind the popup: show it now (or, if a waiting
       const a = _ppPendingPush; _ppPendingPush = null; // popup opens first, it waits again behind that one)
       setTimeout(() => { try { _paint(...a); } catch (_) {} }, 350);
@@ -3193,6 +3300,7 @@ const _ATC_OVERLAY = (() => {
     if (prepped && typeof prepped.then === "function") prepped.catch(() => JSON.parse(JSON.stringify(cfg.overlay_card))).then(mount);
     else mount(prepped); // no lookup needed: built now
     // Live states for the card: the page's hass, as soon as it changes.
+    if (_ackStack.length) { _ackShowing = false; setTimeout(_ackRender, 0); } // a critical one stays over the popup
     _pp.hassPoll = setInterval(() => {
       if (_pp !== mine) return;
       const nh = _getHass();
@@ -3225,6 +3333,18 @@ const _ATC_OVERLAY = (() => {
       if (cfg?.__eacPush) _ppPendingPush = [icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, cameraLive, camHass, camState, counterText];
       return;
     }
+    const args = [icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, cameraLive, camHass, camState, counterText];
+    const rank = _PRIO_RANK[cat] ?? 2, dur = cfg.overlay_duration != null ? Number(cfg.overlay_duration) : 8;
+    const wait = () => { // keep the most important (then newest) waiting banner, for as long as it would have shown
+      if (!_bnPending || rank >= _bnPending.rank) _bnPending = { args, rank, until: dur > 0 ? Date.now() + dur * 1000 : Infinity };
+    };
+    if (_ackStack.length && !cfg?.__eacInside) { // banners waiting to be acknowledged come first
+      if (cat !== "critical") { wait(); return; }
+    }
+    // Between ordinary pushed banners: a newer one replaces the one showing, unless that one is more important
+    if (cfg?.__eacPush && !cfg?.__eacInside && _curPush && Date.now() < _curPush.until && rank < _curPush.rank && _root?.style.display !== "none") { wait(); return; }
+    if (_ackShowing) { _ackPaused = true; _ackShowing = false; clearTimeout(_ackTimer); } // on top of the stack for now
+    _curPush = cfg?.__eacPush ? { rank, until: dur > 0 ? Date.now() + dur * 1000 : Infinity, id: cfg.__eapId } : null;
     _ensureStyle();
     _ensureRoot(cfg.overlay_position);
     _setTopLayer(false);
@@ -3383,6 +3503,9 @@ const _ATC_OVERLAY = (() => {
   }
 
   function _hide() {
+    if (_ackShowing) return; // banners waiting to be acknowledged stay until they are
+    _curPush = null;
+    setTimeout(_afterHide, 0);
     _currentWatcherAlert = null;
     // Rotation: whatever was in the banner when it closed (✕, auto-hide, or the card coming
     // on screen) stays closed until that alert / entity / notification clears.
@@ -3401,6 +3524,13 @@ const _ATC_OVERLAY = (() => {
         _root.style.display = "none";
       }
     } catch (_) {}
+  }
+
+  function _afterHide() {
+    if (_ackPaused) { _ackPaused = false; if (_ackStack.length) { setTimeout(_ackRender, 50); return; } }
+    if (_ackStack.length || !_bnPending || (_root && _root.style.display !== "none")) return;
+    const w = _bnPending; _bnPending = null;
+    if (Date.now() < w.until) setTimeout(() => { try { _paint(...w.args); } catch (_) {} }, 300);
   }
 
   // #221: rotation helpers — show multiple active alerts in sequence with
@@ -3627,12 +3757,16 @@ const _ATC_OVERLAY = (() => {
         for (const k of Object.keys(m.sync?.shown || {})) _ovShownNotif.add(k);
         _camRatiosMerge(m.shapes);
         _eapSetProfiles(m.profiles);
+        if (m.ack) _ackCfg = { ..._ackCfg, ...m.ack };
         _eapBanners = m.banners && typeof m.banners === "object" ? m.banners : {};
+        if (Array.isArray(m.acks)) _ackSync(m.acks);
         _eapNewerCard(m.card_version);
         return;
       }
       if (m?.type === "shapes") { _camRatiosMerge(m.shapes); return; }
       if (m?.type === "profiles") { _eapSetProfiles(m.profiles); return; }
+      if (m?.type === "ack_clear") { _ackDrop(String(m.popup_id)); return; }
+      if (m?.type === "ack_settings") { _ackCfg = { ..._ackCfg, cycle: m.cycle ?? _ackCfg.cycle, cue: m.cue ?? _ackCfg.cue }; if (_ackShowing) _ackRender(); return; }
       if (m?.type === "banners") { _eapBanners = m.banners || {}; try { window.dispatchEvent(new CustomEvent("eac-banners")); } catch (_) {} return; }
       if (m?.type === "sync" && m.data?.action === "shown") { // a notification shown on another screen
         if (m.data.key && !_ovShownElsewhere.has(m.data.key)) _ovShownElsewhere.set(m.data.key, Date.now());
@@ -3646,6 +3780,8 @@ const _ATC_OVERLAY = (() => {
       if (m?.type === "show") { _eapOn = true; _onPush({ data: m }, true); return; }
       if (m?.type === "close") {
         _eapOn = true;
+        if (m.popup_id && _ackDrop(String(m.popup_id))) return; // a banner waiting to be acknowledged, closed by an action
+        if (_curPush && (!m.popup_id || m.popup_id === _curPush.id)) _hide(); // an ordinary pushed banner
         if (!_ppOpen()) return;
         const c = _pp.cfg || {};
         // With an id (or a snooze key) only that popup closes; without, whatever is open
@@ -3789,7 +3925,13 @@ const _ATC_OVERLAY = (() => {
     const badge = d.badge === false ? "" : _ovEsc(d.badge || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
     _currentWatcherAlert = null;
     const bcfg = { ...base, ...(d.width != null && d.width !== "" ? { overlay_banner_width: d.width } : {}), ...(d.image ? { __eacImage: true } : {}) };
-    _paint(icon, cat, badge, _ovEsc(msg), bcfg, d.theme, d.title && d.message ? _ovEsc(String(d.title)) : "", _ovImage(hass, d.image), false, hass, null);
+    const pargs = [icon, cat, badge, _ovEsc(msg), bcfg, d.theme, d.title && d.message ? _ovEsc(String(d.title)) : "", _ovImage(hass, d.image), false, hass, null];
+    if (d.acknowledge && d.popup_id) { // stays until acknowledged: joins the stack
+      if (_wantsWake(bcfg) && !bcfg.__eacWoken) _ksWake();
+      _ackPut({ id: String(d.popup_id), args: pargs, rank: _PRIO_RANK[cat] ?? 2, t: Number(d.t) || Date.now() });
+      return;
+    }
+    _paint(...pargs);
   }
   /** A banner as an element, from the same settings a pushed one has (message, title, theme, icon, badge, priority,
    *  width, scale, image): the Easy Alerts & Popups page draws its banner library with it. Not shown anywhere. */

@@ -8,6 +8,9 @@ show:
       example: washer-done
       selector:
         text:
+    acknowledge:
+      selector:
+        boolean:
     design:
       example: doorbell
       selector:

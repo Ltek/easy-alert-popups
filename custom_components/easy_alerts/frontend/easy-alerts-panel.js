@@ -1,10 +1,11 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.10.18
+// Version: v2026.12.10.19
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
+const CUE_OPTS = [["glow_pulse", "Glow and pulse"], ["glow", "Glow"], ["pulse", "Pulse"], ["off", "Off"]];
 const ICON = {
   menu: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>',
   plus: '<svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg>',
@@ -346,7 +347,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
             ${row("Width", `${input("width", "520")}<span class="unit">px</span>`, "At most this wide. A narrow banner in a corner looks like a toast.")}
             ${row("Priority", sel("priority", PRIORITIES.map((x) => [x, x[0].toUpperCase() + x.slice(1)]), "From the look"), "Sets the badge; a critical banner shows over an open popup at once.")}
             ${row("Closes after", `${input("duration", "8", "number")}<span class="unit">s</span>`, "0 = until closed")}
-            <label class="check"><input type="checkbox" data-bf="dismissible" ${b.dismissible !== false ? "checked" : ""}> Can be closed (✕)</label>
+            <label class="check"><input type="checkbox" data-bf="acknowledge" ${b.acknowledge ? "checked" : ""}> Stays until acknowledged (an Acknowledge button; acknowledged on one screen, gone from all; several wait in turn, critical first)</label>
+            ${b.acknowledge ? "" : `<label class="check"><input type="checkbox" data-bf="dismissible" ${b.dismissible !== false ? "checked" : ""}> Can be closed (✕)</label>`}
             ${row("Tap opens", input("tap", "/lovelace/0"), "Tapping the banner opens this page.")}
           </section>
           <section class="grp">
@@ -382,6 +384,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       out[k] = v;
     }
     if (out.dismissible === true) delete out.dismissible;
+    if (out.acknowledge !== true) delete out.acknowledge; else { delete out.dismissible; delete out.duration; }
     return out;
   }
   async _bannerSave() {
@@ -741,11 +744,13 @@ data:
     return `
       <div class="muted">Every device that has opened Home Assistant with Easy Alerts & Popups. Name one to send popups
         to it alone (<code>devices: [kitchen-tablet]</code>), even when others use the same login. ${this._state.open_screens} screen(s) open now.</div>
-      ${ds.length ? `<table class="tbl"><thead><tr><th>Name</th><th>Calls itself</th><th>Login</th><th>Card</th><th>Seen</th><th></th></tr></thead><tbody>
+      ${ds.length ? `<table class="tbl"><thead><tr><th>Name</th><th>Calls itself</th><th>Login</th><th>Card</th><th>Seen</th><th title="Banners until acknowledged: seconds each, and the critical cue">Acknowledge banners</th><th></th></tr></thead><tbody>
         ${ds.map((d) => `<tr>
           <td><input class="small-in" data-dev="${esc(d.id)}" value="${esc(d.label || "")}" placeholder="${esc(d.name || "")}"></td>
           <td>${esc(d.name || "")}</td><td>${esc(d.user || "?")}</td><td>${esc(d.card_version || "")}</td>
           <td>${d.open ? `<span class="badge on">open now</span>` : esc(ago(d.last_seen))}</td>
+          <td class="nowrap"><input class="small-in tiny" type="number" min="1" max="60" data-devack="ack_cycle" data-v="${esc(d.id)}" value="${esc(d.ack_cycle ?? "")}" placeholder="${esc(this._state.settings?.ack_cycle ?? 3)} s" title="Seconds each (empty: the default)">
+            <select class="small-in" data-devack="ack_cue" data-v="${esc(d.id)}" title="Critical cue"><option value="">Default cue</option>${CUE_OPTS.map(([v, l]) => `<option value="${v}" ${d.ack_cue === v ? "selected" : ""}>${l}</option>`).join("")}</select></td>
           <td class="nowrap"><button class="btn small" data-act="dev-test" data-v="${esc(d.id)}" ${d.open ? "" : "disabled"}>Test</button>
             <button class="btn icon-btn del" data-act="dev-forget" data-v="${esc(d.id)}" title="Forget this device">${ICON.trash}</button></td></tr>`).join("")}
       </tbody></table>` : `<div class="empty">No device has connected yet. Open Home Assistant on a device (after updating), and it appears here.</div>`}`;
@@ -757,12 +762,20 @@ data:
     const line = (a) => {
       if (a.kind === "show") return `Sent <b>${esc(a.popup_id || "")}</b> ${a.title ? `“${esc(a.title)}” ` : ""}to ${a.screens ?? 0} screen(s)${(a.targets || []).length ? ` (${esc(a.targets.map((x) => this._devName(x)).join(", "))})` : ""}${(a.phones || []).length ? `, phones: ${esc(a.phones.join(", "))}` : ""}${a.reason ? `<div class="muted">${esc(a.reason)}</div>` : ""}`;
       if (a.kind === "close") return `Closed by an action${a.popup_id ? ` (<b>${esc(a.popup_id)}</b>)` : ""} on ${a.screens ?? 0} screen(s)`;
+      if (a.kind === "closed" && a.how === "acknowledged") return `<b>${esc(a.popup_id || "banner")}</b> acknowledged on ${esc(a.device || "?")} (${esc(a.user || "?")})`;
       if (a.kind === "closed") return `<b>${esc(a.popup_id || "popup")}</b> closed by ${esc(a.how || "")} on ${esc(a.device || "?")} (${esc(a.user || "?")})`;
       if (a.kind === "snooze") return `<b>${esc(a.popup_id || a.key || "")}</b> snoozed ${a.minutes} min on ${esc(a.device || "?")} (${esc(a.user || "?")})`;
       if (a.kind === "snoozed") return `<b>${esc(a.popup_id || "")}</b> not sent: snoozed`;
       return esc(JSON.stringify(a));
     };
+    const ak = [...(this._state.acks || [])].sort((x, y) => ({ critical: 4, warning: 3, info: 2, low: 1 }[y.priority] || 2) - ({ critical: 4, warning: 3, info: 2, low: 1 }[x.priority] || 2) || (y.t || 0) - (x.t || 0));
     return `
+      <h3>Waiting to be acknowledged</h3>
+      ${ak.length ? `<div class="list">${ak.map((m) => `<div class="item"><div class="grow"><div class="name">${esc(m.message || m.title || m.popup_id)}
+          ${m.priority ? `<span class="badge ${esc(m.priority)}">${esc(m.priority)}</span>` : ""}</div>
+        <div class="muted">${esc(m.popup_id)} · sent ${esc(ago(Math.round((m.t || 0) / 1000)))}</div></div>
+        <button class="btn small" data-act="ack-remove" data-v="${esc(m.popup_id)}" title="Take it off every screen (as easy_alerts.close does)">Remove</button></div>`).join("")}</div>`
+        : `<div class="muted">Nothing is waiting.</div>`}
       <h3>Snoozed now</h3>
       ${sn.length ? `<div class="list">${sn.map((s) => `<div class="item"><div class="grow"><div class="name">${esc(s.kind === "popup" ? s.key.replace(/^(id|view):/, "") : s.key.split("||")[0])}</div>
         <div class="muted">${s.kind === "popup" ? "Popup" : "Card alert"} · ${esc(until(s.until))}</div></div>
@@ -788,6 +801,14 @@ data:
         <label class="field"><span>Priority</span><select data-def="priority"><option value="">info</option>${PRIORITIES.map((x) => `<option value="${x}" ${d.priority === x ? "selected" : ""}>${x}</option>`).join("")}</select></label>
       </div>
       <button class="btn primary" data-act="save-defaults">Save defaults</button>
+      <h3>Banners until acknowledged</h3>
+      <div class="muted">When several wait, the banner shows each in turn (critical first) for this long. While a critical one
+        waits, the banner glows and / or pulses so it isn't missed. Each device can have its own (Devices tab).</div>
+      <div class="cols">
+        <label class="field"><span>Each shows for (s)</span><input data-ack="ack_cycle" type="number" min="1" max="60" value="${esc(st.settings?.ack_cycle ?? "")}" placeholder="3"></label>
+        <label class="field"><span>Critical cue</span><select data-ack="ack_cue">${CUE_OPTS.map(([v, l]) => `<option value="${v}" ${(st.settings?.ack_cue || "glow_pulse") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      </div>
+      <button class="btn primary" data-act="save-ack">Save</button>
       <h3>Easy Alert Card</h3>
       <div>Version <b>${esc(st.card_version)}</b> ${st.card_source === "bundled" ? "(the copy included here)" : "(a separately installed copy, same or newer)"}.</div>
       ${st.stale_card ? `<div class="msg err">A separately installed Easy Alert Card (${esc(st.stale_card.theirs)}) is older, so the included one is used. Remove it in HACS, or update it. <a href="/config/repairs" target="_top">Repairs</a></div>` : ""}
@@ -985,6 +1006,17 @@ data:
       await this._ws({ type: `${DOMAIN}/admin/activity_clear` }); this._reload(); this._toast("History cleared."); return;
     }
     if (act === "unsnooze") { await this._ws({ type: `${DOMAIN}/admin/unsnooze`, kind: b.dataset.kind, key: v }); this._reload(); return; }
+    if (act === "save-ack") {
+      const out = {};
+      for (const el of this._root.querySelectorAll("[data-ack]")) out[el.dataset.ack] = el.value === "" ? null : (el.dataset.ack === "ack_cycle" ? Number(el.value) : el.value);
+      try { await this._ws({ type: `${DOMAIN}/admin/settings`, ...out }); await this._reload(); this._toast("Saved: open screens use it now."); } catch (err) { this._toast(err?.message || String(err), true); }
+      return;
+    }
+    if (act === "ack-remove") {
+      try { await this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "close", service_data: { id: v } }); await this._reload(); this._toast("Removed from every screen."); }
+      catch (err) { this._toast(err?.message || String(err), true); }
+      return;
+    }
     if (act === "save-defaults") {
       const defaults = {};
       for (const el of this._root.querySelectorAll("[data-def]")) { const k = el.dataset.def; defaults[k] = el.value === "" ? null : (k === "priority" ? el.value : Number(el.value)); }
@@ -1039,11 +1071,17 @@ data:
 
   async _onChange(ev) {
     const t = ev.target;
+    if (t.dataset.devack) {
+      const k = t.dataset.devack, val = t.value === "" ? null : (k === "ack_cycle" ? Number(t.value) : t.value);
+      try { await this._ws({ type: `${DOMAIN}/admin/device_ack`, device_id: t.dataset.v, [k]: val }); this._toast("Saved for that device."); }
+      catch (err) { this._toast(err?.message || String(err), true); }
+      return;
+    }
     if (t.dataset.bf && this._be && (t.type === "checkbox" || t.tagName === "SELECT")) {
       const k = t.dataset.bf;
       if (t.type === "checkbox") this._be.b[k] = t.checked; else this._be.b[k] = t.value || undefined;
       this._be.dirty = true;
-      if (k === "design") { this._render(); return; }
+      if (k === "design" || k === "acknowledge") { this._render(); return; }
       this._bannerRefresh(); return;
     }
     if (t.dataset.imp != null && this._imp?.pick) { this._imp.pick[Number(t.dataset.imp)] = t.checked; this._render(); return; }
@@ -1226,6 +1264,7 @@ const STYLE = `
   .bgroup { margin: var(--ltek-sp-5) 0 var(--ltek-sp-3); font-size: var(--ltek-fs-group); color: var(--ltek-c-accent); }
   .bpv { padding: var(--ltek-sp-5); }
   .bcap { font-size: var(--ltek-fs-small); opacity: .7; padding: 4px 4px 0; }
+  .small-in.tiny { width: 64px; }
 `;
 
 if (!customElements.get("easy-alerts-panel")) customElements.define("easy-alerts-panel", EasyAlertPopupsPanel);

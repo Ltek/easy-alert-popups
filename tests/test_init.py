@@ -725,3 +725,44 @@ async def test_banner_design_fields(hass: HomeAssistant, hass_ws_client) -> None
     assert (m["design"], m["animate"], m["flow"], m["value"]) == ("water-tank", "always", "right_to_left", 18)
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/banner_save", "name": "x", "banner": {"animate": "sometimes"}})
     assert (await client.receive_json())["error"]["code"] == "invalid"
+
+
+async def test_acknowledge_banners(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
+    """Banners until acknowledged: kept for every (matching) screen, cleared everywhere when acknowledged or closed."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "Kitchen", "d-tab", "kitchen-tablet", got.append))
+    r = await hass.services.async_call(DOMAIN, "show", {"message": "Smoke in the kitchen", "priority": "critical",
+                                                       "acknowledge": True, "id": "smoke"}, blocking=True, return_response=True)
+    assert r["id"] == "smoke" and got[-1]["acknowledge"] is True and got[-1]["t"] > 0
+    assert set(hub.acks) == {"smoke"}
+    await hass.services.async_call(DOMAIN, "show", {"message": "Garage open", "acknowledge": True, "id": "garage",
+                                                   "devices": ["office-pc"]}, blocking=True)
+    await hass.services.async_call(DOMAIN, "show", {"view": "eac-popups/doorbell", "acknowledge": True}, blocking=True)
+    assert set(hub.acks) == {"smoke", "garage"}, "a popup isn't kept: acknowledge is for banners"
+    # a screen opening later gets the ones meant for it, with its settings
+    client, hello = await _ws(hass, hass_ws_client, device_id="d-tab", device_name="kitchen-tablet")
+    assert [m["popup_id"] for m in hello["acks"]] == ["smoke"], "only the ones meant for this screen"
+    assert "_to" not in hello["acks"][0] and hello["ack"] == {"cycle": 3, "cue": "glow_pulse"}
+    # acknowledged on one screen: gone from all
+    await client.send_json_auto_id({"type": f"{DOMAIN}/closed", "popup_id": "smoke", "how": "acknowledged", "device_id": "d-tab"})
+    seen = [await client.receive_json(), await client.receive_json()]
+    assert any(m.get("type") == "result" and m["success"] for m in seen)
+    assert any(m.get("event") == {"type": "ack_clear", "popup_id": "smoke"} for m in seen), "this screen hears of it too"
+    assert "smoke" not in hub.acks and {"type": "ack_clear", "popup_id": "smoke"} in got
+    assert hub.activity[0]["how"] == "acknowledged"
+    # closed by an action: gone too (to every screen, whatever the targets)
+    n = len(got)
+    await hass.services.async_call(DOMAIN, "close", {"id": "garage", "devices": ["nobody"]}, blocking=True)
+    assert hub.acks == {} and {"type": "ack_clear", "popup_id": "garage"} in got[n:]
+    # settings: default, then a device's own; open screens get them
+    admin = await hass_ws_client(hass)
+    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/settings", "ack_cycle": 5, "ack_cue": "glow"})
+    assert (await admin.receive_json())["result"]["ack"] == {"cycle": 5, "cue": "glow"}
+    assert got[-1] == {"type": "ack_settings", "cycle": 5, "cue": "glow"}
+    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/device_ack", "device_id": "d-tab", "ack_cycle": 2, "ack_cue": "off"})
+    assert (await admin.receive_json())["result"] == {"cycle": 2, "cue": "off"}
+    assert hub.ack_settings("other") == {"cycle": 5, "cue": "glow"}, "other devices keep the default"
+    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/device_ack", "device_id": "d-tab", "ack_cycle": None})
+    assert (await admin.receive_json())["result"] == {"cycle": 5, "cue": "off"}

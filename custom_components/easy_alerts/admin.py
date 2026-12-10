@@ -24,7 +24,7 @@ _POPUP_KEYS = ("view", "card", "title", "message", "theme", "priority", "duratio
 @callback
 def async_register(hass: HomeAssistant) -> None:
     for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml, ws_activity_clear,
-                ws_profile_save, ws_profile_delete, ws_banner_save, ws_banner_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore):
+                ws_profile_save, ws_profile_delete, ws_device_ack, ws_banner_save, ws_banner_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -49,11 +49,13 @@ def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         "popups": hub.named,
         "profiles": hub.profiles,
         "banners": hub.banners,
+        "acks": [{k: v for k, v in m.items() if k != "_to"} for m in hub.acks.values()],
         "devices": hub.device_list(),
         "open_screens": len(hub.screens),
         "activity": list(hub.activity),
         "snoozes": hub.snooze_list(),
-        "settings": {"sidebar": hub.sidebar, "defaults": hub.defaults()},
+        "settings": {"sidebar": hub.sidebar, "defaults": hub.defaults(),
+                     "ack_cycle": hub.settings.get("ack_cycle"), "ack_cue": hub.settings.get("ack_cue")},
     })
 
 
@@ -123,6 +125,8 @@ def ws_unsnooze(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
     {
         vol.Required("type"): f"{DOMAIN}/admin/settings",
         vol.Optional("sidebar"): bool,
+        vol.Optional("ack_cycle"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=1, max=60))),
+        vol.Optional("ack_cue"): vol.Any(None, vol.In(["glow_pulse", "glow", "pulse", "off"])),
         vol.Optional("defaults"): vol.Schema({
             vol.Optional("duration"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=86400))),
             vol.Optional("snooze"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=1440))),
@@ -135,12 +139,14 @@ def ws_unsnooze(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
 async def ws_settings(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     hub = _hub(hass)
     sidebar_before = hub.sidebar
-    hub.set_settings({k: msg[k] for k in ("sidebar", "defaults") if k in msg})
+    hub.set_settings({k: msg[k] for k in ("sidebar", "defaults", "ack_cycle", "ack_cue") if k in msg})
+    if "ack_cycle" in msg or "ack_cue" in msg:
+        hub.push_ack_settings()
     if hub.sidebar != sidebar_before:
         from .panel import async_register_panel  # noqa: PLC0415
 
         await async_register_panel(hass)
-    connection.send_result(msg["id"], {"sidebar": hub.sidebar, "defaults": hub.defaults()})
+    connection.send_result(msg["id"], {"sidebar": hub.sidebar, "defaults": hub.defaults(), "ack": hub.ack_settings()})
 
 
 @websocket_api.websocket_command(
@@ -283,7 +289,7 @@ async def ws_import_restore(hass: HomeAssistant, connection: websocket_api.Activ
 
 # ── The banner library ─────────────────────────────────────────────────────────────────────────────────────
 BANNER_KEYS = ("message", "title", "theme", "icon", "badge", "image", "priority", "duration", "position", "margin",
-               "width", "scale", "dismissible", "tap", "design", "animate", "flow")
+               "width", "scale", "dismissible", "tap", "design", "animate", "flow", "acknowledge")
 
 
 @websocket_api.websocket_command(
@@ -326,3 +332,31 @@ def ws_banner_save(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
 def ws_banner_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     _hub(hass).set_banner(msg["name"], None)
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/admin/device_ack",
+        vol.Required("device_id"): str,
+        vol.Optional("ack_cycle"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=1, max=60))),
+        vol.Optional("ack_cue"): vol.Any(None, vol.In(["glow_pulse", "glow", "pulse", "off"])),
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_device_ack(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """One device's own cycle time / critical cue for banners waiting to be acknowledged (None = the default)."""
+    hub = _hub(hass)
+    dev = hub.devices.get(msg["device_id"])
+    if dev is None:
+        connection.send_error(msg["id"], "not_found", "No such device.")
+        return
+    for k in ("ack_cycle", "ack_cue"):
+        if k in msg:
+            if msg[k] in (None, ""):
+                dev.pop(k, None)
+            else:
+                dev[k] = msg[k]
+    hub._save(1)  # noqa: SLF001
+    hub.push_ack_settings()
+    connection.send_result(msg["id"], hub.ack_settings(msg["device_id"]))
