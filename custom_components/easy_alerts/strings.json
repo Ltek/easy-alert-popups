@@ -119,6 +119,22 @@
           "name": "Banner",
           "description": "A banner from the library (Easy Alerts & Popups page → Banners), by name. Give it a message; anything else here overrides its settings."
         },
+        "design": {
+          "name": "Design",
+          "description": "A banner's animated design (e.g. doorbell, fan, water-tank; the Banners tab lists them all), or soft for the plain new look. Empty: the classic look."
+        },
+        "animate": {
+          "name": "Animate",
+          "description": "How long a design moves: first (the first 2 seconds, default), always, or off."
+        },
+        "flow": {
+          "name": "Flow",
+          "description": "Designs whose colour flows: left_to_right (default) or right_to_left."
+        },
+        "value": {
+          "name": "Value",
+          "description": "Level designs (temperature, humidity, air quality, tanks…): the value they show and colour by."
+        },
         "hide_title": {
           "name": "Hide the header",
           "description": "No title bar (the view's title isn't used either); the ✕ floats in the corner."

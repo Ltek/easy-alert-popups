@@ -195,6 +195,19 @@ stays and what tapping it opens, with a live preview. Save it under a name and s
     message: The washer is done
 ```
 
+**Designs:** the Banners tab also has the animated designs (79, in families: security, power and devices, appliances,
+levels, plus the plain **Soft** look). Each has its own MDI icon, colour and movement: the icon, a glow and a soft
+halo around it, and effects across the banner (water, frost, light sweeps, flowing colour…). A banner picks one with
+**Design**, and **Animate** sets how long it moves: the first 2 seconds (default), always, or not at all (devices set
+to reduce motion never move). **Flow** sets which way a flowing colour goes (left to right by default). Level designs
+(temperature, humidity, air quality, CO₂, tanks…) colour themselves by the value: an alert's entity, or `value:` in
+the action. From an automation: `design: doorbell`, `animate: always`, `flow: right_to_left`, `value: 26`.
+
+When an alert uses a banner, whatever the alert sets itself wins: its words, its icon and its priority. The banner
+fills in the rest (its design or look, place, size and timing, and the icon and priority the alert leaves empty).
+
+The designs are our own, made to look like [Anashost's HA-Animated-cards](https://github.com/Anashost/HA-Animated-cards).
+
 Easy Alert Card's alerts use the library too: on the card's **Banners** page, **Banner** picks the look, place and
 timing for all its banners (`overlay_banner: <name>`), and each alert can pick its own (`banner: <name>`). A card
 or profile that still has its own banner look from before (position, width, size, duration) keeps working; profiles

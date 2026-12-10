@@ -154,14 +154,14 @@ async def test_card_and_loader_registered(hass: HomeAssistant, monkeypatch) -> N
     hass.data[f"{DOMAIN}_frontend"].pop("views", None)
     hass.http = type("H", (), {"register_view": staticmethod(lambda v: views.append(v.url))})()
     await frontend_setup.async_register_frontend(hass)
-    assert set(views) == {"/easy_alerts/easy-alert-card.js", "/easy_alerts/easy-alert-card-body.js", "/easy_alerts/easy-alert-card-editor.js",
+    assert set(views) == {"/easy_alerts/easy-alert-card.js", "/easy_alerts/easy-alert-card-body.js", "/easy_alerts/easy-alert-designs.js", "/easy_alerts/easy-alert-card-editor.js",
                           "/easy_alerts/easy-alerts-loader.js", "/easy_alerts/easy-alerts-panel.js"}, "editor and page served too"
     loader = [u for u in added if "easy-alerts-loader.js" in u]
     assert len(loader) == 1, added
     assert "card=/easy_alerts/easy-alert-card.js" in loader[0], ("no /local in tests: our own URL", loader[0])
     await frontend_setup.async_register_frontend(hass)
     assert len([u for u in added if "loader" in u]) == 1, "a reload keeps one loader"
-    for f in ("easy-alert-card-editor.js", "easy-alert-card-body.js"):
+    for f in ("easy-alert-card-editor.js", "easy-alert-card-body.js", "easy-alert-designs.js"):
         assert (Path(hass.config.path("www")) / "easy_alerts" / f).is_file(), f"{f} copied to www"
 
 
@@ -231,8 +231,8 @@ def test_frontend_files_bundled() -> None:
     from pathlib import Path  # noqa: PLC0415
 
     fe = Path(__file__).parent.parent / "custom_components" / "easy_alerts" / "frontend"
-    names = ("easy-alert-card.js", "easy-alert-card-body.js", "easy-alert-card-editor.js", "easy-alerts-loader.js",
-             "easy-alerts-panel.js")
+    names = ("easy-alert-card.js", "easy-alert-card-body.js", "easy-alert-designs.js", "easy-alert-card-editor.js",
+             "easy-alerts-loader.js", "easy-alerts-panel.js")
     for name in names:
         assert (fe / name).is_file(), f"{name} missing from frontend/"
     card = (fe / "easy-alert-card.js").read_text(encoding="utf-8")
@@ -707,3 +707,21 @@ async def test_profiles_banner_look_moves_to_library(hass: HomeAssistant, hass_w
     assert got[0]["type"] == "banners" and "new" in got[0]["banners"], "screens hear of the new banner"
     hub.set_banner("mail", {"theme": "info"})
     assert got[-1] == {"type": "banners", "banners": hub.banners}
+
+
+async def test_banner_design_fields(hass: HomeAssistant, hass_ws_client) -> None:
+    """Designs: a library banner keeps its design, animate and flow; a push passes them (and a value) on."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "K", "d", "tab", got.append))
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/banner_save", "name": "tank", "banner": {
+        "design": "water-tank", "animate": "always", "flow": "right_to_left", "priority": "warning"}})
+    assert (await client.receive_json())["success"]
+    assert hub.banners["tank"] == {"design": "water-tank", "animate": "always", "flow": "right_to_left", "priority": "warning"}
+    await hass.services.async_call(DOMAIN, "show", {"banner": "tank", "message": "Rain tank low", "value": 18}, blocking=True)
+    m = got[-1]
+    assert (m["design"], m["animate"], m["flow"], m["value"]) == ("water-tank", "always", "right_to_left", 18)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/banner_save", "name": "x", "banner": {"animate": "sometimes"}})
+    assert (await client.receive_json())["error"]["code"] == "invalid"

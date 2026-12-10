@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.09.81
+// Version: v2026.12.10.82
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.09.81";
+const CARD_VERSION = "2026.12.10.82";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2342,6 +2342,8 @@ globalThis.__easyAlertShared = Object.freeze({
   // The banner library (Easy Alerts & Popups page): draw a banner from its settings; the themes to start from
   bannerElement: (d, hass) => _ATC_OVERLAY.bannerElement(d, hass),
   bannerCss: () => _ATC_OVERLAY.bannerCss(),
+  loadDesigns: () => _ATC_OVERLAY.loadDesigns(),
+  designs: () => _ATC_OVERLAY.designs(),
   themes: () => Object.entries(THEME_META).map(([id, m]) => ({ id, ...m })),
   // Profiles kept by Easy Alerts & Popups (a card with profile: <name> shows one)
   profile: (name) => _ATC_OVERLAY.profile(name),
@@ -3201,6 +3203,7 @@ const _ATC_OVERLAY = (() => {
   /** Paints the banner or popup; on Kiosk Satellite, wakes the screen first when asked to. */
   function _paint(...args) {
     const cfg = args[4] || {};
+    if (cfg.__eadDesign && !_ead) { _eadLoad().then(() => { try { _paint(...args); } catch (_) {} }); return; }
     if (_wantsWake(cfg) && !cfg.__eacWoken) {
       const a = args.slice(); a[4] = { ...cfg, __eacWoken: true };
       _ksWake().then(() => { try { _paintNow(...a); } catch (_) {} });
@@ -3235,9 +3238,45 @@ const _ATC_OVERLAY = (() => {
     if (duration > 0) _autoTimer = setTimeout(_hide, duration * 1000);
   }
 
+  /** A banner in one of the animated designs (easy-alert-designs.js, already loaded). */
+  function _buildDesignToast(icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, cameraLive, camHass, camState, counterText) {
+    const duration = cfg.overlay_duration != null ? Number(cfg.overlay_duration) : 8;
+    const dismissible = cfg.overlay_dismissible !== false;
+    _eadStyle();
+    const meta = THEME_META[theme] || {};
+    const toast = _ead.designToast({ id: cfg.__eadDesign, icon: cfg.__eadIconSet ? icon : "", themeIcon: meta.icon, rgb: _hexRgb(meta.color),
+      msg, secondary, badge, cat, value: cfg.__eadValue, animate: cfg.__eadAnimate, flow: cfg.__eadFlow, dismissible, counter: counterText,
+      light: (camHass || _getHass())?.themes?.darkMode === false });
+    const closeBtn = toast.querySelector(".eac-ov-close");
+    if (closeBtn && !cfg.__eacStatic) closeBtn.addEventListener("click", (e) => { e.stopPropagation(); _hide(); });
+    if (dismissible && duration > 0) {
+      const bar = document.createElement("div"); bar.className = "eac-ov-bar";
+      bar.style.cssText = `animation-duration:${duration}s;background:rgb(var(--c))`;
+      toast.appendChild(bar);
+    }
+    const scale = parseFloat(cfg.overlay_scale) || 1;
+    if (scale !== 1) toast.style.zoom = String(scale);
+    const pic = cameraUrl || (cameraLive && camState ? camState.attributes?.entity_picture : null);
+    if (pic) { // a picture (a snapshot, a poster) under the words
+      const img = document.createElement("img"); img.className = "ead-img"; img.src = pic; img.onerror = () => img.remove();
+      toast.querySelector(".ead-tx")?.appendChild(img);
+    }
+    if (cfg.overlay_banner_width != null && cfg.overlay_banner_width !== "") {
+      const raw = String(cfg.overlay_banner_width).trim();
+      const bw = /^\d+(\.\d+)?$/.test(raw) ? `${raw}px` : /^\d+(\.\d+)?(px|vw|%|rem|em)$/.test(raw) ? raw : "520px";
+      toast.style.maxWidth = `min(${bw}, calc(100vw - 24px))`;
+    }
+    if (cfg.overlay_tap && !cfg.__eacStatic) {
+      toast.classList.add("eac-ov-tap");
+      toast.addEventListener("click", (e) => { if (e.target.closest?.(".eac-ov-close")) return; _hide(); _ovOpen(cfg.overlay_tap); });
+    }
+    return { toast, duration };
+  }
+
   /** The banner itself (a .eac-ov-toast element), as _paintNow shows it; also drawn by the banner library's
    *  gallery and editor on the Easy Alerts & Popups page (cfg.__eacStatic: no close or tap handlers). */
   function _buildToast(icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, cameraLive, camHass, camState, counterText) {
+    if (cfg.__eadDesign && _ead?.DESIGNS?.[cfg.__eadDesign]) return _buildDesignToast(icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, cameraLive, camHass, camState, counterText);
     const duration = cfg.overlay_duration != null ? Number(cfg.overlay_duration) : 8;
     // #221: when the user wants the banner to stay (e.g. dashboards shared with
     // casual users), suppress BOTH the close button and the auto-hide timer.
@@ -3517,11 +3556,34 @@ const _ATC_OVERLAY = (() => {
   let _eapProfiles = null;
   // The banner library (Easy Alerts & Popups page → Banners): an alert's banner: <name>, or the card's overlay_banner
   let _eapBanners = null;
-  /** The look a library banner gives an alert's banner (its placement, size, timing, look, icon and badge). */
-  function _libLook(a, cfg, icon, badge) {
+  // The animated designs (easy-alert-designs.js): loaded the first time a banner with a design is shown
+  let _ead = null, _eadP = null;
+  function _eadLoad() {
+    return _eadP ??= import(new URL(`./easy-alert-designs.js?v=${CARD_VERSION}`, import.meta.url).href)
+      .then((m) => (_ead = m)).catch((e) => { _eadP = null; console.warn("Easy Alert Card: designs not loaded", e); return null; });
+  }
+  function _eadStyle() {
+    if (!_ead) return;
+    const put = (root) => {
+      try {
+        if (!root || root.querySelector?.("#ead-style")) return;
+        const st = document.createElement("style"); st.id = "ead-style"; st.textContent = _ead.DESIGN_CSS;
+        (root === document ? document.head : root).appendChild(st);
+      } catch (_) {}
+    };
+    put(document);
+    try { put(document.querySelector("home-assistant")?.shadowRoot); } catch (_) {}
+  }
+  const _hexRgb = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || "")); return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)).join(",") : ""; };
+  const _badgeFor = (a, cat, tLang) => a?.show_badge === false ? "" : (a?.badge_label ||
+    ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
+  /** The look a library banner gives an alert's banner. Whatever the alert sets itself wins (its icon, badge, priority
+   *  and words); the banner fills in the rest (its design, look, place, size, timing, and the icon and priority the
+   *  alert leaves empty). */
+  function _libLook(a, cfg, icon, badge, cat, hass, tLang) {
     const n = String(a?.banner || cfg?.overlay_banner || "").trim().toLowerCase();
     const b = n && _eapBanners ? _eapBanners[n] : null;
-    if (!b) return { cfg, theme: a?.theme, icon, badge };
+    if (!b) return { cfg, theme: a?.theme, icon, badge, cat };
     const c = { ...cfg };
     if (b.position) c.overlay_position = b.position;
     if (b.margin != null) c.overlay_edge_offset = b.margin;
@@ -3530,13 +3592,26 @@ const _ATC_OVERLAY = (() => {
     if (b.duration != null) c.overlay_duration = b.duration;
     if (b.dismissible === false) c.overlay_dismissible = false;
     if (b.tap) c.overlay_tap = b.tap;
-    let ic = icon;
-    if (b.icon) {
-      const r = String(b.icon);
-      ic = /^(https?:\/\/|\/)/i.test(r) ? `<img src="${_ovEsc(r)}" alt="">`
-        : /^[\w-]+:/.test(r) ? `<ha-icon icon="${r.replace(/"/g, "")}"></ha-icon>` : _ovEsc(r);
+    if (b.design) {
+      c.__eadDesign = b.design;
+      if (b.animate) c.__eadAnimate = b.animate;
+      if (b.flow) c.__eadFlow = b.flow;
+      const v = parseFloat(hass?.states?.[a?.entity]?.state);
+      if (Number.isFinite(v)) c.__eadValue = v;
     }
-    return { cfg: c, theme: b.theme || a?.theme, icon: ic, badge: b.badge === false ? "" : b.badge ? _ovEsc(b.badge) : badge };
+    const theme = b.theme || a?.theme;
+    let ic = icon;
+    if (!a?.icon) { // the alert has no icon of its own: the banner's, else (for a design) the design's own
+      const r = String(b.icon || "");
+      if (r) ic = /^(https?:\/\/|\/)/i.test(r) ? `<img src="${_ovEsc(r)}" alt="">`
+        : /^[\w-]+:/.test(r) ? `<ha-icon icon="${r.replace(/"/g, "")}"></ha-icon>` : _ovEsc(r);
+      else if (b.theme && !b.design) { const t = THEME_META[b.theme]?.icon; if (t) ic = t; }
+    }
+    c.__eadIconSet = !!(a?.icon || b.icon);
+    const pc = a?.priority ? cat : (_atcPrioWord(b.priority) || cat);
+    const bd = a?.badge_label || a?.show_badge === false ? badge
+      : b.badge === false ? "" : b.badge ? _ovEsc(b.badge) : pc !== cat && tLang ? _badgeFor(a, pc, tLang) : badge;
+    return { cfg: c, theme, icon: ic, badge: bd, cat: pc };
   }
   function _eapSetProfiles(p) {
     _eapProfiles = p && typeof p === "object" ? p : {};
@@ -3678,6 +3753,10 @@ const _ATC_OVERLAY = (() => {
       ...(d.modal === false ? { overlay_modal: false } : {}),
       ...(d.tap ? { overlay_tap: String(d.tap) } : {}),
       ...(Number(d.scale) > 0 ? { overlay_scale: Number(d.scale) } : {}),
+      ...(d.design ? { __eadDesign: String(d.design), __eadIconSet: !!d.icon } : {}),
+      ...(d.animate ? { __eadAnimate: String(d.animate) } : {}),
+      ...(d.flow ? { __eadFlow: String(d.flow) } : {}),
+      ...(Number.isFinite(Number(d.value)) && d.value !== "" && d.value != null ? { __eadValue: Number(d.value) } : {}),
       ...(d.dismissible === false ? { overlay_dismissible: false } : {}),
       ...(d.wake != null ? { overlay_wake: !!d.wake } : {}),
     };
@@ -3727,12 +3806,15 @@ const _ATC_OVERLAY = (() => {
     const badge = d.badge === false ? "" : _ovEsc(d.badge || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
     const msg = String(d.message ?? "") || "Message";
     const cfg = { __eacStatic: true, overlay_duration: d.duration != null ? Number(d.duration) : 8,
+      ...(d.design ? { __eadDesign: String(d.design), __eadIconSet: !!d.icon, __eadAnimate: d.animate || "first", __eadFlow: d.flow } : {}),
+      ...(Number.isFinite(Number(d.value)) && d.value !== "" && d.value != null ? { __eadValue: Number(d.value) } : {}),
       ...(d.dismissible === false ? { overlay_dismissible: false } : {}),
       ...(Number(d.scale) > 0 ? { overlay_scale: Number(d.scale) } : {}),
       ...(d.width != null && d.width !== "" ? { overlay_banner_width: d.width } : {}),
       ...(d.image ? { __eacImage: true } : {}) };
     const { toast } = _buildToast(icon, cat, badge, _ovEsc(msg), cfg, d.theme, d.title ? _ovEsc(String(d.title)) : "", _ovImage(hass, d.image), false, hass, null);
     toast.style.margin = "0";
+    if (cfg.__eadDesign) { toast.style.maxWidth = "none"; toast.style.animation = "none"; }
     return toast;
   }
 
@@ -3885,8 +3967,8 @@ const _ATC_OVERLAY = (() => {
     const icon    = /^[\w-]+:/.test(rawIcon)
       ? `<ha-icon icon="${rawIcon}"${a.icon_color ? ` style="color:${a.icon_color}"` : ""}></ha-icon>` : rawIcon;
     const badge   = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
-    const L = _libLook(a, reg.config, icon, badge);
-    const base = { icon: L.icon, cat, badge: L.badge, cfg: L.cfg, theme: L.theme, cameraUrl: null, cameraLive: false, camHass: hass, camState: null };
+    const L = _libLook(a, reg.config, icon, badge, cat, hass, tLang);
+    const base = { icon: L.icon, cat: L.cat, badge: L.badge, cfg: L.cfg, theme: L.theme, cameraUrl: null, cameraLive: false, camHass: hass, camState: null };
     const names = matches.map(([eid, es]) => es?.attributes?.friendly_name || eid);
     if (a.group && matches.length >= (a.group_min || 3)) {
       const sub = (t) => String(t || "").replace(/\{count\}/g, matches.length).replace(/\{names\}/g, names.join(", "));
@@ -4222,10 +4304,11 @@ const _ATC_OVERLAY = (() => {
             const cameraLive = !!a.camera_live;
             const camState   = (a.camera_entity && cameraLive) ? (hass.states[a.camera_entity] || null) : null;
             const camUrl     = (a.camera_entity && !cameraLive) ? (hass.states[a.camera_entity]?.attributes?.entity_picture || null) : null;
+            const L = _libLook(a, reg.config, icon, badge, cat, hass, tLang); // rotations use the banner library too
             items.push({
               dedupeKey: "e:" + (a.entity || "") + ":" + i,
-              icon, cat, badge, msg,
-              cfg: reg.config, theme: a.theme,
+              icon: L.icon, cat: L.cat, badge: L.badge, msg,
+              cfg: L.cfg, theme: L.theme,
               secondary: entityPart,
               cameraUrl: camUrl, cameraLive, camHass: hass, camState,
             });
@@ -4291,14 +4374,14 @@ const _ATC_OVERLAY = (() => {
               const cameraLive = !!a.camera_live;
               const camState   = (a.camera_entity && cameraLive) ? (hass.states[a.camera_entity] || null) : null;
               const camUrl     = (a.camera_entity && !cameraLive) ? (hass.states[a.camera_entity]?.attributes?.entity_picture || null) : null;
-              const { cfg: paintCfg, theme: paintTheme, icon: libIcon, badge: libBadge } = _libLook(a, reg.config, icon, badge);
+              const { cfg: paintCfg, theme: paintTheme, icon: libIcon, badge: libBadge, cat: libCat } = _libLook(a, reg.config, icon, badge, cat, hass, tLang);
               notifiedEids.add(eid);
               _ovMarkShown(nKey);
               _currentWatcherAlert = { id, alertIdx: i, eid };
               firedFilter = true;
               filterMsgPromise.then(resolvedMsg => {
                 const parts = filterSecondary ? [filterSecondary] : [];
-                try { _paint(libIcon, cat, libBadge, resolvedMsg || fname, paintCfg, paintTheme, parts.join("\n"), camUrl, cameraLive, hass, camState); } catch (_) {}
+                try { _paint(libIcon, libCat, libBadge, resolvedMsg || fname, paintCfg, paintTheme, parts.join("\n"), camUrl, cameraLive, hass, camState); } catch (_) {}
               });
             }
             cardFN.set(i, notifiedEids);
@@ -4343,14 +4426,14 @@ const _ATC_OVERLAY = (() => {
           const cameraLive = !!a.camera_live;
           const camState   = (a.camera_entity && cameraLive) ? (hass.states[a.camera_entity] || null) : null;
           const camUrl     = (a.camera_entity && !cameraLive) ? (hass.states[a.camera_entity]?.attributes?.entity_picture || null) : null;
-          const { cfg: paintCfg, theme: paintTheme, icon: libIcon, badge: libBadge } = _libLook(a, reg.config, icon, badge);
+          const { cfg: paintCfg, theme: paintTheme, icon: libIcon, badge: libBadge, cat: libCat } = _libLook(a, reg.config, icon, badge, cat, hass, tLang);
           _currentWatcherAlert = { id, alertIdx: i };
           newBases.add(i); // mark as notified synchronously — prevents re-firing on next tick
           Promise.all([msgPromise, secondaryTextPromise]).then(([resolvedMsg, resolvedSecondary]) => {
             const resolvedParts = [];
             if (resolvedSecondary) resolvedParts.push(resolvedSecondary);
             if (entityPart)        resolvedParts.push(entityPart);
-            try { _paint(libIcon, cat, libBadge, resolvedMsg, paintCfg, paintTheme, resolvedParts.join("\n"), camUrl, cameraLive, hass, camState); } catch (_) {}
+            try { _paint(libIcon, libCat, libBadge, resolvedMsg, paintCfg, paintTheme, resolvedParts.join("\n"), camUrl, cameraLive, hass, camState); } catch (_) {}
           });
           break; // one overlay per tick
         }
@@ -4385,7 +4468,9 @@ const _ATC_OVERLAY = (() => {
     },
     integrationOn: () => _eapOn,
     bannerElement: (d, hass) => _bannerElement(d || {}, hass),
-    bannerCss: () => { _ensureStyle(); return _style.textContent; },
+    bannerCss: () => { _ensureStyle(); return _style.textContent + (_ead ? _ead.DESIGN_CSS : ""); },
+    loadDesigns: () => _eadLoad(),
+    designs: () => (_ead ? _ead.designList() : []),
     profile: (name) => { const p = _eapProfiles?.[String(name || "").trim().toLowerCase()]; return p ? JSON.parse(JSON.stringify(p)) : null; },
     profiles: () => Object.keys(_eapProfiles || {}).sort(),
     profilesKnown: () => _eapProfiles !== null,
@@ -4416,8 +4501,8 @@ const _ATC_OVERLAY = (() => {
             return;
           }
           // A banner preview shows even above an open popup
-          const L = _libLook(alert, cfg || {}, icon, badge);
-          _paint(L.icon, cat, L.badge, text, { ...L.cfg, __eacInside: true }, L.theme, sec || "");
+          const L = _libLook(alert, cfg || {}, icon, badge, cat, hass, tLang);
+          _paint(L.icon, L.cat, L.badge, text, { ...L.cfg, __eacInside: true }, L.theme, sec || "");
           _setTopLayer(true);
           const d = cfg?.overlay_duration != null ? Number(cfg.overlay_duration) : 8;
           if (!(d > 0)) { clearTimeout(_autoTimer); _autoTimer = setTimeout(_hide, 8000); }

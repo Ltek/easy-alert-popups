@@ -1,5 +1,14 @@
 # Changelog
 
+## v2026.12.10.18
+
+- **Animated banner designs** in the banner library: 78 designs in families (security, power and devices, appliances, levels) and a plain **Soft** look, each with its own MDI icon, colour and movement (the icon, a glow, a soft halo, and effects across the banner: water, frost, sprinklers, light sweeps, flowing colour…). The Banners tab shows them all moving; pick one to make a banner.
+- A banner's **Design**, **Animate** (the first 2 seconds by default, always, or off) and **Flow** (left to right by default, or right to left). Reduced motion on a device: no movement. Level designs colour themselves by the value (an alert's entity, or `value:`). `easy_alerts.show` takes `design`, `animate`, `flow` and `value`.
+- **An alert's own settings win over its banner's:** its words, icon and priority; the banner fills in the rest. Before, a library banner's icon replaced the alert's.
+- New banners start with the Soft design; banners you already have keep their look.
+- The designs load only the first time one is shown (a separate file, 82 KB).
+- Easy Alert Card **v2026.12.10.82**.
+
 ## v2026.12.09.17
 
 - **Easy Alert Card uses the banner library:** the card's Banners page has a **Banner** picker (`overlay_banner`) for the look, place, size and timing of all its banners, and each alert in its list can pick its own (`banner`). The position, width, size, duration and edge settings now live in the library banner instead of the card.

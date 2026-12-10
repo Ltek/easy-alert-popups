@@ -283,7 +283,7 @@ async def ws_import_restore(hass: HomeAssistant, connection: websocket_api.Activ
 
 # ── The banner library ─────────────────────────────────────────────────────────────────────────────────────
 BANNER_KEYS = ("message", "title", "theme", "icon", "badge", "image", "priority", "duration", "position", "margin",
-               "width", "scale", "dismissible", "tap")
+               "width", "scale", "dismissible", "tap", "design", "animate", "flow")
 
 
 @websocket_api.websocket_command(

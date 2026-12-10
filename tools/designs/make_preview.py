@@ -15,6 +15,7 @@ dark. Icons come from the Material Design Icons web font (the same icons Home As
 from __future__ import annotations
 
 import html
+import re
 from pathlib import Path
 
 OUT = Path(__file__).with_name("preview.html")
@@ -607,6 +608,155 @@ Material Design Icons (needs the internet to load). Our own designs, made to loo
 <main>{body}</main><script>{JS}</script></body></html>"""
 
 
+# ── The card's copy: custom_components/easy_alerts/frontend/easy-alert-designs.js ────────────────────────────
+CARD_OUT = Path(__file__).resolve().parents[2] / "custom_components" / "easy_alerts" / "frontend" / "easy-alert-designs.js"
+CLASSES = ["bn", "cf", "sh", "g", "h", "ic", "tx", "bd", "ms", "sc", "x", "val", "band", "prog-t", "prog", "bars", "low",
+           "dp", "fall", "fk", "run"]
+CARD_EXTRA_CSS = r"""
+.ead, .ead * { box-sizing: border-box; }
+.ead { pointer-events: auto; margin: 0 auto; width: 100%; max-width: 520px; text-align: left; cursor: default;
+  font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); animation: eac-ov-slidein .3s cubic-bezier(.22,1,.36,1); }
+.eac-ov-h-left .ead { margin-left: 0; margin-right: auto; } .eac-ov-h-right .ead { margin-left: auto; margin-right: 0; }
+.eac-ov-tap.ead { cursor: pointer; }
+.ead-ic ha-icon { --mdc-icon-size: 46px; display: block; } .ead-ic img { width: 46px; height: 46px; object-fit: contain; border-radius: 8px; display: block; }
+.ead-ic.ead-emoji { font-size: 40px; }
+.ead-fk { --mdc-icon-size: var(--sz); }
+button.ead-x { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 2px; font: inherit; font-size: 16px; line-height: 1; }
+.ead .eac-ov-bar { z-index: 3; }
+.ead-counter { position: relative; z-index: 2; font-size: 11px; font-weight: 600; opacity: .75; padding: 3px 8px; border-radius: 10px; background: rgba(var(--c), .16); }
+.ead-img { display: block; max-width: 100%; max-height: 200px; object-fit: contain; border-radius: 8px; margin-top: 6px; }
+"""
+
+
+def card_css() -> str:
+    page, banner_css = CSS.split("/* ── The banner:", 1)
+    css = "/* ── The banner:" + banner_css + "\n" + part_css()
+    css = css.replace("body.light .bn", ".bn.ead-light").replace("body.light .sh .h", ".ead-light .sh .h")
+    css = css.replace("background: #1c1f23; color: #e8eaed;", "background: var(--card-background-color, #1c1f23); color: var(--primary-text-color, #e8eaed);")
+    css = css.replace("box-shadow: 0 8px 26px rgba(0,0,0,.4); cursor: pointer; }", "box-shadow: 0 8px 26px rgba(0,0,0,.4); }")
+    for name in sorted(set(re.findall(r"@keyframes\s+([\w-]+)", css)), key=len, reverse=True):
+        css = re.sub(rf"(?<![\w-]){re.escape(name)}(?![\w-])", "ead-" + name, css)
+    css = re.sub(r"\.(" + "|".join(sorted(CLASSES, key=len, reverse=True)) + r")(?![\w-])",
+                 lambda m: ".ead" if m.group(1) == "bn" else ".ead-" + m.group(1), css)
+    css = css.replace(".ead-ic { position: relative; z-index: 2; font-size: 46px;", ".ead-ic { position: relative; z-index: 2; font-size: 46px; display: block;")
+    return css + CARD_EXTRA_CSS
+
+
+def slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower().replace("₂", "2").replace("°", "")).strip("-")
+
+
+def card_data() -> dict:
+    designs = {"soft": {"n": "Soft (no animation)", "f": "Soft", "r": "soft"}}
+    for fam, name, icon, rgb, r, msg, sec, extra in D:
+        d = {"n": name, "f": fam, "i": f"mdi:{icon}", "c": rgb, "r": r, "m": msg, "s": sec}
+        if extra and extra[0] == "level":
+            d["b"] = [[u, n, c] for u, n, c in extra[3]]
+            d["u"], d["v"] = extra[2], extra[1]
+        elif extra and extra[0] == "fill":
+            d["fl"] = extra[1]
+        designs[slug(name)] = d
+    rk = {"soft": {}}
+    for r, parts in R.items():
+        rk[r] = {k: ("ead-" + v[0] if k != "dp" else v) for k, v in parts.items() if k in ("g", "h", "cf", "dp")}
+    return {"designs": designs, "rk": rk}
+
+
+CARD_JS = r"""
+const INT = { critical: 1, warning: .75, info: .5, low: .35, ok: .5, style: .5, timer: .5 };
+const SPD = { critical: 1.2, warning: 1, info: .85, low: .7, ok: .85, style: .85, timer: .85 };
+const LVL = { flood: "28%", drum: "40%", "drum-fast": "38%" };
+const WVT = { drum: "1.6s", "drum-fast": ".7s", flood: "4s", tank: "5s" };
+const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function bandOf(v, bands) {
+  for (let i = 0; i < bands.length; i++) if (v <= bands[i][0]) return [i, bands[i][1], bands[i][2]];
+  const l = bands.length - 1; return [l, bands[l][1], bands[l][2]];
+}
+function waveSvg(rgb, a, w, h) {
+  const q = w / 4, d = `M0 ${h * .5} Q ${q} 0 ${2 * q} ${h * .5} T ${w} ${h * .5} V ${h} H 0 Z`;
+  return `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><path d="${d}" fill="rgba(${rgb},${a})"/></svg>`)}')`;
+}
+/** The designs to choose from: [{id, name, family, icon, color}] */
+export const designList = () => Object.entries(DESIGNS).map(([id, d]) => ({ id, name: d.n, family: d.f, icon: d.i || "", color: d.c || "", message: d.m || "", secondary: d.s || "" }));
+/**
+ * A banner in one of the designs. o: { id, icon (HTML, or "" for the design's own), themeIcon, rgb (the colour when the
+ * design has none of its own), msg (HTML), secondary (HTML), badge (HTML), cat, value, animate (first | always | off),
+ * flow (left_to_right | right_to_left), dismissible, counter, light }. Returns the element, or null for an unknown design.
+ */
+export function designToast(o) {
+  const D = DESIGNS[o.id];
+  if (!D) return null;
+  const K = RK[D.r] || {};
+  let rgb = D.c || o.rgb || "33,150,243", sec = o.secondary || "", side = "", inner = "", fill = null;
+  if (D.b) {
+    const v = Number.isFinite(o.value) ? o.value : D.v;
+    const [i, bname, c] = bandOf(v, D.b);
+    rgb = c;
+    if (!sec) sec = esc(bname);
+    if (Number.isFinite(o.value)) side = `<div class="ead-val">${esc(o.value.toLocaleString())}<small>${esc(D.u || "")}</small></div>`;
+    inner = `<div class="ead-band">${D.b.map((b) => `<i style="background:rgb(${b[2]})"></i>`).join("")}<b style="left:${((i + .5) / D.b.length * 100).toFixed(1)}%"></b></div>`;
+    if (D.r === "level-wave") fill = `${Math.max(0, Math.min(100, v))}%`;
+  } else if (D.fl != null) {
+    fill = `${Number.isFinite(o.value) && o.value >= 0 && o.value <= 100 ? o.value : D.fl}%`;
+  }
+  let style = `--c:${rgb};--i:${INT[o.cat] ?? .5};--sp:${SPD[o.cat] ?? .85};--fd:${o.flow === "right_to_left" ? -1 : 1}`;
+  let attrs = "";
+  if (K.cf === "ead-c-wave") {
+    style += `;--lvl:${fill || LVL[D.r] || "30%"};--waveA:${waveSvg(rgb, .34, 180, 12)};--waveB:${waveSvg(rgb, .22, 130, 9)}`;
+    if (WVT[D.r]) style += `;--wvt:${WVT[D.r]}`;
+    attrs = " data-fill";
+  }
+  let extra = "";
+  if (K.dp) {
+    const fall = K.dp === "leak" || K.dp === "ink" ? " ead-fall" : "";
+    extra = DROPS[K.dp].map(([dx, up, f, dl, t]) => `<i class="ead-dp${fall}" style="--dx:${dx};--up:${up};--fall:${f};--dl:${dl}s;--t:${t}s"></i>`).join("");
+  }
+  if (K.cf === "ead-c-frost") {
+    style += `;--ice:${ICE}`;
+    extra += FLAKES.map(([x, sz, dr, dl, t]) => `<ha-icon class="ead-fk" icon="mdi:snowflake" style="left:${x}px;--sz:${sz}px;--dr:${dr};--dl:${dl}s;--t:${t}s"></ha-icon>`).join("");
+  }
+  const k = (part) => (K[part] ? ` data-k="${K[part]}"` : "");
+  const tvBg = K.cf === "ead-c-tv" ? ' style="background-color:rgba(var(--c),.08)"' : "";
+  const icon = o.icon ? `<span class="ead-ic">${o.icon}</span>`
+    : D.i ? `<span class="ead-ic"><ha-icon icon="${D.i}"></ha-icon></span>`
+    : `<span class="ead-ic ead-emoji">${o.themeIcon || "🔔"}</span>`;
+  const el = document.createElement("div");
+  el.className = `ead${o.light ? " ead-light" : ""}`;
+  el.dataset.r = D.r;
+  if (attrs) el.setAttribute("data-fill", "");
+  el.setAttribute("style", style);
+  el.innerHTML = `<i class="ead-cf"${k("cf")}${tvBg}></i>${extra}` +
+    `<div class="ead-sh"><i class="ead-h"${k("h")}></i><i class="ead-g"${k("g")}></i>${icon}</div>` +
+    `<div class="ead-tx">${o.badge ? `<div class="ead-bd">${o.badge}</div>` : ""}<div class="ead-ms">${o.msg}</div>${sec ? `<div class="ead-sc">${sec}</div>` : ""}</div>` +
+    side + (o.counter ? `<span class="ead-counter">${esc(o.counter)}</span>` : "") +
+    (o.dismissible !== false ? `<button class="eac-ov-close ead-x" title="Dismiss">✕</button>` : "") + inner;
+  // How long it moves: the first 2 seconds (default), always, or not at all; reduced motion: never (CSS)
+  const anim = o.animate || "first";
+  if (anim !== "off") {
+    el.classList.add("ead-run");
+    if (anim === "first") setTimeout(() => el.classList.remove("ead-run"), 2000);
+  }
+  return el;
+}
+"""
+
+
+def build_card() -> str:
+    import json
+    data = card_data()
+    return ("// Easy Alerts & Popups: the animated banner designs (made by tools/designs/make_preview.py: edit that, not this).\n"
+            "// Our own designs and CSS, made to look like Anashost/HA-Animated-cards (its code is not used here).\n"
+            "// Loaded by easy-alert-card.js the first time a banner with a design is shown.\n"
+            f"export const DESIGN_CSS = {json.dumps(card_css())};\n"
+            f"export const DESIGNS = {json.dumps(data['designs'], ensure_ascii=False, separators=(',', ':'))};\n"
+            f"const RK = {json.dumps(data['rk'], separators=(',', ':'))};\n"
+            f"const DROPS = {json.dumps(DROPS, separators=(',', ':'))};\n"
+            f"const FLAKES = {json.dumps(FLAKES, separators=(',', ':'))};\n"
+            f"const ICE = {json.dumps(ice_svg(7))};\n" + CARD_JS)
+
+
 if __name__ == "__main__":
     OUT.write_text(build(), encoding="utf-8")
     print(f"{OUT} ({OUT.stat().st_size // 1024} KB, {len(D)} designs)")
+    CARD_OUT.write_text(build_card(), encoding="utf-8")
+    print(f"{CARD_OUT} ({CARD_OUT.stat().st_size // 1024} KB)")

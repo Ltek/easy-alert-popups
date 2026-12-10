@@ -47,7 +47,8 @@ _LOGGER = logging.getLogger(__name__)
 FRONTEND = Path(__file__).parent / "frontend"
 EDITOR_FILE = "easy-alert-card-editor.js"
 BODY_FILE = "easy-alert-card-body.js"  # the alert-list card, loaded by the card file only where it's used
-SERVED = (CARD_FILE, BODY_FILE, EDITOR_FILE, LOADER_FILE, PANEL_FILE)
+DESIGNS_FILE = "easy-alert-designs.js"  # the animated banner designs, loaded the first time one is shown
+SERVED = (CARD_FILE, BODY_FILE, DESIGNS_FILE, EDITOR_FILE, LOADER_FILE, PANEL_FILE)
 _VERSION_RE = re.compile(rb"^// Version: v([0-9.]+)", re.M)
 _CACHE: dict[str, tuple[float, bytes, str, str]] = {}
 
@@ -120,7 +121,7 @@ def copy_to_www(www: str) -> bool:
     served = os.path.isdir(www)
     dst_dir = os.path.join(www, WWW_DIR)
     os.makedirs(dst_dir, exist_ok=True)
-    for name in (CARD_FILE, BODY_FILE, EDITOR_FILE):
+    for name in (CARD_FILE, BODY_FILE, DESIGNS_FILE, EDITOR_FILE):
         src = FRONTEND / name
         dst = os.path.join(dst_dir, name)
         if not src.is_file():

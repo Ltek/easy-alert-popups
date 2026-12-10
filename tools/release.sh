@@ -15,7 +15,10 @@ grep -qiE '^(current build|version):' README.md && { echo "README carries a buil
 LAST=$(git describe --tags --abbrev=0 2>/dev/null || true)
 CARD_V=$(grep -m1 -o 'Version: v[0-9.]*' $FE/easy-alert-card.js | cut -c11-)
 CARD_FILES="$FE/easy-alert-card.js $FE/easy-alert-card-body.js $FE/easy-alert-card-editor.js"
-if [ -n "$LAST" ] && { ! git diff --quiet "$LAST" -- $CARD_FILES || [ -n "$(git ls-files --others --exclude-standard -- $CARD_FILES)" ]; }; then
+# The designs file (made by tools/designs/make_preview.py) counts as part of the card: it must be up to date
+python3 tools/designs/make_preview.py >/dev/null
+CHANGED="$CARD_FILES $FE/easy-alert-designs.js"
+if [ -n "$LAST" ] && { ! git diff --quiet "$LAST" -- $CHANGED || [ -n "$(git ls-files --others --exclude-standard -- $CHANGED)" ]; }; then
   CARD_V="$(date -u +%Y.%m.%d).$(( ${CARD_V##*.} + 1 ))"
   for f in $CARD_FILES; do
     sed -i -E "s|^// Version: v[0-9.]+|// Version: v$CARD_V|; s|^const CARD_VERSION = \"[0-9.]+\";|const CARD_VERSION = \"$CARD_V\";|" "$f"
@@ -38,7 +41,7 @@ p = "custom_components/easy_alerts/const.py"; s = open(p).read()
 s = re.sub(r'VERSION: Final = "[^"]*"', f'VERSION: Final = "{v}"', s); open(p, "w").write(s)
 PY
 sed -i "s|^// Version: v.*|// Version: v$V|" $FE/easy-alerts-panel.js
-for f in easy-alert-card.js easy-alert-card-body.js easy-alert-card-editor.js easy-alerts-loader.js easy-alerts-panel.js; do node --check $FE/$f; done
+for f in easy-alert-card.js easy-alert-card-body.js easy-alert-designs.js easy-alert-card-editor.js easy-alerts-loader.js easy-alerts-panel.js; do node --check $FE/$f; done
 # The card: load probe (a module-scope error passes node --check but draws a blank card) and its tests
 ( cd $FE && timeout 60 node $TESTS/easyalert-probe.mjs easy-alert-card.js \
     && timeout 60 node $TESTS/easyalert-probe.mjs easy-alert-card-body.js easy-alert-card eac-card-proxy \

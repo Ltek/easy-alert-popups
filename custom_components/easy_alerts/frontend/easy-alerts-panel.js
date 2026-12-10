@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.09.17
+// Version: v2026.12.10.18
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -86,6 +86,12 @@ class EasyAlertPopupsPanel extends HTMLElement {
     this._root.addEventListener("click", (e) => this._onClick(e));
     this._root.addEventListener("mousedown", (e) => { if (e.target.closest("[data-pick]")) e.preventDefault(); });
     this._root.addEventListener("input", (e) => this._onInput(e));
+    this._root.addEventListener("mouseover", (e) => { // a design plays again when you point at it
+      const slot = e.target.closest?.(".bpick .bslot, .bcard .bslot, .bpv .bslot");
+      if (!slot || Date.now() - (Number(slot.dataset.t) || 0) < 2200) return;
+      slot.dataset.t = Date.now();
+      try { slot.replaceChildren(this._shared().bannerElement(JSON.parse(slot.dataset.b || "{}"), this._hass)); } catch (_) {}
+    });
     this._root.addEventListener("change", (e) => this._onChange(e));
     this._root.addEventListener("focusin", (e) => { const c = e.target.closest(".combo"); if (c) { this._open = c.dataset.field; this._renderCombo(c.dataset.field); } });
     this._root.addEventListener("focusout", (e) => {
@@ -216,10 +222,15 @@ class EasyAlertPopupsPanel extends HTMLElement {
   _shared() { return globalThis.__easyAlertShared || null; }
   _bannerCssOnce() {
     const sh = this._shared();
-    if (!sh?.bannerCss || this._root.getElementById("eac-banner-css")) return !!sh?.bannerCss;
+    if (!sh?.bannerCss) return false;
+    if (!this._dsAsked && sh.loadDesigns) { // the animated designs: load once, then draw again with them
+      this._dsAsked = true;
+      sh.loadDesigns().then(() => { this._root.getElementById("eac-banner-css")?.remove(); if (this._tab === "banners") this._render(); });
+    }
+    if (this._root.getElementById("eac-banner-css")) return true;
     const st = document.createElement("style"); st.id = "eac-banner-css";
     // the banner's own styles, with what the page needs: banners drawn in place, not fixed on the screen
-    st.textContent = sh.bannerCss() + `.bslot .eac-ov-toast { max-width: 100%; animation: none; } .bslot { pointer-events: none; }`;
+    st.textContent = sh.bannerCss() + `.bslot .eac-ov-toast, .bslot .ead { max-width: 100%; animation: none; } .bslot { pointer-events: none; }`;
     this._root.appendChild(st);
     return true;
   }
@@ -237,9 +248,14 @@ class EasyAlertPopupsPanel extends HTMLElement {
   }
   _bannerSlot(d) { return `<div class="bslot" data-b="${esc(JSON.stringify(d))}"></div>`; }
 
+  _designs() { return this._shared()?.designs?.() || []; }
+  _designName(id) { return this._designs().find((d) => d.id === id)?.name || id; }
+
   _renderBanners() {
     const lib = Object.entries(this._state.banners || {}).sort(([a], [b]) => a.localeCompare(b));
     const themes = this._shared()?.themes?.() || [];
+    const designs = this._designs(), dfam = {};
+    for (const d of designs) (dfam[d.family] ||= []).push(d);
     const groups = {};
     for (const t of themes) (groups[t.category] ||= []).push(t);
     const order = ["critical", "warning", "info", "ok", "style", "timer"];
@@ -253,13 +269,23 @@ class EasyAlertPopupsPanel extends HTMLElement {
       ${lib.length ? `<div class="bgrid">${lib.map(([name, b]) => `
         <div class="bcard">
           ${this._bannerSlot({ message: b.message || name, ...b })}
-          <div class="bfoot"><div class="grow"><div class="name">${esc(name)}</div><div class="muted">${esc([b.theme, b.position, b.priority].filter(Boolean).join(" · ") || "default look")}</div></div>
+          <div class="bfoot"><div class="grow"><div class="name">${esc(name)}</div><div class="muted">${esc([b.design ? this._designName(b.design) : b.theme, b.position, b.priority].filter(Boolean).join(" · ") || "default look")}</div></div>
             <button class="btn small" data-act="ban-here" data-v="${esc(name)}" title="Show it on this screen only">Show Preview</button>
             <button class="btn small" data-act="ban-edit" data-v="${esc(name)}">Edit</button></div>
         </div>`).join("")}</div>`
         : `<div class="empty">No banners yet. Start from a look below, or <button class="btn primary" data-act="ban-new">${ICON.plus} New banner</button></div>`}
-      <h3>Start from a look</h3>
-      <div class="muted">Every look the banners can have. Pick one to make a banner from it.</div>
+      <h3>Start from a design</h3>
+      <div class="muted">Animated designs: the icon, its glow and the banner move for the first 2 seconds (each banner can
+        change that). Hover one to play it again; pick one to make a banner from it.</div>
+      ${designs.length ? Object.entries(dfam).map(([fam, ds]) => `
+        <h4 class="bgroup">${esc(fam)} (${ds.length})</h4>
+        <div class="bgrid small">${ds.map((d) => `
+          <button class="bpick" data-act="ban-design" data-v="${esc(d.id)}" title="${esc(d.name)}: make a banner with this design">
+            ${this._bannerSlot({ design: d.id, message: d.message || d.name, title: d.secondary, duration: 0 })}
+            <div class="bcap">${esc(d.name)}</div>
+          </button>`).join("")}</div>`).join("") : `<div class="muted">Loading the designs…</div>`}
+      <h3>Classic looks</h3>
+      <div class="muted">The gradient looks banners had before the designs. Pick one to make a banner from it.</div>
       ${order.filter((c) => groups[c]).map((c) => `
         <h4 class="bgroup">${label[c] || c}</h4>
         <div class="bgrid small">${groups[c].map((t) => `
@@ -269,7 +295,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
   }
 
   _openBanner(name, b) {
-    this._be = { old_name: b && name ? name : null, name: name || "", b: JSON.parse(JSON.stringify(b || {})), dirty: !(b && name) };
+    this._be = { old_name: b && name ? name : null, name: name || "", b: JSON.parse(JSON.stringify(b || { design: "soft" })), dirty: !(b && name) };
     this._render();
   }
 
@@ -300,8 +326,15 @@ class EasyAlertPopupsPanel extends HTMLElement {
           </section>
           <section class="grp">
             <h4>Look</h4>
-            ${row("Look", sel("theme", themes.map((t) => [t.id, `${t.icon || ""} ${t.id.replace(/_/g, " ")}`]), "Information (default)"))}
-            ${row("Icon", input("icon", "mdi:washing-machine"), "An icon (mdi:…), an emoji, or a picture's address. Empty: the look's own icon.")}
+            ${row("Design", `<select data-bf="design"><option value="">Classic look (gradient)</option>${
+              Object.entries(this._designs().reduce((g, d) => ((g[d.family] ||= []).push(d), g), {})).map(([fam, ds]) =>
+                `<optgroup label="${esc(fam)}">${ds.map((d) => `<option value="${esc(d.id)}" ${b.design === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</optgroup>`).join("")}</select>`,
+              "The design's own icon and colour are used unless you set them here or the alert has its own.")}
+            ${b.design && b.design !== "soft" ? row("Animate", sel("animate", [["always", "Always"], ["off", "Off (still)"]], "The first 2 seconds (default)"))
+              + row("Flow", sel("flow", [["right_to_left", "Right to left"]], "Left to right (default)"), "For designs whose colour flows across the banner.") : ""}
+            ${row(b.design && b.design !== "soft" ? "Colour from" : "Look", sel("theme", themes.map((t) => [t.id, `${t.icon || ""} ${t.id.replace(/_/g, " ")}`]), b.design ? "The design's own" : "Information (default)"),
+              b.design && b.design !== "soft" ? "Designs have their own colour; this sets the badge category only." : b.design === "soft" ? "The Soft design takes this look's colour and icon." : "")}
+            ${row("Icon", input("icon", this._designs().find((d) => d.id === b.design)?.icon || "mdi:bell"), "An icon (mdi:…), an emoji, or a picture's address. Empty: the design's or look's own icon. An alert's own icon wins.")}
             ${row("Badge", input("badge", "Information"), "The small word above the message. Empty: from the priority.")}
             ${row("Image", input("image", "/local/poster.jpg"), "A picture under the message: an address, or an entity (a camera, a media player's poster).")}
             ${row("Size", sel("scale", [["1.5", "1.5×"], ["2", "2×"], ["3", "3×"]], "1× (normal)"), "Larger for a TV or a wall panel.")}
@@ -886,6 +919,7 @@ data:
     }
     if (act === "ban-new") { this._openBanner("", null); return; }
     if (act === "ban-from") { this._openBanner("", { theme: v }); return; }
+    if (act === "ban-design") { const d = this._designs().find((x) => x.id === v) || {}; this._openBanner("", { design: v, ...(d.message ? { message: d.message } : {}), ...(d.secondary ? { title: d.secondary } : {}) }); return; }
     if (act === "ban-edit") { this._openBanner(v, this._state.banners?.[v]); return; }
     if (act === "ban-back") { if (this._be?.dirty && !confirm("Leave without saving?")) return; this._be = null; this._render(); return; }
     if (act === "ban-save") { await this._bannerSave(); this._render(); return; }
@@ -1008,7 +1042,9 @@ data:
     if (t.dataset.bf && this._be && (t.type === "checkbox" || t.tagName === "SELECT")) {
       const k = t.dataset.bf;
       if (t.type === "checkbox") this._be.b[k] = t.checked; else this._be.b[k] = t.value || undefined;
-      this._be.dirty = true; this._bannerRefresh(); return;
+      this._be.dirty = true;
+      if (k === "design") { this._render(); return; }
+      this._bannerRefresh(); return;
     }
     if (t.dataset.imp != null && this._imp?.pick) { this._imp.pick[Number(t.dataset.imp)] = t.checked; this._render(); return; }
     if (t.dataset.impname != null && this._imp?.names) { this._render(); return; }
@@ -1189,6 +1225,7 @@ const STYLE = `
   .bpick:hover { border-color: var(--ltek-c-accent); }
   .bgroup { margin: var(--ltek-sp-5) 0 var(--ltek-sp-3); font-size: var(--ltek-fs-group); color: var(--ltek-c-accent); }
   .bpv { padding: var(--ltek-sp-5); }
+  .bcap { font-size: var(--ltek-fs-small); opacity: .7; padding: 4px 4px 0; }
 `;
 
 if (!customElements.get("easy-alerts-panel")) customElements.define("easy-alerts-panel", EasyAlertPopupsPanel);

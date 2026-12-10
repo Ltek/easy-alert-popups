@@ -41,6 +41,10 @@ SHOW_SCHEMA = vol.Schema(
     {
         vol.Optional("popup"): cv.string,
         vol.Optional("banner"): cv.string,
+        vol.Optional("design"): vol.All(cv.string, vol.Length(max=40)),
+        vol.Optional("animate"): vol.In(["first", "always", "off"]),
+        vol.Optional("flow"): vol.In(["left_to_right", "right_to_left"]),
+        vol.Optional("value"): vol.Coerce(float),
         vol.Optional("scale"): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=4)),
         vol.Optional("view"): cv.string,
         vol.Optional("card"): dict,
@@ -73,7 +77,8 @@ SHOW_SCHEMA = vol.Schema(
 CLOSE_SCHEMA = vol.Schema({vol.Optional("id"): vol.All(cv.string, vol.Length(max=64)), **_TARGETS})
 
 _SHOW_FIELDS = ("view", "card", "title", "message", "theme", "icon", "badge", "priority", "duration", "position",
-                "width", "height", "dismissible", "wake", "hide_title", "margin", "modal", "section", "image", "tap", "scale")
+                "width", "height", "dismissible", "wake", "hide_title", "margin", "modal", "section", "image", "tap", "scale",
+                "design", "animate", "flow", "value")
 
 
 def _hub(hass: HomeAssistant) -> Hub:

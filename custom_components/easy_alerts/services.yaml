@@ -8,6 +8,22 @@ show:
       example: washer-done
       selector:
         text:
+    design:
+      example: doorbell
+      selector:
+        text:
+    animate:
+      selector:
+        select:
+          options: [first, always, "off"]
+    flow:
+      selector:
+        select:
+          options: [left_to_right, right_to_left]
+    value:
+      selector:
+        number:
+          mode: box
     scale:
       selector:
         number:
