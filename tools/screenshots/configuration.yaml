@@ -1,0 +1,30 @@
+frontend:
+config:
+http:
+  server_port: 8123
+logger:
+  default: warning
+homeassistant:
+  name: Demo House
+  time_zone: America/New_York
+input_boolean:
+  front_door:
+    name: Front door
+    icon: mdi:door
+  garage_door:
+    name: Garage door
+    icon: mdi:garage
+  kitchen_leak:
+    name: Kitchen leak
+    icon: mdi:water
+  washer:
+    name: Washer running
+    icon: mdi:washing-machine
+input_number:
+  living_room_temp:
+    name: Living room temperature
+    min: 10
+    max: 40
+    step: 0.5
+    unit_of_measurement: "°C"
+    initial: 21

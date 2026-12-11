@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.11.26
+// Version: v2026.12.11.27
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -1437,7 +1437,8 @@ const STYLE = `
   .ftab { font: inherit; font-size: var(--ltek-fs-label); padding: 6px 14px; border-radius: 999px; cursor: pointer; color: inherit;
     background: transparent; border: 1px solid var(--eap-c-line); }
   .ftab.on { background: var(--ltek-c-accent); border-color: var(--ltek-c-accent); color: var(--ltek-c-on-accent); }
-  .small-in.tiny { width: 64px; }
+  .small-in.tiny { width: 64px; min-width: 0; }
+  .tbl td.nowrap select.small-in { width: auto; min-width: 0; }
   .libuse { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--ltek-sp-4); }
   .chip { font-size: var(--ltek-fs-small); border: 1px solid var(--eap-c-line); border-radius: 999px; padding: 3px 10px; }
   .incl { display: flex; flex-direction: column; gap: 4px; }

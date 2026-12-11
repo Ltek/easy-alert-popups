@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">
+<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa8c9"/><stop offset="1" stop-color="#cfe0ea"/></linearGradient></defs>
+<rect width="800" height="450" fill="url(#s)"/><rect y="300" width="800" height="150" fill="#8c7a63"/>
+<rect x="250" y="90" width="300" height="230" fill="#e8e1d4"/><rect x="345" y="150" width="110" height="170" fill="#6d3f2a"/>
+<circle cx="440" cy="240" r="6" fill="#d8b04a"/><rect x="270" y="120" width="60" height="60" fill="#9fc3dc"/><rect x="470" y="120" width="60" height="60" fill="#9fc3dc"/>
+<circle cx="610" cy="250" r="32" fill="#3b4a5a"/><rect x="580" y="282" width="60" height="110" rx="20" fill="#3b4a5a"/>
+<text x="20" y="34" font-family="monospace" font-size="20" fill="#fff">FRONT DOOR  2026-12-11 18:42:07</text></svg>

@@ -1,0 +1,301 @@
+[
+ {
+  "type": "easy_alerts/admin/banner_save",
+  "name": "leak-alarm",
+  "banner": {
+   "design": "water-leak",
+   "priority": "critical",
+   "acknowledge": true,
+   "duration": 0
+  }
+ },
+ {
+  "type": "easy_alerts/admin/banner_save",
+  "name": "door-open",
+  "banner": {
+   "design": "open-door",
+   "priority": "warning",
+   "duration": 10
+  }
+ },
+ {
+  "type": "easy_alerts/admin/banner_save",
+  "name": "washer",
+  "banner": {
+   "design": "washing-machine-spin",
+   "priority": "info",
+   "position": "top-right",
+   "width": 410,
+   "animate": "always"
+  }
+ },
+ {
+  "type": "easy_alerts/admin/banner_save",
+  "name": "plex-toast",
+  "banner": {
+   "design": "soft",
+   "icon": "mdi:plex",
+   "position": "top-right",
+   "width": 410,
+   "tap": "/lovelace/media",
+   "duration": 10
+  }
+ },
+ {
+  "type": "easy_alerts/admin/popup_save",
+  "name": "doorbell",
+  "popup": {
+   "title": "Front door",
+   "priority": "warning",
+   "duration": 30,
+   "close_all": true,
+   "card": {
+    "type": "picture",
+    "image": "/local/porch.svg"
+   }
+  }
+ },
+ {
+  "type": "easy_alerts/admin/library_save",
+  "rule_sets": [
+   {
+    "id": "doors_open",
+    "name": "Doors open",
+    "groups": [
+     {
+      "mode": "include",
+      "match": "any",
+      "rules": [
+       {
+        "field": "entity_id",
+        "op": "eq",
+        "value": "input_boolean.front_door"
+       },
+       {
+        "field": "entity_id",
+        "op": "eq",
+        "value": "input_boolean.garage_door"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "themes": {
+   "leak_alarm": {
+    "base": "flood",
+    "name": "Leak alarm"
+   }
+  }
+ },
+ {
+  "type": "easy_alerts/admin/profile_save",
+  "name": "safety",
+  "config": {
+   "show_on": {
+    "screens": "none"
+   },
+   "alerts": [
+    {
+     "entity": "input_boolean.kitchen_leak",
+     "state": "on",
+     "name": "Kitchen leak",
+     "message": "Water leak in the kitchen",
+     "priority": "critical",
+     "theme": "flood",
+     "banner": "leak-alarm"
+    }
+   ]
+  }
+ },
+ {
+  "type": "easy_alerts/admin/profile_save",
+  "name": "doors",
+  "config": {
+   "show_on": {
+    "screens": "none"
+   },
+   "alerts": [
+    {
+     "entity": "input_boolean.front_door",
+     "state": "on",
+     "name": "Front door",
+     "message": "Front door is open",
+     "priority": "warning",
+     "theme": "door",
+     "banner": "door-open"
+    },
+    {
+     "entity": "input_boolean.garage_door",
+     "state": "on",
+     "name": "Garage door",
+     "message": "Garage door is open",
+     "priority": "warning",
+     "theme": "door",
+     "banner": "door-open"
+    }
+   ]
+  }
+ },
+ {
+  "type": "easy_alerts/admin/profile_save",
+  "name": "appliances",
+  "config": {
+   "show_on": {
+    "screens": "none"
+   },
+   "alerts": [
+    {
+     "entity": "input_boolean.washer",
+     "state": "on",
+     "name": "Washer",
+     "message": "Washer is running",
+     "priority": "info",
+     "theme": "info",
+     "banner": "washer"
+    }
+   ]
+  }
+ },
+ {
+  "type": "easy_alerts/admin/profile_save",
+  "name": "kitchen-tablet",
+  "config": {
+   "show_on": {
+    "screens": "all"
+   },
+   "includes": [
+    "safety",
+    "doors",
+    "appliances"
+   ],
+   "alerts": [],
+   "show_when_clear": true,
+   "clear_message": "All clear"
+  }
+ },
+ {
+  "type": "lovelace/dashboards/create",
+  "url_path": "demo-home",
+  "title": "Home",
+  "icon": "mdi:home",
+  "mode": "storage"
+ },
+ {
+  "type": "lovelace/dashboards/create",
+  "url_path": "eac-popups",
+  "title": "EAC popups",
+  "mode": "storage",
+  "show_in_sidebar": false
+ },
+ {
+  "type": "lovelace/config/save",
+  "url_path": "eac-popups",
+  "config": {
+   "views": [
+    {
+     "title": "Driveway",
+     "path": "driveway",
+     "cards": [
+      {
+       "type": "picture",
+       "image": "/local/porch.svg"
+      },
+      {
+       "type": "entities",
+       "entities": [
+        "input_boolean.garage_door"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "type": "easy_alerts/admin/popup_save",
+  "name": "driveway",
+  "popup": {
+   "view": "eac-popups/driveway",
+   "priority": "info",
+   "duration": 45,
+   "devices": [
+    "kitchen-tablet"
+   ]
+  }
+ },
+ {
+  "type": "easy_alerts/admin/popup_save",
+  "name": "package",
+  "popup": {
+   "title": "A package was delivered",
+   "priority": "low",
+   "duration": 20,
+   "users": [
+    "Alex"
+   ],
+   "card": {
+    "type": "markdown",
+    "content": "**A package was left at the front door** at 3:12 PM."
+   }
+  }
+ },
+ {
+  "type": "lovelace/config/save",
+  "url_path": "demo-home",
+  "config": {
+   "views": [
+    {
+     "title": "Home",
+     "path": "home",
+     "cards": [
+      {
+       "type": "custom:easy-alert-card",
+       "profile": "kitchen-tablet"
+      },
+      {
+       "type": "entities",
+       "title": "Demo house",
+       "entities": [
+        "input_boolean.front_door",
+        "input_boolean.garage_door",
+        "input_boolean.kitchen_leak",
+        "input_boolean.washer",
+        "input_number.living_room_temp"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Rooms",
+     "path": "rooms",
+     "cards": [
+      {
+       "type": "entities",
+       "title": "Kitchen",
+       "entities": [
+        "input_boolean.kitchen_leak",
+        "input_boolean.washer"
+       ]
+      },
+      {
+       "type": "entities",
+       "title": "Entrance",
+       "entities": [
+        "input_boolean.front_door",
+        "input_boolean.garage_door"
+       ]
+      },
+      {
+       "type": "entities",
+       "title": "Living room",
+       "entities": [
+        "input_number.living_room_temp"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+]

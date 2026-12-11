@@ -39,6 +39,7 @@ Moving from [AlertTicker Card](https://github.com/djdevil/AlertTicker-Card)? See
 ## 📚 Table of Contents
 
 - [Moving from AlertTicker Card](#-moving-from-alertticker-card)
+- [Screenshots](#-screenshots)
 - [Terms](#-terms) — the words used on every page
 - [Features at a Glance](#features-at-a-glance)
 - [The Easy Alerts & Popups page](#-the-easy-alerts--popups-page)
@@ -70,6 +71,63 @@ Easy Alert Card reads every AlertTicker Card option, so an AlertTicker card's se
    profile, and the card just shows it.
 
 Step by step: [docs/easy-alert-card.md](docs/easy-alert-card.md#-moving-from-alertticker-card).
+
+---
+
+## 📸 Screenshots
+
+Rendered from a demo house with made-up names (see [Development](#development)).
+
+<!-- SCREENSHOTS:START -->
+<table>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/00-popups.png"><img src="screenshots/00-popups.png" width="100%" alt="Popups"></a><br><sub>Popups</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/01-banner-library.png"><img src="screenshots/01-banner-library.png" width="100%" alt="Banner library"></a><br><sub>Banner library</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/02-profiles.png"><img src="screenshots/02-profiles.png" width="100%" alt="Profiles"></a><br><sub>Profiles</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/03-profile-editor.png"><img src="screenshots/03-profile-editor.png" width="100%" alt="Profile editor"></a><br><sub>Profile editor</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/04-dashboard-card.png"><img src="screenshots/04-dashboard-card.png" width="100%" alt="Dashboard card"></a><br><sub>Dashboard card</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/05-doorbell-popup.png"><img src="screenshots/05-doorbell-popup.png" width="100%" alt="Doorbell popup"></a><br><sub>Doorbell popup</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/06-alert-banner.png"><img src="screenshots/06-alert-banner.png" width="100%" alt="Alert banner"></a><br><sub>Alert banner</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/07-until-acknowledged.png"><img src="screenshots/07-until-acknowledged.png" width="100%" alt="Until acknowledged"></a><br><sub>Until acknowledged</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/08-toast.png"><img src="screenshots/08-toast.png" width="100%" alt="Toast"></a><br><sub>Toast</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/09-devices.png"><img src="screenshots/09-devices.png" width="100%" alt="Devices"></a><br><sub>Devices</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/10-activity.png"><img src="screenshots/10-activity.png" width="100%" alt="Activity"></a><br><sub>Activity</sub>
+    </td>
+    <td></td>
+  </tr>
+</table>
+<!-- SCREENSHOTS:END -->
 
 ---
 
@@ -564,6 +622,8 @@ Report problems at [Ltek/easy-alert-popups issues](https://github.com/Ltek/easy-
   `tools/designs/make_preview.py` (don't edit it by hand).
 - Build a release: write the `## v<version>` CHANGELOG entry (`YYYY.MM.DD.BUILD`), then
   `tools/release.sh <version> "summary"` (designs, card version, checks, tests, commit and tag).
+- Screenshots (demo data, no real house): [tools/screenshots/README.md](tools/screenshots/README.md) →
+  `screenshots/*.png`. Pushing them runs the *Update Screenshot Grid* workflow, which rebuilds the gallery above.
 
 ---
 

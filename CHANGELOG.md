@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.11.27
+
+- Devices tab: the critical-cue list no longer covers the **Test** button.
+- README: screenshots of the page, a dashboard card, popups and banners (from a demo house), kept up to date by the screenshot workflow.
+
 ## v2026.12.11.26
 
 - **Banners without a card.** A profile's new **Shows on** (Profiles → a profile) sends its banners and popups to every open screen, chosen logins and devices, or none; they show on any view, from the moment a screen opens Home Assistant. Before, a profile's banners only worked in a browser that had loaded its card (kept 30 days), so a hidden card on a dashboard was needed to switch them on. Profiles from before take it from their card's banner switch (on = every screen, off = only in its cards).
