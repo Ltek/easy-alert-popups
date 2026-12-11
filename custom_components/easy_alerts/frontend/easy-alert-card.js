@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.10.89
+// Version: v2026.12.11.90
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.10.89";
+const CARD_VERSION = "2026.12.11.90";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -3839,8 +3839,67 @@ const _ATC_OVERLAY = (() => {
       : b.badge === false ? "" : b.badge ? _ovEsc(b.badge) : pc !== cat && tLang ? _badgeFor(a, pc, tLang) : badge;
     return { cfg: c, theme, icon: ic, badge: bd, cat: pc };
   }
-  function _eapSetProfiles(p) {
+  // The profiles whose banners and popups this screen shows (Easy Alerts & Popups says which: the profile's "Show
+  // on"), on whatever view is open. Each is a watcher registration "srv:<name>" with no card behind it. An alert
+  // already in an earlier one (two profiles that include the same) is left out of the later ones.
+  let _shownHere = [];
+  function _srvRegsSync() {
+    const want = new Map(), seen = new Set();
+    for (const n of _shownHere) {
+      const p = _eapProfiles?.[n];
+      if (!p) continue;
+      const alerts = [], sigs = [];
+      (p.alerts || []).forEach((a, i) => {
+        if (!a || typeof a !== "object") return;
+        const sig = JSON.stringify(a);
+        if (seen.has(sig)) return;
+        seen.add(sig);
+        alerts.push({ ...a, _srv: { p: n, i } });
+        sigs.push(sig);
+      });
+      const config = { ...p, overlay_mode: true, profile: n };
+      want.set("srv:" + n, { alerts: _atcApplyThemeStyles(_atcAttachRuleSets(alerts, p.rule_sets), config), config, sigs, profile: n });
+    }
+    for (const id of [..._regs.keys()]) {
+      if (_regs.get(id)?.server && !want.has(id)) { _regs.delete(id); _prevS.delete(id); _bases.delete(id); _filterNotified.delete(id); _rotDone.delete(id); _ovClearChanges(id); }
+    }
+    const lang = (_getHass()?.language || "en").split("-")[0];
+    for (const [id, w] of want) {
+      const old = _regs.get(id);
+      const sig = (l) => (l || []).map((a, i) => i + ":" + _atcAlertKey(a)).join("|");
+      if (old && sig(old.alerts) !== sig(w.alerts)) { _bases.delete(id); _prevS.delete(id); _filterNotified.delete(id); _rotDone.delete(id); _ovClearChanges(id); }
+      _regs.set(id, { alerts: w.alerts, config: w.config, sigs: w.sigs, profile: w.profile, lang, element: null, server: true, disconnected: false });
+    }
+    if (want.size && !_watchInterval) _watchInterval = setInterval(_tick, 2000);
+  }
+  // Cards with a profile on the page now (Lovelace detaches the cards of other views): id → {profile, banners, popups}.
+  // banners: this profile's banners aren't shown on this view (the card shows its alerts); popups: no popup here.
+  const _here = new Map();
+  /** An alert of a profile's banner (popup: a popup) isn't shown on this view: a card here shows it (or the card
+   *  asks for no popups). Critical ones always show (the card may be out of sight). */
+  const _hereNow = (h) => h.el?.isConnected || h.el?._mounted || (h.away && h.path === window.location?.pathname);
+  function _heldHere(reg, i, cat, popup) {
+    if (cat === "critical" || !_here.size) return false;
+    const sig = reg.sigs?.[i];
+    for (const [, h] of _here) {
+      if (!_hereNow(h)) continue;
+      if (popup ? !h.popups : !h.banners) continue;
+      if (popup && h.popups) return true;
+      const p = _eapProfiles?.[h.profile];
+      if (sig && (p?.alerts || []).some((a) => JSON.stringify(a) === sig)) return true;
+    }
+    return false;
+  }
+  /** A popup sent by an automation: not opened on a view whose card asks for no popups (critical ones still are). */
+  function _popupHeldHere(cat) {
+    if (cat === "critical") return false;
+    for (const [, h] of _here) if (_hereNow(h) && h.popups) return true;
+    return false;
+  }
+  function _eapSetProfiles(p, here) {
     _eapProfiles = p && typeof p === "object" ? p : {};
+    if (Array.isArray(here)) _shownHere = here.map(String);
+    try { _srvRegsSync(); } catch (_) {}
     try { window.dispatchEvent(new CustomEvent("eac-profiles")); } catch (_) {}
   }
   function _eapOnMessage(m) {
@@ -3856,7 +3915,7 @@ const _ATC_OVERLAY = (() => {
         _ATC_SRV.actions = !!m.actions;
         _atcServerState(m);
         _atcServerSet(m.matches || {}, true, null, m.notifications || {});
-        _eapSetProfiles(m.profiles);
+        _eapSetProfiles(m.profiles, m.shown_here || []);
         if (m.ack) _ackCfg = { ..._ackCfg, ...m.ack };
         _eapBanners = m.banners && typeof m.banners === "object" ? m.banners : {};
         _eapNamed = m.named && typeof m.named === "object" ? m.named : {};
@@ -3865,7 +3924,7 @@ const _ATC_OVERLAY = (() => {
         return;
       }
       if (m?.type === "shapes") { _camRatiosMerge(m.shapes); return; }
-      if (m?.type === "profiles") { _eapSetProfiles(m.profiles); return; }
+      if (m?.type === "profiles") { _eapSetProfiles(m.profiles, m.shown_here); return; }
       if (m?.type === "ack_clear") { _ackDrop(String(m.popup_id)); return; }
       if (m?.type === "history" || m?.type === "latched" || m?.type === "triggers") { _atcServerState(m); return; }
       if (m?.type === "matches") { _atcServerSet(m.matches, m.full, m.gone, m.notifications); try { _tick(); } catch (_) {} return; }
@@ -4007,6 +4066,7 @@ const _ATC_OVERLAY = (() => {
     // Pushed: its priority, else its theme's category; a popup with neither counts as info
     const pcat = _atcPrioWord(d.priority) || (THEME_META[d.theme] || {}).category || "info";
     const popup = (card, title) => {
+      if (_popupHeldHere(pcat)) return; // a card on this view asks for no popups
       const cfg = { ...base, overlay_content: "card", overlay_card: card, overlay_title: title,
         ...(d.position ? { overlay_popup_position: String(d.position) } : {}),
         ...(d.margin != null ? { overlay_popup_margin: Number(d.margin) } : {}),
@@ -4399,7 +4459,7 @@ const _ATC_OVERLAY = (() => {
         const isFirst = !_prevS.has(id);
         _prevS.set(id, newMap);
 
-        const curActive = new Set();
+        const curActive = new Set(), held = new Set();
         reg.alerts.forEach((a, i) => {
           try {
             if (!_evalAlert(hass, a, prevMap, id, i, reg.config) || (!_atcIsFilterAlert(a) && _ovMuted(hass, a, a.entity))) {
@@ -4411,6 +4471,7 @@ const _ATC_OVERLAY = (() => {
             }
             // Per-alert overlay exclusion (#160)
             if (a.overlay === false) return;
+            if (reg.server && _heldHere(reg, i, _atcCat(a), !!(a.popup && _eapNamed?.[String(a.popup).trim().toLowerCase()]))) { held.add(i); return; }
             // Global priority gate (#160)
             if (reg.config?.overlay_min_priority != null && (_atcNumPrio(a.priority) ?? 3) > reg.config.overlay_min_priority) return;
             if (a.trigger_delay) {
@@ -4464,6 +4525,16 @@ const _ATC_OVERLAY = (() => {
         // Newly-active alerts are added one per tick as they are shown.
         const newBases = new Set();
         for (const pi of prevActive) { if (curActive.has(pi)) newBases.add(pi); }
+        // Shown by a card on this view: counted as shown, so leaving the view doesn't bring them up as banners
+        for (const i of held) {
+          newBases.add(i);
+          const a = reg.alerts[i];
+          if (_atcIsFilterAlert(a)) {
+            const fn = _filterNotified.get(id) || new Map(), ids = fn.get(i) || new Set();
+            for (const [eid] of _findAllFilterMatches(hass, a)) ids.add(eid);
+            fn.set(i, ids); _filterNotified.set(id, fn);
+          }
+        }
         _bases.set(id, newBases);
 
         // First tick = baseline: record current state, don't fire.
@@ -4769,6 +4840,13 @@ const _ATC_OVERLAY = (() => {
     // Register / update a card's config so the watcher can track it cross-view
     register(id, alerts, config, lang, element, savedAt) {
       try {
+        if (config?.profile) { // a card showing a profile: Easy Alerts & Popups sends that profile's banners
+          if (element) for (const [k, h] of _here) if (h.away && h.path === window.location?.pathname && h.profile === String(config.profile)) _here.delete(k);
+          if (element) _here.set(id, { profile: String(config.profile), el: element, path: window.location?.pathname,
+            banners: config.__hereBanners !== false, popups: config.__herePopups === true });
+          if (_regs.has(id)) { _regs.delete(id); _prevS.delete(id); _bases.delete(id); _filterNotified.delete(id); }
+          return;
+        }
         // Clean up stale registrations. Rules:
         // - NEVER delete a registration whose element is still active (connected or mounted) —
         //   that card is legitimately on another view and must keep firing cross-view banners.
@@ -4776,7 +4854,7 @@ const _ATC_OVERLAY = (() => {
         // - Delete same-slot remounts: same alert fingerprint AND properly disconnected.
         const fp = (alerts || []).map(_atcAlertKey).join("|");
         for (const [oid, oreg] of _regs) {
-          if (oid === id) continue;
+          if (oid === id || oreg.server) continue;
           const oel = oreg.element;
           if (oel && (oel.isConnected || oel._mounted)) continue; // active — leave it alone
           const ofp = (oreg.alerts || []).map(_atcAlertKey).join("|");
@@ -4815,7 +4893,7 @@ const _ATC_OVERLAY = (() => {
           try {
             const serialized = [];
             for (const [rid, rreg] of _regs) {
-              if (!rreg.config?.overlay_mode) continue;
+              if (!rreg.config?.overlay_mode || rreg.server || rreg.config?.profile) continue;
               serialized.push({
                 id: rid,
                 alerts: rreg.alerts,
@@ -4833,8 +4911,12 @@ const _ATC_OVERLAY = (() => {
         }
       } catch (_) {}
     },
-    detach(id) {
+    detach(id, hidden = false) {
       try {
+        // A card that hid itself (no alerts) is taken off the page by Lovelace: it still counts for its view, and
+        // comes back when its alert starts. Any other detach (another view, edited away): it's gone.
+        const h = _here.get(id);
+        if (h && hidden) h.away = true; else _here.delete(id);
         const reg = _regs.get(id);
         if (reg) reg.disconnected = true;
         _lastKey = ""; _lastAt = 0;
@@ -4868,7 +4950,7 @@ try {
     const _maxAgeMs = 30 * 24 * 3600 * 1000; // 30 days — drop stale configs
     if (Array.isArray(_saved)) {
       for (const r of _saved) {
-        if (!r || !r.id || !r.config?.overlay_mode) continue;
+        if (!r || !r.id || !r.config?.overlay_mode || r.config?.profile) continue; // a profile's come from Home Assistant
         if (r.savedAt && Date.now() - r.savedAt > _maxAgeMs) continue;
         _ATC_OVERLAY.register(r.id, r.alerts || [], r.config || {}, r.lang || "en", null, r.savedAt);
       }

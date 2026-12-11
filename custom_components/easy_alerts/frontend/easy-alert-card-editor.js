@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.10.89
+// Version: v2026.12.11.90
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.10.89";
+const CARD_VERSION = "2026.12.11.90";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2366,6 +2366,7 @@ const ET = {
     popups_named_help: "With Easy Alerts & Popups, define popups once (Settings → Devices & services → Easy Alerts & Popups → Configure → Popups) and send them from any automation with popup: <name>. They don't need this card.",
     overlay_mode: "Show a banner when an alert triggers",
     overlay_mode_help: "Displays a fixed banner at the top of the screen when a new alert becomes active — visible from any dashboard view.",
+    profile_shows_on_help: "Each alert's banner or popup, below, shows on the screens set in this profile's Shows on (above), on any view: no card needed.",
     overlay_position: "Position",
     overlay_pos_top: "Top",
     overlay_pos_bottom: "Bottom",
@@ -8137,8 +8138,9 @@ class EasyAlertCardEditor extends LitElement {
     const pos = cfg.overlay_position || "top";
     const pop = kind === "popups";
     const isCard = cfg.overlay_content === "card";
-    const on = !!cfg.overlay_mode && (pop ? isCard : !isCard);
-    const otherOn = !!cfg.overlay_mode && !on;
+    // A profile's banners are always on: where they show is its "Shows on" (Easy Alerts & Popups page)
+    const on = (this.profileMode && !pop) || (!!cfg.overlay_mode && (pop ? isCard : !isCard));
+    const otherOn = !this.profileMode && !!cfg.overlay_mode && !on;
     const toggle = (checked) => {
       const c = { ...this._config };
       if (checked) { c.overlay_mode = true; if (pop) c.overlay_content = "card"; else delete c.overlay_content; }
@@ -8153,9 +8155,9 @@ class EasyAlertCardEditor extends LitElement {
             <div class="overlay-box-icon">${pop ? "🪟" : "🔔"}</div>
             <div class="overlay-box-text">
               <div class="overlay-box-title">${this._t(pop ? "section_popups" : "section_overlay")}</div>
-              <div class="overlay-box-desc">${this._t(pop ? "popups_mode_help" : "overlay_mode_help")}</div>
+              <div class="overlay-box-desc">${this._t(this.profileMode && !pop ? "profile_shows_on_help" : pop ? "popups_mode_help" : "overlay_mode_help")}</div>
             </div>
-            <ha-checkbox .checked="${on}" @change="${(e) => toggle(e.target.checked)}"></ha-checkbox>
+            ${this.profileMode && !pop ? "" : html`<ha-checkbox .checked="${on}" @change="${(e) => toggle(e.target.checked)}"></ha-checkbox>`}
           </div>
           ${otherOn ? html`<div class="helper-text">${this._t(pop ? "popups_switches_banners" : "banners_switches_popups")}</div>` : ""}
           ${on && pop ? this._renderPopupsBody(cfg) : ""}
@@ -8975,7 +8977,7 @@ class EasyAlertCardEditor extends LitElement {
                 </div>
 
                 <!-- Overlay toggle — visible only when overlay_mode is enabled globally -->
-                ${this._config?.overlay_mode ? html`
+                ${this._config?.overlay_mode || this.profileMode ? html`
                 <div class="form-row">
                   <div class="form-row-inline">
                     <span>${this._t("alert_overlay")}</span>
@@ -9996,7 +9998,7 @@ class EasyAlertCardEditor extends LitElement {
 
   /** Show in overlay on/off for an alert. Greyed while the card's overlay mode is off. */
   _overlayButton(alert, index) {
-    const mode = this._config.overlay_mode;
+    const mode = this._config.overlay_mode || this.profileMode;
     const on = alert.overlay !== false;
     const multi = this._getAlertMode(index, alert) !== "entity";
     const title = !mode ? this._t("alert_overlay_needs_mode")

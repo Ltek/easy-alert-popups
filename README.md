@@ -243,6 +243,22 @@ type: custom:easy-alert-card
 profile: wall
 ```
 
+**No card needed for banners.** A profile's **Shows on** (Profiles → a profile) says which screens get its banners
+and popups: every open screen, only some logins and devices, or none (only in its cards). They show on whatever view
+is open, from the moment the screen opens Home Assistant, with no card on any dashboard. A card is only needed to show
+the alerts inside a view (where you put it), or to keep something on screen when nothing is wrong
+(`show_when_clear`: a message, clock or weather).
+
+On a view that has the profile's card, the card shows the alerts, so their banners don't show there too (critical ones
+still do: the card may be out of sight). The card's editor has both settings:
+
+- **Don't show this profile's banners on this view**: on by default (`hide_banners: false` turns it off).
+- **Don't show popups on this view**: off by default (`hide_popups: true`); it covers every popup, an automation's
+  too, except critical ones.
+
+A profile from before this takes its Shows on from its card's old banner switch: banners on = every screen, off =
+only in its cards.
+
 In a profile, each alert has a **Show as** (the card's Banners page): not shown, the card's banner, one of your
 banner styles, or one of your popups. A banner style that stays until acknowledged works for alerts too:
 acknowledging it on any screen dismisses the alert everywhere until it changes. The profile editor leaves out the

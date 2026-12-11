@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.11.26
+
+- **Banners without a card.** A profile's new **Shows on** (Profiles → a profile) sends its banners and popups to every open screen, chosen logins and devices, or none; they show on any view, from the moment a screen opens Home Assistant. Before, a profile's banners only worked in a browser that had loaded its card (kept 30 days), so a hidden card on a dashboard was needed to switch them on. Profiles from before take it from their card's banner switch (on = every screen, off = only in its cards).
+- **On a view with the profile's card**, the card shows the alerts and their banners don't show there too (critical ones still do). The card's editor: **Don't show this profile's banners on this view** (on by default, `hide_banners: false` turns it off) and **Don't show popups on this view** (off by default, `hide_popups: true`; every popup but critical ones). A card that hid itself because nothing was active still counts for its view, and comes back as soon as an alert starts.
+- The profile editor's Banners page no longer has the on/off switch (Shows on replaces it).
+- Easy Alert Card **v2026.12.11.90**.
+
 ## v2026.12.10.25
 
 - **Profiles can include other profiles** (Profiles → a profile → Includes): their alerts after its own, in the order you set, put together by Home Assistant. The card stays `profile: <name>` and only displays it; what a screen shows is changed on the page. An alert in more than one included profile shows, and pushes, once; a profile without its own look takes the first included one's. Renaming or deleting a profile updates the ones that include it.

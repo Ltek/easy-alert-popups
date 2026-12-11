@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.10.25
+// Version: v2026.12.11.26
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -496,8 +496,10 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const desc = (c) => {
       const n = (c.alerts || []).length, parts = [`${n} alert${n === 1 ? "" : "s"}`];
       if ((c.includes || []).length) parts.push(`includes ${c.includes.join(", ")}`);
+      const so = c.show_on || {};
+      parts.push(so.screens === "none" ? "banners: only in its cards" : so.screens === "some"
+        ? `banners on ${[...(so.users || []), ...(so.devices || []).map((d) => this._devName(d))].join(", ") || "no screen yet"}` : "banners on every screen");
       if ((c.rule_sets || []).length) parts.push(`${c.rule_sets.length} rule set${c.rule_sets.length === 1 ? "" : "s"}`);
-      if (c.overlay_mode) parts.push(c.overlay_content === "card" ? "popups" : "banners");
       if (c.theme) parts.push(`theme ${c.theme}`);
       return parts.join(" · ");
     };
@@ -606,6 +608,12 @@ profile: ${esc(e.name || "wall")}</pre>
               them and every profile including it follows; an alert in more than one shows (and pushes) once.</div>
             ${this._includesHtml()}
           </section>
+          <section class="grp">
+            <h4>Shows on</h4>
+            <div class="hint">Where this profile's banners and popups appear, on any view: no card needed. A view with
+              this profile's card shows its alerts in the card instead (a setting on the card); critical ones still show.</div>
+            ${this._showOnHtml()}
+          </section>
           <section class="grp"><h4>Alerts and look</h4><div id="pe-ed"></div></section>
         </div>
         <div class="side">
@@ -614,6 +622,28 @@ profile: ${esc(e.name || "wall")}</pre>
           <div class="hint">The card as it looks now. Banners and popups aren't shown here: use the editor's test buttons.</div>
         </div>
       </div>`;
+  }
+
+  _showOnHtml() {
+    const so = this._pe.show_on || { screens: "all" }, mode = so.screens || "all";
+    const opt = (v, l) => `<option value="${v}" ${mode === v ? "selected" : ""}>${l}</option>`;
+    let out = `<div class="frow"><label>Screens</label><div class="fctl"><select data-pso="screens">
+      ${opt("all", "Every open screen")}${opt("some", "Only these logins and devices")}${opt("none", "None: only in this profile's cards")}</select></div></div>`;
+    if (mode === "some") {
+      const users = (this._users || []).map((u) => u.value);
+      const all = (this._state.devices || []).map((d) => ({ v: d.label || d.id, l: d.label || `${d.name || "Unnamed device"} (${d.user || "?"}, ${d.open ? "open now" : ago(d.last_seen)})`, named: !!d.label }));
+      // Named devices first; unnamed ones (every browser that opened HA) folded away, unless one is ticked
+      const devs = all.filter((d) => d.named), unnamed = all.filter((d) => !d.named);
+      const box = (kind, v, l, on) => `<label class="check"><input type="checkbox" data-pso="${kind}" data-v="${esc(v)}" ${on ? "checked" : ""}> ${esc(l)}</label>`;
+      const su = so.users || [], sd = so.devices || [];
+      out += `<div class="frow"><label>Logins</label><div class="fctl incl">${users.length ? users.map((u) => box("users", u, u, su.includes(u))).join("") : `<span class="muted">None found</span>`}</div></div>
+        <div class="frow"><label>Devices</label><div class="fctl incl">${devs.length ? devs.map((d) => box("devices", d.v, d.l, sd.includes(d.v))).join("") : `<span class="muted">No named devices yet</span>`}
+          ${unnamed.length ? `<details ${unnamed.some((d) => sd.includes(d.v)) ? "open" : ""}><summary class="muted">Unnamed devices (${unnamed.length})</summary>
+            ${unnamed.map((d) => box("devices", d.v, d.l, sd.includes(d.v))).join("")}</details>` : ""}</div></div>
+        ${!su.length && !sd.length ? `<div class="hint warn">Tick at least one login or device: until then it shows on no screen.</div>` : ""}
+        <div class="hint">Name devices on the Devices tab.</div>`;
+    }
+    return out;
   }
 
   _includesHtml() {
@@ -632,7 +662,9 @@ profile: ${esc(e.name || "wall")}</pre>
     delete conf.profile;
     const includes = Array.isArray(conf.includes) ? conf.includes.map(String) : [];
     delete conf.includes;
-    this._pe = { old_name: cfg ? name : null, name: name || "", config: conf, includes, dirty: !cfg, el: null, pv: null, err: "" };
+    const show_on = conf.show_on && typeof conf.show_on === "object" ? { ...conf.show_on } : { screens: cfg ? (conf.overlay_mode ? "all" : "none") : "all" };
+    delete conf.show_on;
+    this._pe = { old_name: cfg ? name : null, name: name || "", config: conf, includes, show_on, dirty: !cfg, el: null, pv: null, err: "" };
     const pe = this._pe;
     this._render();
     try {
@@ -679,6 +711,7 @@ profile: ${esc(e.name || "wall")}</pre>
     const pe = this._pe;
     const config = { ...pe.config }; delete config.type; delete config.profile;
     config.includes = pe.includes || [];
+    config.show_on = pe.show_on || { screens: "all" };
     try {
       const r = await this._ws({ type: `${DOMAIN}/admin/profile_save`, name: pe.name, old_name: pe.old_name, config });
       pe.old_name = r.name; pe.name = r.name; pe.dirty = false;
@@ -1187,6 +1220,16 @@ data:
 
   async _onChange(ev) {
     const t = ev.target;
+    if (t.dataset.pso && this._pe) {
+      const so = this._pe.show_on ||= { screens: "all" };
+      if (t.dataset.pso === "screens") so.screens = t.value;
+      else {
+        const l = (so[t.dataset.pso] || []).filter((x) => x !== t.dataset.v);
+        if (t.checked) l.push(t.dataset.v);
+        so[t.dataset.pso] = l;
+      }
+      this._pe.dirty = true; this._render(); return;
+    }
     if (t.dataset.inc != null && this._pe) {
       const l = this._pe.includes ||= [];
       if (t.checked && !l.includes(t.dataset.inc)) l.push(t.dataset.inc);
@@ -1398,8 +1441,10 @@ const STYLE = `
   .libuse { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--ltek-sp-4); }
   .chip { font-size: var(--ltek-fs-small); border: 1px solid var(--eap-c-line); border-radius: 999px; padding: 3px 10px; }
   .incl { display: flex; flex-direction: column; gap: 4px; }
+  .hint.warn { color: var(--warning-color, #ffa600); }
   .incmv { margin-left: auto; display: inline-flex; gap: 4px; }
   .incl .check { display: flex; align-items: center; gap: 8px; }
+  .fctl.incl { align-items: flex-start; } .incl details { margin-top: 4px; } .incl summary { cursor: pointer; }
 `;
 
 if (!customElements.get("easy-alerts-panel")) customElements.define("easy-alerts-panel", EasyAlertPopupsPanel);

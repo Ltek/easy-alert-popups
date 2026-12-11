@@ -2,7 +2,7 @@
  * Easy Alert Card (Ltek): the card itself (the alert list on a dashboard)
  * Loaded by easy-alert-card.js where it's needed; it takes the shared code from there.
  */
-// Version: v2026.12.10.89
+// Version: v2026.12.11.90
 const { _ATC_SRV, _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
 
 // ---------------------------------------------------------------------------
@@ -235,8 +235,11 @@ class EasyAlertCard extends LitElement {
         for (const [k, v] of Object.entries(p.custom_themes || {})) if (!(k in themes)) themes[k] = v;
       }
       const ruleSets = found.length > 1 ? [] : (first?.rule_sets || []);
+      // On this view: the profile's banners don't show (this card shows its alerts) unless hide_banners: false;
+      // popups do unless hide_popups: true. Critical ones always show.
+      const here = { __hereBanners: config.hide_banners !== false, __herePopups: config.hide_popups === true };
       config = first ? { ...first, type: config.type, profile: this._profileName,
-        alerts, rule_sets: ruleSets, custom_themes: themes } : { type: config.type, profile: this._profileName, alerts: [] };
+        alerts, rule_sets: ruleSets, custom_themes: themes, ...here } : { type: config.type, profile: this._profileName, alerts: [], ...here };
     } else this._profileMissing = false;
     this._configSig = _atcConfigSig(config);
     this._config = {
@@ -614,7 +617,7 @@ class EasyAlertCard extends LitElement {
             // calls suppress() to prevent the watcher from double-firing when
             // the card is mounted and visible. No showDirect() here — avoids
             // the race condition where set hass() fires before connectedCallback.
-            if (this._config?.overlay_mode && this._mounted) {
+            if (this._config?.overlay_mode && this._mounted && !this._profileName) {
               const dedupeKey = "e:" + _atcAlertKey(alert) + ":" + (alert._configIdx ?? 0);
               _ATC_OVERLAY.suppress(dedupeKey);
             }
@@ -2979,7 +2982,14 @@ class EasyAlertCard extends LitElement {
     window.addEventListener("eac-profiles", this._onProfiles);
     this._onProfiles(); // the profiles may have arrived before this card was on the page
     // Home Assistant sent new results for the profiles' alerts: show them
-    this._onMatches ??= () => { if (!this._profileName || !this._hass) return; this._lastSignature = null; this._computeActiveAlerts(); this.requestUpdate(); };
+    this._onMatches ??= () => {
+      if (!this._profileName || !this._hass) return;
+      if (!this._mounted && this._awayPath !== window.location?.pathname) { this._dropSrvListeners(); return; } // gone for good
+      this._lastSignature = null; this._computeActiveAlerts(); this.requestUpdate();
+      // Off the page while hidden: Lovelace brings it back when the hidden attribute goes (it watches it)
+      if (!this._mounted && this._activeAlerts.length) this._setHidden(false);
+    };
+    this._awayPath = null;
     window.addEventListener("eac-matches", this._onMatches);
     this._onSrvState ??= (e) => { if (!this._profileName || (e.detail?.profile && !(this._profileNames || []).includes(e.detail.profile))) return; this._loadServerKept(); this._lastSignature = null; if (this._hass) this._computeActiveAlerts(); this.requestUpdate(); };
     window.addEventListener("eac-srvstate", this._onSrvState);
@@ -3021,12 +3031,31 @@ class EasyAlertCard extends LitElement {
     }
   }
 
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this._mounted = false;
+  /** Hidden or not; Lovelace is told (card-visibility-changed, as its own cards do), so a card it took off the view
+   *  while hidden comes back as soon as an alert starts, not at the next state change. */
+  _setHidden(h) {
+    this.toggleAttribute("hidden", h);
+    this.style.display = h ? "none" : "";
+    if (this._wasHidden !== h) {
+      const first = this._wasHidden === undefined;
+      this._wasHidden = h;
+      if (!first || h) this.dispatchEvent(new CustomEvent("card-visibility-changed", { detail: { value: !h }, bubbles: true, composed: true }));
+    }
+  }
+
+  _dropSrvListeners() {
     if (this._onProfiles) window.removeEventListener("eac-profiles", this._onProfiles);
     if (this._onMatches) window.removeEventListener("eac-matches", this._onMatches);
     if (this._onSrvState) window.removeEventListener("eac-srvstate", this._onSrvState);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._mounted = false;
+    // Hidden (nothing to show): Lovelace takes the card off the view, but it's still this view's card. A profile's
+    // card keeps hearing Home Assistant's results, so it comes back when one of its alerts starts.
+    if (this._profileName && this.hasAttribute("hidden")) this._awayPath = window.location?.pathname;
+    else this._dropSrvListeners();
     try { this._svResizeObs?.disconnect(); } catch (_) {}
     if (this._notifyUnsub) { this._notifyUnsub(); this._notifyUnsub = null; }
     if (this._previewListener) { window.removeEventListener("eac-editor-preview", this._previewListener); this._previewListener = null; }
@@ -3064,7 +3093,8 @@ class EasyAlertCard extends LitElement {
     this._triggerDelayActive.clear();
     // Remove from overlay watcher — prevents stale registrations when HA re-mounts
     // the card on navigation (new instance = new _cardId, old entry would still fire)
-    _ATC_OVERLAY.detach(this._cardId);
+    // hidden: the card hid itself (nothing to show) and Lovelace took it off the view; it's still this view's card
+    _ATC_OVERLAY.detach(this._cardId, this.hasAttribute("hidden"));
   }
 
   /** In vertical mode, make the host element fill the HA grid cell height.
@@ -3110,8 +3140,7 @@ class EasyAlertCard extends LitElement {
     // Use the HTML `hidden` attribute — hui-card observes it and hides the
     // grid/masonry slot completely (same technique used by HA's own conditional-card fix).
     // Also set display:none as belt-and-suspenders for older HA versions.
-    this.toggleAttribute("hidden", isHidden);
-    this.style.display = isHidden ? "none" : "";
+    this._setHidden(isHidden);
     // Bug #142: toggle CSS class that lifts this element above adjacent cards
     // while any popup is open (see :host(.eac-popup-open) in styles).
     this.classList.toggle('eac-popup-open', !!(this._snoozeMenuOpen || this._historyOpen || this._musicPickerOpen));
@@ -10852,10 +10881,17 @@ class EasyAlertCardConfig extends HTMLElement {
       this._bar.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:4px 0 12px;font-size:14px;";
       this.prepend(this._bar);
       this._bar.addEventListener("change", (e) => {
+        if (e.target.dataset.f === "hide_banners" || e.target.dataset.f === "hide_popups") {
+          const c = { ...this._cfg };
+          if (e.target.dataset.f === "hide_banners") { if (e.target.checked) delete c.hide_banners; else c.hide_banners = false; }
+          else if (e.target.checked) c.hide_popups = true; else delete c.hide_popups;
+          this._fire(c);
+          return;
+        }
         if (e.target.dataset.f !== "profile") return;
         const v = e.target.value;
         const base = { type: this._cfg.type || "custom:easy-alert-card" };
-        for (const k of ["view_layout", "grid_options", "layout_options", "visibility"]) if (this._cfg[k] != null) base[k] = this._cfg[k];
+        for (const k of ["view_layout", "grid_options", "layout_options", "visibility", ...(v ? ["hide_banners", "hide_popups"] : [])]) if (this._cfg[k] != null) base[k] = this._cfg[k];
         if (v) this._fire({ ...base, profile: v });
         else this._fire({ ...(sh?.profile?.(cur) || {}), ...base }); // its own settings: a copy of the profile's
       });
@@ -10868,7 +10904,13 @@ class EasyAlertCardConfig extends HTMLElement {
         <option value="">None: this card's own settings${cur ? " (copies the profile's)" : ""}</option>
         ${opts.map((n) => `<option value="${esc(n)}" ${n === cur ? "selected" : ""}>${esc(n)}${names.includes(n) ? "" : " (not found)"}</option>`).join("")}
       </select>
-      <a href="/easy-alerts?tab=profiles${cur ? `&profile=${encodeURIComponent(cur)}` : ""}" target="_top" style="color:var(--primary-color)">${cur ? "Edit this profile" : "Profiles"}</a>`;
+      <a href="/easy-alerts?tab=profiles${cur ? `&profile=${encodeURIComponent(cur)}` : ""}" target="_top" style="color:var(--primary-color)">${cur ? "Edit this profile" : "Profiles"}</a>
+      ${cur ? `<div style="flex-basis:100%;display:flex;flex-direction:column;gap:6px;margin-top:4px">
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-f="hide_banners" ${this._cfg.hide_banners !== false ? "checked" : ""}>
+          Don't show this profile's banners on this view (the card shows them)</label>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-f="hide_popups" ${this._cfg.hide_popups === true ? "checked" : ""}>
+          Don't show popups on this view</label>
+        <span style="opacity:.7;font-size:12.5px">Critical ones always show.</span></div>` : ""}`;
     if (cur) {
       if (this._ed) { this._ed.remove(); this._ed = null; }
       if (!this._note) { this._note = document.createElement("div"); this._note.style.cssText = "opacity:.75;font-size:13px;line-height:1.4;"; this.appendChild(this._note); }

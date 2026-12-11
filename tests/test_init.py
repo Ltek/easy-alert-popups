@@ -562,15 +562,15 @@ async def test_profiles(hass: HomeAssistant, hass_ws_client, hass_read_only_acce
     await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "Wall", "config": cfg})
     r = await admin.receive_json()
     assert r["success"] and r["result"] == {"name": "wall"}
-    assert hub.profiles == {"wall": {"alerts": cfg["alerts"]}}, "type and profile aren't kept"
-    assert {"type": "profiles", "profiles": hub.effective_profiles()} in got, "open screens get it at once"
+    assert hub.profiles == {"wall": {"alerts": cfg["alerts"], "show_on": {"screens": "none"}}}, "type and profile aren't kept"
+    assert {"type": "profiles", "profiles": hub.effective_profiles(), "shown_here": []} in got, "open screens get it at once"
     await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "bad name!", "config": {}})
     assert (await admin.receive_json())["error"]["code"] == "bad_name"
     await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "wall", "config": {}})
     assert (await admin.receive_json())["error"]["code"] == "name_taken", "a new profile can't take a used name"
     # a non-admin page (the tablet) gets profiles in its hello, but can't change them
     client, hello = await _ws(hass, hass_ws_client, user=hass_read_only_access_token, device_id="d2", device_name="tab")
-    assert hello["profiles"] == {"wall": {"alerts": cfg["alerts"], "rule_sets": [], "custom_themes": {}}}
+    assert hello["profiles"] == {"wall": {"alerts": cfg["alerts"], "rule_sets": [], "custom_themes": {}, "show_on": {"screens": "none"}}}
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "x", "config": {}})
     assert (await client.receive_json())["error"]["code"] == "unauthorized"
     # rename keeps it; delete removes it; both reach the screens
@@ -638,7 +638,7 @@ async def test_import_from_dashboards(hass: HomeAssistant, hass_ws_client, hass_
     res = (await ws(type=f"{DOMAIN}/admin/import_apply", items=items))["result"]
     assert sorted(res["profiles"]) == sorted({w1["name"], "locks"}) and res["cards"] == 3
     hub = hass.data[DOMAIN]
-    assert hub.profiles[w1["name"]] == {"alerts": card["alerts"]}, "settings into the profile; layout stays on the card"
+    assert hub.profiles[w1["name"]] == {"alerts": card["alerts"], "show_on": {"screens": "none"}}, "settings into the profile; layout stays on the card"
     new_wall = (await ws(type="lovelace/config", url_path="dash-wall"))["result"]
     sec = new_wall["views"][0]["sections"][0]["cards"]
     assert sec[1] == {"type": "custom:easy-alert-card", "profile": w1["name"], "grid_options": {"columns": 6}}
@@ -698,7 +698,7 @@ async def test_profiles_banner_look_moves_to_library(hass: HomeAssistant, hass_w
                               "pops": {"overlay_mode": True, "overlay_content": "card", "overlay_position": "top"}}}}
     await _setup(hass)
     hub: Hub = hass.data[DOMAIN]
-    assert hub.profiles["wall"] == {"overlay_mode": True, "alerts": [], "overlay_banner": "wall-2"}
+    assert hub.profiles["wall"] == {"overlay_mode": True, "alerts": [], "overlay_banner": "wall-2", "show_on": {"screens": "all"}}
     assert hub.banners["wall-2"] == {"position": "bottom", "scale": 2}, "a name already used gets a number"
     assert hub.profiles["pops"]["overlay_position"] == "top", "popup profiles are left alone"
     _, hello = await _ws(hass, hass_ws_client, device_id="d", device_name="tab")
@@ -1055,3 +1055,39 @@ async def test_profile_includes(hass: HomeAssistant, hass_ws_client) -> None:
     assert hub.profiles["tablet"]["includes"] == ["safe", "doors"]
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_delete", "name": "doors"})
     assert (await client.receive_json())["success"] and hub.profiles["tablet"]["includes"] == ["safe"]
+
+
+async def test_profile_show_on(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
+    """A profile's banners show on the screens its show_on names, with no card: every screen, chosen logins or
+    devices, or none (only in its cards). A profile from before takes it from its card's overlay_mode."""
+    hass_storage["easy_alerts.devices"] = {"version": 1, "minor_version": 1, "key": "easy_alerts.devices",
+        "data": {"profiles": {"old_on": {"alerts": [], "overlay_mode": True}, "old_off": {"alerts": []}}}}
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    assert hub.profiles["old_on"]["show_on"] == {"screens": "all"}
+    assert hub.profiles["old_off"]["show_on"] == {"screens": "none"}
+    client = await hass_ws_client(hass)
+
+    async def save(name: str, config: dict) -> None:
+        await client.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": name,
+                                        "old_name": name if name in hub.profiles else None, "config": config})
+        assert (await client.receive_json())["success"]
+
+    await save("wall", {"alerts": [], "show_on": {"screens": "some", "devices": ["wall-tablet"], "users": []}})
+    await save("bad", {"alerts": [], "show_on": {"screens": "what"}})
+    assert hub.profiles["bad"]["show_on"] == {"screens": "all"}
+    assert hub.profiles["wall"]["show_on"] == {"screens": "some", "users": [], "devices": ["wall-tablet"]}
+    # an including profile doesn't take the first included one's show_on
+    await save("stack", {"alerts": [], "includes": ["old_on"], "show_on": {"screens": "none"}})
+    assert hub.effective("stack")["show_on"] == {"screens": "none"}
+    scr, hello = await _ws(hass, hass_ws_client, device_id="d1", device_name="Chrome Linux")
+    assert sorted(hello["shown_here"]) == ["bad", "old_on"]
+    # the device is named wall-tablet: it now shows "wall" too, told at once
+    await client.send_json_auto_id({"type": f"{DOMAIN}/device_label", "device_id": "d1", "label": "wall-tablet"})
+    assert (await client.receive_json())["success"]
+    msg = (await scr.receive_json())["event"]
+    assert msg["type"] == "profiles" and sorted(msg["shown_here"]) == ["bad", "old_on", "wall"]
+    # "some" with nobody ticked: no screen
+    await save("wall", {"alerts": [], "show_on": {"screens": "some"}})
+    msg = (await scr.receive_json())["event"]
+    assert sorted(msg["shown_here"]) == ["bad", "old_on"]

@@ -32,6 +32,19 @@ LOOK_KEYS = {"overlay_position": "position", "overlay_edge_offset": "margin", "o
              "overlay_scale": "scale", "overlay_duration": "duration", "overlay_dismissible": "dismissible"}
 
 
+def _show_on_from(conf: dict[str, Any]) -> dict[str, Any]:
+    """A profile's show_on: as given (cleaned), else from its card's old overlay_mode."""
+    so = conf.get("show_on")
+    if not isinstance(so, dict):
+        return {"screens": "all" if conf.get("overlay_mode") else "none"}
+    mode = so.get("screens") if so.get("screens") in ("all", "some", "none") else "all"
+    out: dict[str, Any] = {"screens": mode}
+    if mode == "some":
+        out["users"] = [str(u) for u in so.get("users") or [] if str(u).strip()]
+        out["devices"] = [str(d) for d in so.get("devices") or [] if str(d).strip()]
+    return out
+
+
 def _norm(value: str) -> str:
     return str(value or "").strip().casefold()
 
@@ -107,6 +120,12 @@ class Hub:
             if new is not self.profiles[k]:
                 self.profiles[k] = new
                 self._save(1)
+        # Where each profile's banners and popups show, on any view (no card needed): a profile from before says it by
+        # its card's overlay_mode (on = every screen, off = only in its cards), once
+        for k, p in self.profiles.items():
+            if "show_on" not in p:
+                p["show_on"] = _show_on_from(p)
+                self._save(1)
         # ... and their own rule sets and custom themes move into the shared libraries (once)
         for k in list(self.profiles):
             if self.profiles[k].get("rule_sets") or self.profiles[k].get("custom_themes"):
@@ -174,6 +193,7 @@ class Hub:
             if not self.devices[device_id]["label"]:
                 self.devices[device_id].pop("label")
             self._save(1)
+            self.send_profiles()  # a profile may show on this device by its name
 
     @callback
     def forget(self, device_id: str) -> None:
@@ -387,7 +407,8 @@ class Hub:
         if includes:
             first = next((str(i) for i in p.get("includes") or [] if str(i) in self.profiles and str(i) != name), None)
             if first:
-                base = {k: v for k, v in self.effective(first, includes=False).items() if k not in ("alerts", "includes")}
+                base = {k: v for k, v in self.effective(first, includes=False).items()
+                        if k not in ("alerts", "includes", "show_on")}
         out = {**base, **p, "rule_sets": [dict(r) for r in self.rule_sets], "custom_themes": dict(self.themes)}
         if includes:
             out["alerts"] = self._alerts_with_includes(name, set())
@@ -395,6 +416,27 @@ class Hub:
 
     def effective_profiles(self) -> dict[str, dict[str, Any]]:
         return {k: self.effective(k) for k in self.profiles}
+
+    def shown_here(self, s: Screen) -> list[str]:
+        """The profiles whose banners and popups this screen shows (on any view)."""
+        out = []
+        for k, p in self.profiles.items():
+            so = p.get("show_on") or {}
+            mode = so.get("screens")
+            if mode == "all" or (mode == "some" and (so.get("users") or so.get("devices"))
+                                 and self.matches(s, so.get("users") or [], so.get("devices") or [])):
+                out.append(k)
+        return out
+
+    @callback
+    def send_profiles(self) -> None:
+        """Every open screen gets the profiles, and which of them it shows banners for."""
+        prof = self.effective_profiles()
+        for s in list(self.screens.values()):
+            try:
+                s.send({"type": "profiles", "profiles": prof, "shown_here": self.shown_here(s)})
+            except Exception:  # noqa: BLE001 - a closed connection; its removal follows
+                pass
 
     def _uses(self, kind: str, rid: str, but: str | None = None) -> list[str]:
         """The profiles that use a rule set / theme (one aside)."""
@@ -463,7 +505,7 @@ class Hub:
         if themes is not None:
             self.themes = {str(k): dict(v) for k, v in themes.items() if isinstance(v, dict)}
         self._save(1)
-        self.send({"type": "profiles", "profiles": self.effective_profiles()}, [], [])
+        self.send_profiles()
         if self.matcher:
             self.matcher.check()
 
@@ -479,9 +521,10 @@ class Hub:
                     p["includes"] = [i for i in p["includes"] if i != name]
         else:
             body = {k: v for k, v in conf.items() if k not in ("type", "profile")}
+            body["show_on"] = _show_on_from(body)
             self.profiles[name] = self._look_to_library(name, self._to_libraries(name, body, clash))
         self._save(1)
-        self.send({"type": "profiles", "profiles": self.effective_profiles()}, [], [])
+        self.send_profiles()
         if self.matcher:
             self.matcher.check()
 

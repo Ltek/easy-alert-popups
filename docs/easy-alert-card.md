@@ -11,6 +11,9 @@ Every setting is also listed in [the YAML reference](easy-alert-card-yaml.md).
 
 **Profiles:** instead of settings on each card, a card can show a profile kept by Easy Alerts & Popups
 (`profile: wall`), made on its page; see the integration's [README](../README.md#profiles).
+A profile's banners and popups don't need a card: its **Shows on** sends them to the screens you pick, on any view.
+A card with a profile has two settings of its own: `hide_banners` (default on: on its view, the card shows the alerts
+instead of banners) and `hide_popups` (default off). Critical ones always show.
 
 Card history up to v2026.12.06.76 in [easy-alert-card-changelog.md](easy-alert-card-changelog.md); after that, in
 the integration's [CHANGELOG.md](../CHANGELOG.md).
