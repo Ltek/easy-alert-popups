@@ -24,6 +24,7 @@ from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 
 from . import engine
+from .design_meta import DESIGN_PRIORITY
 from .notify_tracker import NotifyTracker
 
 _LOGGER = logging.getLogger(__name__)
@@ -230,7 +231,7 @@ class Matcher:
                     continue
                 added.append({"ts": int(w.now.timestamp() * 1000), "alert": aid,
                               "message": self._resolve(one, a.get("history_message") or a.get("message") or "", w),
-                              "theme": a.get("theme") or "emergency", "entity": eid,
+                              "theme": self._look(a) or "emergency", "entity": eid,
                               "entityName": at.get("friendly_name") or eid, "entityState": st,
                               "secondaryName": sec[0], "secondaryState": sec[1]})
         for kk in [kk for kk in trig if kk not in live]:
@@ -303,11 +304,18 @@ class Matcher:
             text = text if r is None else r
         return text
 
+    def _look(self, a: dict) -> str:
+        """The theme or design an alert looks like (its style's)."""
+        if a.get("style"):
+            return str((self.hub.styles.get(a["style"]) or {}).get("look") or a["style"])
+        return str(a.get("theme") or "")
+
     def _cat(self, a: dict) -> str:
         p = a.get("priority")
         if isinstance(p, str) and p.strip().lower() in _PRIO:
             return p.strip().lower()
-        return _THEME_CAT.get(str(a.get("theme") or ""), "warning")
+        look = self._look(a)
+        return _THEME_CAT.get(look) or DESIGN_PRIORITY.get(look) or "warning"
 
     def _send(self, conf: dict, a: dict, w: engine.World) -> None:
         ctx = self.notify.own_context()  # our own: never counted as a notification

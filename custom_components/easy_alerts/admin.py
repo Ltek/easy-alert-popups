@@ -24,7 +24,7 @@ _POPUP_KEYS = ("view", "card", "title", "message", "theme", "priority", "duratio
 @callback
 def async_register(hass: HomeAssistant) -> None:
     for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml, ws_activity_clear,
-                ws_alerts_save, ws_target_save, ws_target_delete, ws_library_save, ws_device_ack, ws_banner_save, ws_banner_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore):
+                ws_alerts_save, ws_target_save, ws_target_delete, ws_library_save, ws_device_ack, ws_banner_save, ws_banner_delete, ws_style_save, ws_style_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -53,8 +53,10 @@ def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         "history_settings": {k: hub.settings.get(k) for k in ("history_keep", "history_keep_mode", "notifications_retention")},
         "rule_sets": hub.rule_sets, "themes": hub.themes,
         "uses": {"rule_sets": {str(r["id"]): hub._uses("rule_set", str(r["id"])) for r in hub.rule_sets},  # noqa: SLF001
-                 "themes": {k: hub._uses("theme", k) for k in hub.themes}},  # noqa: SLF001
+                 "themes": {k: hub._uses("theme", k) for k in hub.themes},  # noqa: SLF001
+                 "styles": {k: hub._uses("style", k) for k in hub.styles}},  # noqa: SLF001
         "banners": hub.banners,
+        "styles": hub.styles,
         "acks": [{k: v for k, v in m.items() if k != "_to"} for m in hub.acks.values()],
         "devices": hub.device_list(),
         "open_screens": len(hub.screens),
@@ -301,9 +303,52 @@ async def ws_import_restore(hass: HomeAssistant, connection: websocket_api.Activ
     connection.send_result(msg["id"], {"dashboards": done})
 
 
-# ── The banner library ─────────────────────────────────────────────────────────────────────────────────────
+# ── Styles (the banner library and the themes, as one) ───────────────────────────────────────────────────────
 BANNER_KEYS = ("message", "title", "theme", "icon", "badge", "image", "priority", "duration", "position", "margin",
                "width", "scale", "dismissible", "tap", "design", "animate", "flow", "acknowledge")
+# A style's card look (what a custom theme could set) and its own
+LOOK_KEYS = ("message_size", "message_color", "entity_size", "entity_color", "flash_background", "pulse", "disable_animation",
+             "color", "show_badge", "badge_label", "icon_color", "icon_size", "icon_image", "use_ha_icon", "use_entity_picture",
+             "card_height", "card_height_fill", "compact", "font_scale", "text_align", "card_border", "severity_border", "card_background")
+STYLE_KEYS = ("look", "design", "name", *BANNER_KEYS, *LOOK_KEYS)
+
+
+def _save_style(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any], st: dict[str, Any]) -> None:
+    hub = _hub(hass)
+    name = msg["name"].strip().lower()
+    old = (msg.get("old_name") or "").strip().lower() or None
+    st = {k: v for k, v in st.items() if k in STYLE_KEYS and k != "theme" and v not in (None, "", [], {})}
+    st.setdefault("look", "info")
+    if not _NAME_RE.match(name):
+        connection.send_error(msg["id"], "bad_name", "Use lower case letters, numbers, _ or - (e.g. washer-done).")
+        return
+    if name != old and name in hub.styles:
+        connection.send_error(msg["id"], "name_taken", f'A style named "{name}" exists.')
+        return
+    from .services import SHOW_SCHEMA  # noqa: PLC0415
+
+    try:
+        SHOW_SCHEMA({"message": "x", **{k: v for k, v in st.items() if k in BANNER_KEYS}, "theme": st["look"]})
+    except vol.Invalid as err:
+        connection.send_error(msg["id"], "invalid", f"{err}")
+        return
+    hub.set_style(name, st, old)
+    connection.send_result(msg["id"], {"name": name})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/admin/style_save",
+        vol.Required("name"): str,
+        vol.Optional("old_name"): vol.Any(str, None),
+        vol.Required("style"): dict,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_style_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Save a style: its look (a classic theme or a design, with colours and sizes) and its banner settings."""
+    _save_style(hass, connection, msg, dict(msg["style"]))
 
 
 @websocket_api.websocket_command(
@@ -317,34 +362,30 @@ BANNER_KEYS = ("message", "title", "theme", "icon", "badge", "image", "priority"
 @websocket_api.require_admin
 @callback
 def ws_banner_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    hub = _hub(hass)
-    name = msg["name"].strip().lower()
-    old = (msg.get("old_name") or "").strip().lower() or None
-    b = {k: v for k, v in msg["banner"].items() if k in BANNER_KEYS and v not in (None, "", [], {})}
-    if not _NAME_RE.match(name):
-        connection.send_error(msg["id"], "bad_name", "Use lower case letters, numbers, _ or - (e.g. washer-done).")
-        return
-    if name != old and name in hub.banners:
-        connection.send_error(msg["id"], "name_taken", f'A banner named "{name}" exists.')
-        return
-    from .services import SHOW_SCHEMA  # noqa: PLC0415
+    """A banner style from before styles (an older page or editor): saved as a style."""
+    b = dict(msg["banner"])
+    if b.get("design") and b.get("theme"):
+        b["look"] = b.pop("theme")
+    elif b.get("design"):
+        b["look"] = b.pop("design")
+    else:
+        b["look"] = b.pop("theme", None) or "info"
+    _save_style(hass, connection, msg, b)
 
-    try:
-        SHOW_SCHEMA({"message": "x", **b})
-    except vol.Invalid as err:
-        connection.send_error(msg["id"], "invalid", f"{err}")
-        return
-    if old and old != name:
-        hub.banners.pop(old, None)
-    hub.set_banner(name, b)
-    connection.send_result(msg["id"], {"name": name})
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/style_delete", vol.Required("name"): str})
+@websocket_api.require_admin
+@callback
+def ws_style_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    _hub(hass).set_style(msg["name"].strip().lower(), None)
+    connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/banner_delete", vol.Required("name"): str})
 @websocket_api.require_admin
 @callback
 def ws_banner_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    _hub(hass).set_banner(msg["name"], None)
+    _hub(hass).set_style(msg["name"].strip().lower(), None)
     connection.send_result(msg["id"])
 
 

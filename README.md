@@ -7,8 +7,8 @@
 <p align="center">
   <strong>Popups, banners and alerts on every Home Assistant screen, set up in one place</strong><br>
   Wall tablets, phones and PCs, for any login, admin or not. A popup can be any cards, live cameras or a whole
-  dashboard view; a banner one of 79 animated designs. Alerts are checked by Home Assistant itself and shown on the
-  screens you choose, with or without a card on the dashboard. NO YAML required.
+  dashboard view; a banner one of 79 animated designs. Alerts are checked by Home Assistant itself and shown to the
+  targets you choose, with or without a card on the dashboard. NO YAML required.
 </p>
 
 <p align="center">
@@ -22,17 +22,17 @@ Moving from [AlertTicker Card](https://github.com/djdevil/AlertTicker-Card)? See
 
 ### ✨ Highlights
 
-- 🪟 **Popups on every screen** — any cards, live cameras, or a dashboard view you design in the normal editor; for any login, admin or not, with `users` / `devices` targets
-- 🔔 **Banners** — a library of banner styles with 79 animated designs (security, power and devices, appliances, levels) and the plain Soft look; corners, toasts, pictures and tap to open a page
+- 🪟 **Popups on every screen** — any cards, live cameras, or a dashboard view you design in the normal editor; for any login, admin or not
+- 🎨 **Styles** — one look per alert, in the card and as a banner: 64 classic looks and 79 animated designs (security, power and devices, appliances, levels), or your own copies, with where the banner sits, how long it stays and what tapping it opens
 - 🚨 **Until acknowledged** — emergency banners that stay on every screen until someone acknowledges them, critical first, with a glow and pulse
-- 🧩 **Profiles** — your alerts, rule sets and themes kept by the integration; a profile can include other profiles
-- 🖥️ **No card needed** — a profile's **Shows on** puts its banners and popups on the screens you pick, on any view; a card is only for showing alerts inside a view
-- 🧠 **Checked by Home Assistant** — every profile's alerts are matched once, on the server, the same on every screen; announcements and phone pushes are sent once
+- 🔔 **Alerts** — what to watch, what it says, and how it shows (a banner, a popup or only in a card), in one list, with groups
+- 🎯 **Targets** — who sees which alerts: everyone, some logins, some devices, or a card with a card ID; banners show on any view, no card needed
+- 🧠 **Checked by Home Assistant** — every alert is matched once, on the server, the same on every screen; announcements and phone pushes are sent once
 - 📲 **Phones too** — a lock-screen notification with a camera snapshot next to the popup, from the same action
 - 😴 **Kiosk Satellite** — stops the screensaver and turns the screen on before a popup
 - 📋 **Activity** — what was sent, closed, snoozed or acknowledged, where and by whom
-- 🖼️ **Easy Alert Card included** — the alert card for dashboards, registered and kept up to date by the integration
-- 📥 **Import from dashboards** — turns your existing Easy Alert Cards into profiles, with a dry run, backups and undo
+- 🖼️ **Easy Alert Card included** — shows its screen's alerts inside a view; registered and kept up to date by the integration
+- 📥 **Import from dashboards** — turns your existing Easy Alert Cards into alerts and targets, with a dry run, backups and undo
 
 ---
 
@@ -44,8 +44,9 @@ Moving from [AlertTicker Card](https://github.com/djdevil/AlertTicker-Card)? See
 - [Features at a Glance](#features-at-a-glance)
 - [The Easy Alerts & Popups page](#-the-easy-alerts--popups-page)
 - [Popups](#-popups) — show, fields, close, popups defined once
-- [Banners](#-banners) — the library, designs, until acknowledged
-- [Profiles](#-profiles) — Shows on, Show as, includes, rule sets and themes, import
+- [Styles](#-styles) — looks, designs, banners until acknowledged
+- [Alerts](#-alerts) — Show as, groups, checked by Home Assistant
+- [Targets](#-targets) — who sees which alerts, cards, import
 - [Devices](#-devices)
 - [Camera shapes](#-camera-shapes)
 - [Easy Alert Card](#-easy-alert-card)
@@ -67,8 +68,8 @@ Easy Alert Card reads every AlertTicker Card option, so an AlertTicker card's se
    installed: the two use different card types, storage and events.
 2. **Bring a card over:** change `type: custom:alertticker-card` to `type: custom:easy-alert-card`, or paste the old
    card's YAML into **📥 Import from AlertTicker Card** in Easy Alert Card's editor.
-3. **Move it to the server:** Profiles → **Import from dashboards** makes the card's alerts, rule sets and themes a
-   profile, and the card just shows it.
+3. **Move it to the server:** Targets → **Import from dashboards** puts the card's alerts on the Alerts tab, makes a
+   target for them, and leaves the card showing it.
 
 Step by step: [docs/easy-alert-card.md](docs/easy-alert-card.md#-moving-from-alertticker-card).
 
@@ -85,15 +86,15 @@ Rendered from a demo house with made-up names (see [Development](#development)).
       <a href="screenshots/00-popups.png"><img src="screenshots/00-popups.png" width="100%" alt="Popups"></a><br><sub>Popups</sub>
     </td>
     <td align="center" valign="top" width="50%">
-      <a href="screenshots/01-banner-library.png"><img src="screenshots/01-banner-library.png" width="100%" alt="Banner library"></a><br><sub>Banner library</sub>
+      <a href="screenshots/01-styles.png"><img src="screenshots/01-styles.png" width="100%" alt="Styles"></a><br><sub>Styles</sub>
     </td>
   </tr>
   <tr>
     <td align="center" valign="top" width="50%">
-      <a href="screenshots/02-profiles.png"><img src="screenshots/02-profiles.png" width="100%" alt="Profiles"></a><br><sub>Profiles</sub>
+      <a href="screenshots/02-alerts.png"><img src="screenshots/02-alerts.png" width="100%" alt="Alerts"></a><br><sub>Alerts</sub>
     </td>
     <td align="center" valign="top" width="50%">
-      <a href="screenshots/03-profile-editor.png"><img src="screenshots/03-profile-editor.png" width="100%" alt="Profile editor"></a><br><sub>Profile editor</sub>
+      <a href="screenshots/03-target.png"><img src="screenshots/03-target.png" width="100%" alt="Target"></a><br><sub>Target</sub>
     </td>
   </tr>
   <tr>
@@ -139,17 +140,16 @@ Rendered from a demo house with made-up names (see [Development](#development)).
 | **Device** | A screen the integration remembers, which you can name (`kitchen-tablet`) to send to it alone. |
 | **Popup** | A window over the page with any cards, live cameras or a dashboard view. |
 | **Banner** | A strip with words, an icon and a design, at the top, bottom or a corner of the screen. |
-| **Banner style** | A saved banner look and behaviour (design, place, size, timing, acknowledgement) in the banner library. |
-| **Design** | One of the 79 animated banner looks, or the plain Soft look. |
+| **Style** | An alert's whole look, in the card and as a banner (a classic look or an animated design, with your colours), and how its banner behaves (place, size, timing, until acknowledged). |
+| **Design** | One of the 79 animated looks, or the plain Soft look. |
 | **Acknowledge** | A banner that stays on every screen until someone presses Acknowledge. |
-| **Alert** | A condition to watch (an entity's state, a rule set, a notification) and the words to show when it's on. |
-| **Profile** | A set of alerts with their look, kept by the integration. |
-| **Shows on** | Per profile: which screens get its banners and popups (all, chosen logins and devices, or none). |
-| **Show as** | Per alert: not shown, a banner, one of your banner styles, or one of your popups. |
-| **Includes** | Per profile: other profiles whose alerts it shows too. |
+| **Alert** | A condition to watch (an entity's state, a rule set, a notification), what to say when it's on, its style and its Show as. |
+| **Group** | A label on alerts, so a target can take them all at once. |
+| **Show as** | Per alert: not shown (only in cards), a banner, or one of your popups. |
+| **Target** | Who sees which alerts: everyone, logins, devices or card IDs; and how its cards look. |
+| **Card ID** | A name a card can show instead of its screen's targets (`target: wall-left`). |
 | **Rule set** | A reusable filter for alerts: which entities, or which Home Assistant notifications. |
-| **Theme** | How an alert looks in Easy Alert Card. |
-| **Easy Alert Card** | The dashboard card that shows a profile's alerts inside a view. |
+| **Easy Alert Card** | The dashboard card that shows alerts inside a view. |
 
 ---
 
@@ -158,25 +158,24 @@ Rendered from a demo house with made-up names (see [Development](#development)).
 | Feature | Details |
 |---------|---------|
 | **Popups** | Any cards, live cameras or a dashboard view (or one section of it); sized to fit, cameras keep their shape |
-| **Targets** | Every open screen, or chosen logins and named devices; the action says how many screens it reached, and why none |
+| **Who gets it** | Every open screen, targets, chosen logins or named devices; the action says how many screens it reached, and why none |
 | **Popups defined once** | Saved on the page by name; an automation sends `popup: doorbell`, anything else in the action overrides |
-| **Banner library** | Banner styles with icon, badge, picture, size, position, width, priority, timing and tap |
-| **Animated designs** | 79 designs in families plus Soft; animate for the first 2 seconds, always or never; flow direction; level designs coloured by a value |
+| **Styles** | One look per alert (card and banner): 64 classic looks, 79 animated designs, or your own copies with colours, icon, place, size, timing and tap |
+| **Animated designs** | Animate for the first 2 seconds, always or never; flow direction; level designs coloured by a value |
 | **Positions** | Seven places, a margin from the edge, toasts that leave the page usable (`modal: false`) |
 | **Priority** | Critical, warning, info, low: a higher one isn't replaced by a lower one; a critical banner shows over an open popup |
 | **Until acknowledged** | Stays on every screen, several in turn (critical first), glow and pulse cue, an event saying who acknowledged |
 | **Snooze and close everywhere** | A popup's 💤 mutes it on every screen; closed on one screen = closed on all |
 | **Phones** | A lock-screen notification with a camera snapshot; tapping it opens the view |
 | **Kiosk Satellite** | Stops the screensaver and turns the screen on first |
-| **Profiles** | Alerts, look and rule sets kept by the integration; every card and screen follows a change at once |
-| **Shows on** | A profile's banners and popups on all screens, chosen ones or none; no card needed |
-| **Show as** | Per alert: not shown, the card's banner, a banner style or a popup |
-| **Includes** | A profile shows other profiles' alerts after its own; an alert in several shows and pushes once |
+| **Alerts** | One list, each with groups, a style and a Show as (banner, popup or only in cards) |
+| **Targets** | Who sees which alerts (groups or single ones); a screen gets every target it matches, each alert once |
+| **No card needed** | Banners and popups show on any view; a card shows alerts inside a view, and its view's banners give way to it |
 | **Checked by Home Assistant** | Rules, notification rule sets, templates and "on change" alerts matched on the server |
 | **Announcements and pushes** | `tts` and `push_notify` sent once by Home Assistant, however many screens are open |
 | **Kept by Home Assistant** | History, persistent alerts and trigger snapshots, the same on every screen and in your backups |
-| **Rule Sets and Themes** | Libraries every profile shares |
-| **Import from dashboards** | Existing cards become profiles: dry run, backups, undo |
+| **Rule Sets** | A library every alert shares |
+| **Import from dashboards** | Existing cards become alerts and targets: dry run, backups, undo |
 | **Devices** | Name each device once, from any computer; per-device banner settings |
 | **Camera shapes** | Learned once and shared with every device |
 | **Activity** | Sends, closes, snoozes and acknowledgements, and what's waiting to be acknowledged |
@@ -190,10 +189,11 @@ Easy Alerts & Popups → **Configure** (⚙). Admins only.
 
 | Tab | What's on it |
 |---|---|
-| **Popups** | Your saved popups, each with **▶ Here** (this screen only), **Send** (to its own targets) and **Edit**. The editor picks a dashboard view from a searchable list or takes cards as YAML; picks logins, devices and phones; and shows a live preview and the automation code to copy |
-| **Banners** | The banner library: your styles above the preset designs, a live preview, **Show Preview** and **Test Send** |
-| **Profiles** | Your profiles, edited with Easy Alert Card's own editor and a live preview; **Import from dashboards** |
-| **Rule Sets**, **Themes** | The libraries every profile shares, and which profiles use each |
+| **Popups** | Your saved popups, each with **▶ Here** (this screen only), **Send** (to its own targets) and **Edit**. The editor picks a dashboard view from a searchable list or takes cards as YAML; picks targets, logins, devices and phones; and shows a live preview and the automation code to copy |
+| **Styles** | Your styles above the presets (classic looks and animated designs, one family at a time), with a banner and a card preview, **Show Preview** and **Test Send** |
+| **Alerts** | Every alert, edited with Easy Alert Card's own editor: condition, message, groups, style and Show as |
+| **Targets** | Who sees which alerts, and how their cards look, with a card preview; **Import from dashboards** |
+| **Rule Sets** | The library every alert shares, and which alerts use each |
 | **Devices** | Every device that has connected: what it calls itself, its login, its card version, whether it's open now. Name it, **Test** it, set its banner timing, or **Forget** it |
 | **Activity** | What's snoozed (with **Unsnooze**), what's waiting to be acknowledged, and recent sends and closes |
 | **Settings** | The page in the sidebar or not, the defaults for every popup, banners until acknowledged, and which copy of Easy Alert Card is in use |
@@ -238,11 +238,12 @@ A banner instead of a popup: give only a `message` (and a `theme`, e.g. `warning
 | `view` | | A dashboard view: `dashboard/view` (`lovelace` = the default dashboard; the view's path or its number) |
 | `section` | the whole view | With a sections view: only the section with this heading (`Doorbell`), so one hidden view can hold every popup |
 | `card` | | Any card config, instead of a view |
-| `popup` | | A popup saved on the page (or a banner style), by name |
-| `banner` | | A banner style from the library, by name |
+| `popup` | | A popup saved on the page, by name |
+| `style` | | A style (yours by name, or a preset by its id): its look and banner settings. `banner:` is the older name |
+| `targets` | | Targets made on the Targets tab: their logins and devices, added to `users` and `devices` |
 | `message` | | A banner's text (with no view or card) |
 | `title` | the view's title | The popup's title bar, or the banner's second line |
-| `theme`, `icon`, `badge` | | The banner's look. `icon` can also be a picture's address (a source's logo) |
+| `theme`, `icon`, `badge` | | The banner's look (a classic look or a design's id; a classic look with a matching design uses it). `icon` can also be a picture's address (a source's logo) |
 | `design`, `animate`, `flow`, `value` | | An animated design, how long it moves (`always`, `off`), which way its colour flows (`right_to_left`), and a level design's value |
 | `image` | | A banner's picture under the message: an address (`/local/…`, `https://…`) or an entity whose picture to show (a camera, a media player's poster) |
 | `tap` | | Tapping the banner, or a popup's title bar, opens this page: a dashboard path (`/lovelace/media`) or a web address |
@@ -340,54 +341,58 @@ setup.
 
 ---
 
-## 🔔 Banners
+## 🎨 Styles
 
-### The banner library
+A **style** is an alert's whole look and how its banner behaves:
 
-The page's **Banners** tab shows every look a banner can have, drawn as screens show it: **User Custom Styles**
-(yours) above **Preset Banner Styles** (locked; **Copy to my styles** to edit one). Pick one to start a banner, then
-set its icon, badge, picture, size, position, width, priority, how long it stays and what tapping it opens, with a
-live preview. Save it under a name and send it from any automation:
+- **Look:** one of the 64 classic looks or one of the 79 animated designs. A classic look with a matching design
+  (flood, leak, door, lock, motion, temperature, smoke, music, light…) uses that design for its banners; a style can
+  pick another. A design shown in a card is a simple version: its icon and colour.
+- **Your changes:** icon, colours, badge, picture, size.
+- **Its banner:** position, margin, width, priority, how long it stays, until acknowledged, can be closed, what tapping
+  it opens.
+
+The page's **Styles** tab shows **My styles** above the **Preset styles** (locked; one family at a time: Classic, Soft,
+Security, Power and devices, Appliances, Levels). An alert can use a preset as it is; **Copy to my styles** makes a
+copy to change. The editor previews it as a banner and in the card. Each alert picks one style (Alerts tab), so it
+looks the same in the card and as a banner. Automations use it by name, or a preset by its id:
 
 ```yaml
 - action: easy_alerts.show
   data:
-    banner: washer-done
+    style: washer-done
     message: The washer is done
 ```
 
-Anything else in the action overrides the banner's settings. **Show Preview** shows it on the screen you're on,
-**Test Send** on every open screen.
-
-When an alert uses a banner, whatever the alert sets itself wins: its words, its icon and its priority. The banner
-fills in the rest (its design or look, place, size and timing, and the icon and priority the alert leaves empty).
+Anything else in the action overrides the style's settings. `banner:` (the old name), `theme:` and `design:` still
+work. When an alert uses a style, whatever the alert sets itself wins: its words, its icon and its priority.
 
 ### Designs
 
-79 animated designs, in families (security, power and devices, appliances, levels), plus the plain **Soft** look,
-the default for new banners. Each has its own MDI icon, colour and movement: the icon, a glow and a soft halo around
-it, and effects across the banner (water, frost, light sweeps, flowing colour…).
+79 animated designs, in families (security, power and devices, appliances, levels), plus the plain **Soft** look.
+Each has its own MDI icon, colour and movement: the icon, a glow and a soft halo around it, and effects across the
+banner (water, frost, light sweeps, flowing colour…).
 
 - **Animate**: the first 2 seconds (default), always, or not at all. Devices set to reduce motion never move.
 - **Flow**: which way a flowing colour goes (left to right by default).
 - **Level designs** (temperature, humidity, air quality, CO₂, tanks…) colour themselves by the value: an alert's
   entity, or `value:` in the action.
 
-From an automation: `design: doorbell`, `animate: always`, `flow: right_to_left`, `value: 26`.
+From an automation: `style: doorbell`, `animate: always`, `flow: right_to_left`, `value: 26`.
 
 The designs are our own, made to look like [Anashost's HA-Animated-cards](https://github.com/Anashost/HA-Animated-cards).
 
 ### Banners that stay until acknowledged
 
 For emergencies and anything that mustn't be missed, add `acknowledge: true` (or tick **Stays until acknowledged**
-on a banner style):
+on a style):
 
 ```yaml
 - action: easy_alerts.show
   data:
     message: Water leak under the sink
     priority: critical
-    design: water-leak
+    style: water-leak
     acknowledge: true
     id: kitchen-leak
 ```
@@ -406,92 +411,109 @@ on a banner style):
 
 ---
 
-## 🧩 Profiles
+## 🔔 Alerts
 
-A profile is a set of alerts with their look, kept by the integration instead of in a dashboard. Make one on the
-page → **Profiles** → **New profile**, with Easy Alert Card's own editor and a live preview.
+The page's **Alerts** tab holds every alert, edited with Easy Alert Card's own editor. Each alert has:
 
-### Shows on: no card needed
+- **What to watch:** an entity, an entity rule set (many entities by area, label, class…) or a notification rule set.
+- **What it says:** its message, name, icon and priority.
+- **Groups:** labels, comma separated (`safety, doors`), so a target can take them all at once.
+- **Show as:** a banner, one of your popups, or not shown (it then only appears in cards).
+- **Style:** its look in the card and as a banner, and how its banner behaves. A popup alert's style is its look in a
+  card; the popup shows its view.
 
-A profile's **Shows on** says which screens get its banners and popups: every open screen, only some logins and
-devices, or none (only in its cards). They show on whatever view is open, from the moment the screen opens Home
-Assistant, with no card on any dashboard.
-
-A card is only needed to show the alerts inside a view, where you put it, or to keep something on screen when
-nothing is wrong (`show_when_clear`: a message, clock or weather):
-
-```yaml
-type: custom:easy-alert-card
-profile: wall
-```
-
-On a view that has the profile's card, the card shows the alerts, so their banners don't show there too (critical ones
-still do: the card may be out of sight). The card's editor has both settings:
-
-- **Don't show this profile's banners on this view**: on by default (`hide_banners: false` turns it off).
-- **Don't show popups on this view**: off by default (`hide_popups: true`); it covers every popup, an automation's
-  too, except critical ones.
-
-A profile from before this takes its Shows on from its card's old banner switch: banners on = every screen, off =
-only in its cards.
-
-### Show as
-
-Each alert has a **Show as** (the profile editor's Banners page): not shown, the card's banner, one of your banner
-styles, or one of your popups. A banner style that stays until acknowledged works for alerts too: acknowledging it on
-any screen dismisses the alert everywhere until it changes. Popups and banner looks live in their own tabs, so the
-profile editor leaves out the card's own Popups page and older banner settings.
-
-Every card using a profile follows its changes at once, on every screen and for every login (a wall tablet too),
-without a reload. In the dashboard's card editor, a card with a profile shows only the profile picker, a link to
-edit it and the two settings above; choose **None** to copy the profile's settings onto that card and edit them
-there. Cards without a `profile` keep their own settings, as before.
+Alerts that no target has yet are listed at the top: no screen shows them until one does.
 
 ### Checked by Home Assistant
 
-A profile's alerts are matched by the integration itself, whenever a state changes (and once a minute, for time and
-age rules), and every screen gets the result. Screens no longer scan every entity for them, and the results are the
-same on every screen. That includes:
+Alerts are matched by the integration itself, whenever a state changes (and once a minute, for time and age rules),
+and every screen gets the result. Screens don't scan every entity for them, and the results are the same on every
+screen. That includes:
 
 - **Notification rule sets:** Home Assistant follows every notify call and persistent notification itself (by
   sender, destination and text), so a wall tablet's non-admin login sees phone notifications too (in the browser
   only admins can).
 - **Templates** (`{{ }}`), rendered by Home Assistant's own template engine.
 - **"On change" alerts**, active from a change until `auto_dismiss_after`.
-- **Announcements and phone pushes** (`tts`, `push_notify`): sent once, by Home Assistant, when an alert starts,
-  however many screens are open (or none); not while it's snoozed or dismissed. The integration's own pushes never
-  count as notifications for another alert.
+- **Announcements and phone pushes** (`tts`, `push_notify`): sent once per alert, by Home Assistant, when it starts,
+  however many screens or targets there are (or none); not while it's snoozed or dismissed. The integration's own
+  pushes never count as notifications for another alert.
 
-Only who sees an alert (`visible_to`, per login) is still applied by each screen. Cards without a profile check
-their own alerts, as before; import them (below) to have them checked by Home Assistant.
-
-### Profiles that include other profiles
-
-A profile's **Includes** adds other profiles' alerts after its own, in the order you set: for example a "tablet"
-profile that includes "safety" and "notifications". The card stays `profile: tablet`; change what the tablet shows
-on the page. An alert in more than one included profile shows, and pushes, once. A profile that doesn't set its own
-look takes the first included one's.
+Only who sees an alert (`visible_to`, per login) is still applied by each screen.
 
 ### Kept by Home Assistant
 
-A profile's **history**, its **persistent** alerts (latched until dismissed) and what each alert's entity was when
-it started (`{trigger_state}`) are kept by the integration: the same on every screen, after a reload or on a new
-device, and in your backups. Clear history clears it everywhere.
+The **history**, the **persistent** alerts (latched until dismissed) and what each alert's entity was when it started
+(`{trigger_state}`) are kept by the integration: the same on every screen, after a reload or on a new device, and in
+your backups. A card shows its own alerts' history; its Clear history clears them everywhere.
 
-### Rule Sets and Themes
+### Rule Sets
 
-The page's **Rule Sets** and **Themes** tabs are libraries every profile shares, edited with the card's own editors;
-each shows which profiles use it. A change there changes it for every profile (the profile editor's Rule Sets and
-Themes pages edit the same libraries). Profiles' own rule sets and themes moved in by themselves; one with the same
-id as another but different rules got its own id (`leak_wall`).
+The page's **Rule Sets** tab is a library every alert shares, edited with the card's own editor; it shows which alerts
+use each set.
+
+---
+
+## 🎯 Targets
+
+A **target** says who sees which alerts. On the page's **Targets** tab, each target has:
+
+- **Who:** Everyone, some logins, some devices (named on the Devices tab), and / or **card IDs**.
+- **Alerts:** whole groups and / or single alerts.
+- **Banners and popups:** whether its alerts also show over the page on those screens (each alert's Show as), on
+  any view, from the moment the screen opens Home Assistant. Off: they only show in cards.
+- **Its cards:** how a card showing it looks (cycling, all clear, history, layout), with a preview.
+
+A screen gets the alerts of **every target it matches, added up**: each alert once, however many targets reach it
+(and its push or announcement once). A card's settings come from the **most specific** target: card ID, then device,
+then login, then everyone.
+
+### On a dashboard
+
+A card only shows alerts inside a view (where you put it), or keeps something on screen when nothing is wrong
+(`show_when_clear`: a message, clock or weather). Banners don't need one.
+
+```yaml
+type: custom:easy-alert-card          # this screen's targets
+```
+
+```yaml
+type: custom:easy-alert-card
+target: wall-left                     # only the targets that list the card ID wall-left
+```
+
+On a view that has a card showing them, the card shows the alerts, so their banners don't show there too (critical
+ones still do: the card may be out of sight). The card's editor has both settings:
+
+- **Don't show these alerts' banners on this view**: on by default (`hide_banners: false` turns it off).
+- **Don't show popups on this view**: off by default (`hide_popups: true`); it covers every popup, an automation's
+  too, except critical ones.
+
+A card with its own `alerts:` list keeps its own settings, as before. An old card's `profile: <name>` is read as a
+card ID.
+
+### From automations
+
+`targets: [kitchen-tablet]` in `easy_alerts.show` / `close`, and on a saved popup (Popups → Who gets it): the
+targets' logins and devices (a target that is everyone: every screen), added to any `users` / `devices`.
+
+### Moved from profiles
+
+Profiles (2026.12.06 – 12.11) moved over by themselves: each profile's alerts went to the Alerts tab, in a group named
+after it (an alert in several profiles became one alert in several groups), and each profile became a target with
+its name, which is also its card ID, so `profile:` cards keep working. Its Shows on became the target's who, its
+includes its groups, and its banner, voice and push defaults moved onto its alerts. Custom themes and banner styles
+became styles; an alert whose theme and banner style didn't match got a style made from the pair, so nothing looks
+different.
 
 ### Import your existing cards
 
-Profiles → **Import from dashboards** lists every Easy Alert Card that still has its own settings, with the profile
-each would become (cards with the same settings share one). This is a dry run: nothing changes until you press
-**Import**. Then every dashboard it changes is saved to `easy_alerts_backups/<time>/` in your configuration folder,
-the settings become profiles, and each card is left with just `profile: <name>` in the same place. **Put these
-dashboards back** under Earlier imports undoes it. Cards on YAML dashboards are listed but have to be changed by hand.
+Targets → **Import from dashboards** lists every Easy Alert Card that still has its own alerts, with the target each
+would become (cards with the same settings share one). This is a dry run: nothing changes until you press **Import**.
+Then every dashboard it changes is saved to `easy_alerts_backups/<time>/` in your configuration folder, the alerts
+go to the Alerts tab (a group with the target's name), the target is made, and each card is left with just
+`target: <name>` in the same place. **Put these dashboards back** under Earlier imports undoes it. Cards on YAML
+dashboards are listed but have to be changed by hand.
 
 ---
 
@@ -499,8 +521,7 @@ dashboards back** under Earlier imports undoes it. Cards on YAML dashboards are 
 
 Name your devices once, from any computer: the page → **Devices** lists every device that has opened Home Assistant
 (what it calls itself, its login, when it was last seen). Type a name (for example `kitchen-tablet`). Then
-`devices: [kitchen-tablet]` reaches only that device, even when others use the same login, and a profile's Shows on
-can pick it. A kiosk tablet needs nothing on the tablet itself. (On a device you can also set the name in any Easy
+`devices: [kitchen-tablet]` reaches only that device, even when others use the same login, and a target can pick it. A kiosk tablet needs nothing on the tablet itself. (On a device you can also set the name in any Easy
 Alert Card's editor → **Overlay** → **This device's name**.) No entities are made per device.
 
 ---
@@ -517,7 +538,7 @@ more height than another).
 ## 🖼️ Easy Alert Card
 
 *Easy Alert Card* is included: the integration loads it on every page (it draws the popups and banners) and adds and
-updates its Dashboard resource, so there is no separate download. As a dashboard card it shows a profile's alerts
+updates its Dashboard resource, so there is no separate download. As a dashboard card it shows its screen's alerts
 inside a view, cycling through them, with themes, snooze and dismiss, history, and an all-clear message, clock or
 weather when nothing is wrong. Full guide: [docs/easy-alert-card.md](docs/easy-alert-card.md); every option:
 [docs/easy-alert-card-yaml.md](docs/easy-alert-card-yaml.md).
@@ -596,10 +617,11 @@ Home Assistant.
   screens are open now; **Test** sends that device a banner.
 - Reload Home Assistant on that device after installing or updating.
 
-**A profile's banners don't show**
-- Check the profile's **Shows on**. On a view with the profile's card, the card shows the alerts instead (only
-  critical ones also show as banners); turn off **Don't show this profile's banners on this view** in the card's
-  editor to have both.
+**An alert doesn't show**
+- The Alerts tab lists alerts that no target has yet. On the Targets tab, check the target is for that screen (its
+  login, its device or everyone) and that **Also show them as banners and popups** is on for banners.
+- On a view with a card showing them, the card shows the alerts instead (only critical ones also show as banners);
+  turn off **Don't show these alerts' banners on this view** in the card's editor to have both.
 
 **A banner won't go away**
 - It stays until acknowledged: press **Acknowledge** on any screen, or close it with `easy_alerts.close` and its

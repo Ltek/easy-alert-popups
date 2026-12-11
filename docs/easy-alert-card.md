@@ -9,11 +9,13 @@ The card comes with the **Easy Alerts & Popups** integration ([README](../README
 the card is there on every device. This page describes the card itself: alerts, rule sets, themes and its editor.
 Every setting is also listed in [the YAML reference](easy-alert-card-yaml.md).
 
-**Profiles:** instead of settings on each card, a card can show a profile kept by Easy Alerts & Popups
-(`profile: wall`), made on its page; see the integration's [README](../README.md#-profiles).
-A profile's banners and popups don't need a card: its **Shows on** sends them to the screens you pick, on any view.
-A card with a profile has two settings of its own: `hide_banners` (default on: on its view, the card shows the alerts
-instead of banners) and `hide_popups` (default off). Critical ones always show.
+**With Easy Alerts & Popups (the usual way):** a card with no `alerts:` of its own (just
+`type: custom:easy-alert-card`) shows its screen's alerts, set on the integration's page (Alerts, Targets and Styles
+tabs); `target: <card id>` shows only the targets that list that card ID. See the integration's
+[README](../README.md#-targets). Banners and popups don't need a card. A card showing them has two settings of its
+own: `hide_banners` (default on: on its view, the card shows the alerts instead of banners) and `hide_popups`
+(default off). Critical ones always show. Everything below is about a card with its own `alerts:` list, which keeps
+working as before.
 
 Card history up to v2026.12.06.76 in [easy-alert-card-changelog.md](easy-alert-card-changelog.md); after that, in
 the integration's [CHANGELOG.md](../CHANGELOG.md).
@@ -76,8 +78,8 @@ Easy Alert Card reads every AlertTicker Card option, so an AlertTicker card's se
      card's YAML (the card alone, or a whole view or dashboard that contains it) and click **Import**.
 3. **Open the editor once and Save.** Filters and extra conditions become [rule sets](#-rule-sets), priority becomes
    the list order, and per-alert look settings (icon, colors, badge…) move into [custom themes](#-themes).
-4. **Move it to the server:** on the Easy Alerts & Popups page → Profiles → **Import from dashboards**. The card's
-   alerts, rule sets and themes become a profile (checked by Home Assistant), and the card just shows it.
+4. **Move it to the server:** on the Easy Alerts & Popups page → Targets → **Import from dashboards**. The card's
+   alerts go to the Alerts tab (checked by Home Assistant), a target is made for them, and the card just shows it.
 
 Snoozes, dismissed alerts, sticky alerts and history saved in your browser by AlertTicker Card are copied over the
 first time Easy Alert Card loads; AlertTicker's own data isn't changed. When all your cards are moved, you can remove

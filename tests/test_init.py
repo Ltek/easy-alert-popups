@@ -714,6 +714,7 @@ async def test_banner_library(hass: HomeAssistant, hass_ws_client, hass_storage)
     await _setup(hass)
     hub: Hub = hass.data[DOMAIN]
     assert set(hub.named) == {"doorbell"} and hub.banners == {"washer": {"message": "Washer done", "theme": "success"}}
+    assert hub.styles["washer"] == {"message": "Washer done", "look": "success"}, "and into styles"
     got: list[dict[str, Any]] = []
     hub.add(Screen("u", "Kitchen", "d-tab", "kitchen-tablet", got.append))
     await hass.services.async_call(DOMAIN, "show", {"popup": "washer"}, blocking=True)
@@ -722,20 +723,22 @@ async def test_banner_library(hass: HomeAssistant, hass_ws_client, hass_storage)
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/banner_save", "name": "Mail", "banner": {
         "theme": "info", "position": "top-right", "width": 410, "scale": 1.5, "nope": 1, "message": ""}})
     r = await client.receive_json()
-    assert r["success"] and hub.banners["mail"] == {"theme": "info", "position": "top-right", "width": 410, "scale": 1.5}
+    assert r["success"] and hub.styles["mail"] == {"look": "info", "position": "top-right", "width": 410, "scale": 1.5}, "saved as a style"
     await hass.services.async_call(DOMAIN, "show", {"banner": "mail", "message": "Post is here"}, blocking=True)
     m = got[-1]
     assert (m["message"], m["theme"], m["position"], m["width"], m["scale"]) == ("Post is here", "info", "top-right", 410, 1.5)
     await hass.services.async_call(DOMAIN, "show", {"banner": "MAIL", "message": "x", "position": "bottom"}, blocking=True)
     assert got[-1]["position"] == "bottom", "the action's own settings win; names ignore case"
-    with pytest.raises(ServiceValidationError, match="No banner named"):
+    with pytest.raises(ServiceValidationError, match="No style named"):
         await hass.services.async_call(DOMAIN, "show", {"banner": "nope", "message": "x"}, blocking=True)
+    await hass.services.async_call(DOMAIN, "show", {"style": "flood", "message": "x"}, blocking=True)
+    assert got[-1]["theme"] == "flood", "a preset (a classic theme or a design): screens draw it"
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/banner_save", "name": "bad", "banner": {"position": "middle"}})
     assert (await client.receive_json())["error"]["code"] == "invalid"
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/banner_delete", "name": "mail"})
-    assert (await client.receive_json())["success"] and "mail" not in hub.banners
+    assert (await client.receive_json())["success"] and "mail" not in hub.styles
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
-    assert set((await client.receive_json())["result"]["banners"]) == {"washer"}
+    assert set((await client.receive_json())["result"]["styles"]) == {"washer"}
 
 
 async def test_profiles_become_alerts_and_targets(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
@@ -759,7 +762,7 @@ async def test_profiles_become_alerts_and_targets(hass: HomeAssistant, hass_ws_c
     by_msg = {a["message"]: (k, a) for k, a in hub.alerts.items()}
     lk, la = by_msg["Leak"]
     assert la["groups"] == ["wall", "doors"], "the same alert in two profiles: one alert, both groups"
-    assert la["banner"] == "wall-2" and la["tts_entity"] == "media_player.k"
+    assert la["style"] == "wall-2" and la["tts_entity"] == "media_player.k", "its banner look: a style"
     dk, da = by_msg["Door"]
     assert "push_notify" not in da, "push_notify_enabled: false"
     w, d, t = hub.targets["wall"], hub.targets["doors"], hub.targets["tablet"]
@@ -767,10 +770,11 @@ async def test_profiles_become_alerts_and_targets(hass: HomeAssistant, hass_ws_c
     assert d["devices"] == ["kitchen-tablet"] and not d["everyone"] and d["banners"]
     assert t["groups"] == ["tablet", "doors"] and t["banners"] is False and hub.target_ids(t) == [lk, dk] or hub.target_ids(t) == [dk, lk]
     assert hub.settings["notifications_retention"] == 7200
+    assert hub.styles["wall-2"] == {"look": "info", "position": "bottom", "scale": 2}
     assert [e["message"] for e in hub.history] == ["newer", "old"] and hub.latched == ["k1", "k2"] and hub.triggers == {"k1": {"state": "on"}}
     assert set(hub.legacy_profiles) == {"wall", "doors", "tablet"}
     _, hello = await _ws(hass, hass_ws_client, device_id="d", device_name="tab")
-    assert hello["here"]["targets"] == ["wall"] and set(hello["banners"]) == {"wall", "wall-2"}
+    assert hello["here"]["targets"] == ["wall"] and set(hello["library"]["styles"]) == {"wall", "wall-2"}
 
 
 async def test_banner_design_fields(hass: HomeAssistant, hass_ws_client) -> None:
@@ -783,10 +787,10 @@ async def test_banner_design_fields(hass: HomeAssistant, hass_ws_client) -> None
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/banner_save", "name": "tank", "banner": {
         "design": "water-tank", "animate": "always", "flow": "right_to_left", "priority": "warning"}})
     assert (await client.receive_json())["success"]
-    assert hub.banners["tank"] == {"design": "water-tank", "animate": "always", "flow": "right_to_left", "priority": "warning"}
+    assert hub.styles["tank"] == {"look": "water-tank", "animate": "always", "flow": "right_to_left", "priority": "warning"}
     await hass.services.async_call(DOMAIN, "show", {"banner": "tank", "message": "Rain tank low", "value": 18}, blocking=True)
     m = got[-1]
-    assert (m["design"], m["animate"], m["flow"], m["value"]) == ("water-tank", "always", "right_to_left", 18)
+    assert (m["theme"], m["animate"], m["flow"], m["value"]) == ("water-tank", "always", "right_to_left", 18), "the look: screens draw its design"
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/banner_save", "name": "x", "banner": {"animate": "sometimes"}})
     assert (await client.receive_json())["error"]["code"] == "invalid"
 
@@ -1058,7 +1062,8 @@ async def test_rule_set_and_theme_libraries(hass: HomeAssistant, hass_ws_client,
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
     st = (await client.receive_json())["result"]
-    assert len(st["uses"]["rule_sets"]["leak"]) == 1 and len(st["uses"]["themes"]["w"]) == 2
+    assert len(st["uses"]["rule_sets"]["leak"]) == 1 and len(st["uses"]["styles"]["w"]) == 2, "the theme: a style"
+    assert all(a["style"] == "w" and "theme" not in a for a in hub.alerts.values())
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/library_save", "rule_sets": [leak, leak]})
     assert (await client.receive_json())["error"]["code"] == "bad_ids"
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/library_save", "rule_sets": [leak], "themes": {}})
@@ -1089,3 +1094,42 @@ async def test_targets_add_up(hass: HomeAssistant, hass_ws_client) -> None:
     await _tick(hass)
     await hass.async_block_till_done()
     assert len(pushes) == 1, "one push for the alert, whatever the targets"
+
+
+async def test_styles(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
+    """Custom themes and banner styles become styles, once: an alert's theme + banner style is one style (a pair
+    that differs gets one of its own: the theme for the card, the banner's design and settings for the banner).
+    Saved and renamed on the page (alerts follow); automations send style: <name>."""
+    hass_storage["easy_alerts.devices"] = {"version": 1, "minor_version": 1, "key": "easy_alerts.devices", "data": {
+        "banners_moved": True,
+        "themes": {"red": {"base": "fire", "name": "Red", "color": "#f00"}},
+        "banners": {"leak": {"design": "water-leak", "acknowledge": True}, "corner": {"theme": "info", "position": "top-right"}},
+        "alerts": {"a": {"entity": "x.a", "theme": "red", "banner": "leak"}, "b": {"entity": "x.b", "theme": "flood"},
+                   "c": {"entity": "x.c", "banner": "corner"}, "d": {"entity": "x.d", "theme": "warning", "popup": "door", "banner": "leak"},
+                   "e": {"entity": "x.e", "theme": "info", "banner": "corner"}},
+        "targets": {"all": {"everyone": True, "alerts": ["a", "b", "c", "d", "e"]}}}}
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    assert hub.styles["red"] == {"look": "fire", "name": "Red", "color": "#f00"}
+    assert hub.styles["leak"] == {"look": "water-leak", "acknowledge": True}
+    assert hub.styles["leak-red"] == {"look": "fire", "design": "water-leak", "acknowledge": True, "color": "#f00"}, "a pair"
+    assert [hub.alerts[k].get("style") for k in "abcde"] == ["leak-red", "flood", "corner", "warning", "corner"]
+    assert all("theme" not in a and "banner" not in a for a in hub.alerts.values())
+    assert hub.alerts["d"]["popup"] == "door", "a popup alert keeps its popup; its style is its look in the card"
+    client = await hass_ws_client(hass)
+
+    async def ws(**m):
+        await client.send_json_auto_id(m)
+        return await client.receive_json()
+
+    assert (await ws(type=f"{DOMAIN}/admin/style_save", name="corner-2", old_name="corner",
+                     style={"look": "doorbell", "position": "top-left", "bogus": 1}))["success"]
+    assert "corner" not in hub.styles and hub.styles["corner-2"] == {"look": "doorbell", "position": "top-left"}
+    assert hub.alerts["c"]["style"] == "corner-2" and hub.alerts["e"]["style"] == "corner-2", "renamed: its alerts follow"
+    assert (await ws(type=f"{DOMAIN}/admin/style_save", name="x", style={"position": "middle"}))["error"]["code"] == "invalid"
+    assert (await ws(type=f"{DOMAIN}/admin/style_save", name="red", style={}))["error"]["code"] == "name_taken"
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "K", "d", "tab", got.append))
+    await hass.services.async_call(DOMAIN, "show", {"style": "corner-2", "message": "Hi"}, blocking=True)
+    assert (got[-1]["theme"], got[-1]["position"]) == ("doorbell", "top-left")
+    assert (await ws(type=f"{DOMAIN}/admin/style_delete", name="corner-2"))["success"] and "corner-2" not in hub.styles

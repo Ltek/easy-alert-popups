@@ -755,7 +755,26 @@ def build_card() -> str:
             f"const ICE = {json.dumps(ice_svg(7))};\n" + CARD_JS)
 
 
+CORE = CARD_OUT.parent / "easy-alert-card.js"
+PY_META = CARD_OUT.parents[1] / "design_meta.py"
+START, END = "// @design-meta-start (made by tools/designs/make_preview.py)", "// @design-meta-end"
+
+
+def write_meta() -> None:
+    """The designs' names, families, icons, colours and priorities: in the card's core (styles need them before the
+    designs file loads) and for Home Assistant (an alert's category from its style)."""
+    import json
+    meta = {k: {x: v[x] for x in ("n", "f", "i", "c", "p") if x in v} for k, v in card_data()["designs"].items()}
+    core = CORE.read_text(encoding="utf-8")
+    a, b = core.index(START), core.index(END)
+    core = core[:a] + START + "\nconst _EAD_META = " + json.dumps(meta, ensure_ascii=False, separators=(",", ":")) + ";\n" + core[b:]
+    CORE.write_text(core, encoding="utf-8")
+    PY_META.write_text('"""The animated designs\' priorities (made by tools/designs/make_preview.py: edit that, not this)."""\n\n'
+                       "DESIGN_PRIORITY = " + json.dumps({k: v.get("p", "info") for k, v in meta.items()}, indent=0) + "\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
+    write_meta()
     OUT.write_text(build(), encoding="utf-8")
     print(f"{OUT} ({OUT.stat().st_size // 1024} KB, {len(D)} designs)")
     CARD_OUT.write_text(build_card(), encoding="utf-8")

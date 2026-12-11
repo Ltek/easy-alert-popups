@@ -16,7 +16,9 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
 from .const import DOMAIN, ISSUE_OLD_ACTION, OLD_DOMAIN
+from .design_meta import DESIGN_PRIORITY
 from .hub import Hub
+from .matcher import THEME_CATEGORY
 
 _LOGGER = logging.getLogger(__name__)
 _PRIORITIES = ["critical", "warning", "info", "low"]
@@ -42,6 +44,7 @@ SHOW_SCHEMA = vol.Schema(
     {
         vol.Optional("popup"): cv.string,
         vol.Optional("banner"): cv.string,
+        vol.Optional("style"): cv.string,  # a style (Easy Alerts & Popups page → Styles), or a preset's id
         vol.Optional("acknowledge"): cv.boolean,
         vol.Optional("design"): vol.All(cv.string, vol.Length(max=40)),
         vol.Optional("animate"): vol.In(["first", "always", "off"]),
@@ -193,14 +196,20 @@ def async_register(hass: HomeAssistant) -> None:
         hub = _hub(hass)
         d = dict(call.data)
         find = lambda lib, n: next((k for k in lib if k.casefold() == n.strip().casefold()), None)  # noqa: E731
-        if d.get("banner"):  # a banner from the library: its look, with the action's own settings (message) on top
-            name = d.pop("banner")
-            key = find(hub.banners, name)
-            if key is None:
-                names = ", ".join(sorted(hub.banners)) or "none yet"
-                raise ServiceValidationError(f'No banner named "{name}" (in the library: {names}). Make it on the '
-                                             "Easy Alerts & Popups page → Banners.")
-            d = {**SHOW_SCHEMA(dict(hub.banners[key])), **d}
+        if d.get("banner") or d.get("style"):  # a style: its look and banner settings, the action's own on top
+            name = d.pop("style", None) or d.pop("banner")
+            d.pop("banner", None)
+            key = find(hub.styles, name)
+            if key is not None:
+                d = {**SHOW_SCHEMA(hub.style_banner(key)), **d}
+            elif (bk := find(hub.banners, name)) is not None:  # a banner from before styles
+                d = {**SHOW_SCHEMA(dict(hub.banners[bk])), **d}
+            elif name.strip().lower() in THEME_CATEGORY or name.strip().lower() in DESIGN_PRIORITY:  # a preset
+                d.setdefault("theme", name.strip().lower())
+            else:
+                names = ", ".join(sorted(hub.styles)) or "none yet"
+                raise ServiceValidationError(f'No style named "{name}" (styles: {names}). Make it on the '
+                                             "Easy Alerts & Popups page → Styles.")
         if d.get("popup"):  # a popup defined in Settings: its saved settings, with the action's own on top
             name = d.pop("popup")
             key = find(hub.named, name)

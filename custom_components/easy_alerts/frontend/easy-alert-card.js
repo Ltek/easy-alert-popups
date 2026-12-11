@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.11.91
+// Version: v2026.12.11.92
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.11.91";
+const CARD_VERSION = "2026.12.11.92";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -93,6 +93,11 @@ _eacImportAlertTickerState(globalThis.localStorage);
     });
   } catch (_) {}
 })();
+
+// The animated designs, briefly (the designs themselves are in easy-alert-designs.js, loaded when first needed)
+// @design-meta-start (made by tools/designs/make_preview.py)
+const _EAD_META = {"soft":{"n":"Soft (no animation)","f":"Soft","p":"info"},"doorbell":{"n":"Doorbell","f":"Security","i":"mdi:bell-ring","c":"244,67,54","p":"critical"},"alarm":{"n":"Alarm","f":"Security","i":"mdi:alarm-light","c":"233,30,99","p":"critical"},"alarm-round":{"n":"Alarm (round)","f":"Security","i":"mdi:shield-alert","c":"244,67,54","p":"critical"},"alarm-panel":{"n":"Alarm panel","f":"Security","i":"mdi:shield-home","c":"76,175,80","p":"info"},"lock":{"n":"Lock","f":"Security","i":"mdi:lock-open-variant","c":"244,67,54","p":"warning"},"open-door":{"n":"Open door","f":"Security","i":"mdi:door-open","c":"255,152,0","p":"warning"},"garage-door":{"n":"Garage door","f":"Security","i":"mdi:garage-open","c":"255,152,0","p":"warning"},"garage-door-lift":{"n":"Garage door (lift)","f":"Security","i":"mdi:garage-alert","c":"255,193,7","p":"warning"},"motion":{"n":"Motion","f":"Security","i":"mdi:motion-sensor","c":"158,158,158","p":"info"},"motion-sensor":{"n":"Motion sensor","f":"Security","i":"mdi:radar","c":"244,67,54","p":"warning"},"motion-sensor-sweep":{"n":"Motion sensor (sweep)","f":"Security","i":"mdi:walk","c":"0,150,136","p":"info"},"vibration":{"n":"Vibration","f":"Security","i":"mdi:vibrate","c":"244,67,54","p":"warning"},"water-leak":{"n":"Water leak","f":"Security","i":"mdi:pipe-leak","c":"33,150,243","p":"critical"},"water-leak-flood":{"n":"Water leak (flood)","f":"Security","i":"mdi:water-alert","c":"33,150,243","p":"critical"},"mailbox":{"n":"Mailbox","f":"Security","i":"mdi:mailbox-up","c":"255,152,0","p":"info"},"smart-plug":{"n":"Smart plug","f":"Power and devices","i":"mdi:power-plug","c":"76,175,80","p":"info"},"smart-plug-pulse":{"n":"Smart plug (pulse)","f":"Power and devices","i":"mdi:power-socket-eu","c":"76,175,80","p":"info"},"plug":{"n":"Plug","f":"Power and devices","i":"mdi:power-socket-eu","c":"139,195,74","p":"info"},"charger":{"n":"Charger","f":"Power and devices","i":"mdi:ev-station","c":"76,175,80","p":"info"},"solar-panels":{"n":"Solar panels","f":"Power and devices","i":"mdi:solar-power-variant","c":"255,193,7","p":"info"},"fan":{"n":"Fan","f":"Power and devices","i":"mdi:fan","c":"33,150,243","p":"info"},"fan-turbo":{"n":"Fan (turbo)","f":"Power and devices","i":"mdi:fan","c":"0,188,212","p":"info"},"fan-breeze":{"n":"Fan (breeze)","f":"Power and devices","i":"mdi:ceiling-fan","c":"0,150,136","p":"info"},"heater":{"n":"Heater","f":"Power and devices","i":"mdi:heat-wave","c":"255,87,34","p":"info"},"heater-radiant":{"n":"Heater (radiant)","f":"Power and devices","i":"mdi:radiator","c":"255,193,7","p":"info"},"fireplace":{"n":"Fireplace","f":"Power and devices","i":"mdi:fire","c":"255,87,34","p":"info"},"lamp":{"n":"Lamp","f":"Power and devices","i":"mdi:lamp","c":"255,235,59","p":"info"},"lamp-sweep":{"n":"Lamp (sweep)","f":"Power and devices","i":"mdi:floor-lamp","c":"255,193,7","p":"info"},"led-strip":{"n":"LED strip","f":"Power and devices","i":"mdi:led-strip-variant","c":"33,150,243","p":"info"},"rgb-lights":{"n":"RGB lights","f":"Power and devices","i":"mdi:led-on","c":"156,39,176","p":"info"},"projector":{"n":"Projector","f":"Power and devices","i":"mdi:projector","c":"156,39,176","p":"info"},"tv":{"n":"TV","f":"Power and devices","i":"mdi:television","c":"33,150,243","p":"info"},"tv-scan":{"n":"TV (scan)","f":"Power and devices","i":"mdi:television-play","c":"0,188,212","p":"info"},"speaker":{"n":"Speaker","f":"Power and devices","i":"mdi:speaker","c":"156,39,176","p":"info"},"router":{"n":"Router","f":"Power and devices","i":"mdi:router-wireless","c":"33,150,243","p":"warning"},"console":{"n":"Console","f":"Power and devices","i":"mdi:controller","c":"156,39,176","p":"info"},"game-handheld":{"n":"Game handheld","f":"Power and devices","i":"mdi:nintendo-switch","c":"244,67,54","p":"info"},"gaming-pc":{"n":"Gaming PC","f":"Power and devices","i":"mdi:desktop-tower","c":"233,30,99","p":"info"},"pc":{"n":"PC","f":"Power and devices","i":"mdi:desktop-classic","c":"33,150,243","p":"info"},"home-server":{"n":"Home server","f":"Power and devices","i":"mdi:server-network","c":"76,175,80","p":"info"},"led-clock":{"n":"LED clock","f":"Power and devices","i":"mdi:clock-digital","c":"0,188,212","p":"info"},"washing-machine":{"n":"Washing machine","f":"Appliances","i":"mdi:washing-machine","c":"33,150,243","p":"info"},"washing-machine-bubbles":{"n":"Washing machine (bubbles)","f":"Appliances","i":"mdi:washing-machine","c":"0,188,212","p":"info"},"washing-machine-spin":{"n":"Washing machine (spin)","f":"Appliances","i":"mdi:washing-machine","c":"33,150,243","p":"info"},"dishwasher":{"n":"Dishwasher","f":"Appliances","i":"mdi:dishwasher","c":"0,150,136","p":"info"},"kettle":{"n":"Kettle","f":"Appliances","i":"mdi:kettle-steam","c":"121,85,72","p":"info"},"fridge":{"n":"Fridge","f":"Appliances","i":"mdi:fridge-industrial","c":"0,188,212","p":"warning"},"fridge-frosted":{"n":"Fridge (frosted)","f":"Appliances","i":"mdi:fridge-industrial-alert","c":"3,169,244","p":"warning"},"vacuum":{"n":"Vacuum","f":"Appliances","i":"mdi:robot-vacuum","c":"33,150,243","p":"info"},"3d-printer":{"n":"3D printer","f":"Appliances","i":"mdi:printer-3d-nozzle","c":"156,39,176","p":"info"},"3d-printer-layers":{"n":"3D printer (layers)","f":"Appliances","i":"mdi:printer-3d","c":"156,39,176","p":"info"},"printer":{"n":"Printer","f":"Appliances","i":"mdi:printer","c":"255,193,7","p":"info"},"printer-ink-colours":{"n":"Printer ink (colours)","f":"Appliances","i":"mdi:printer-alert","c":"233,30,99","p":"warning"},"printer-ink-drops":{"n":"Printer ink (drops)","f":"Appliances","i":"mdi:water","c":"156,39,176","p":"warning"},"printer-ink-black":{"n":"Printer ink (black)","f":"Appliances","i":"mdi:printer","c":"96,108,120","p":"warning"},"water-pump":{"n":"Water pump","f":"Appliances","i":"mdi:pump","c":"33,150,243","p":"info"},"sprinkler":{"n":"Sprinkler","f":"Appliances","i":"mdi:sprinkler-variant","c":"33,150,243","p":"info"},"sprinkler-corner":{"n":"Sprinkler (corner)","f":"Appliances","i":"mdi:sprinkler","c":"0,150,136","p":"info"},"air-purifier":{"n":"Air purifier","f":"Appliances","i":"mdi:air-purifier","c":"3,169,244","p":"info"},"roller-shade":{"n":"Roller shade","f":"Appliances","i":"mdi:roller-shade","c":"255,193,7","p":"info"},"curtains":{"n":"Curtains","f":"Appliances","i":"mdi:curtains","c":"156,39,176","p":"info"},"temperature-c":{"n":"Temperature (°C)","f":"Levels","i":"mdi:thermometer","c":null,"p":"warning"},"temperature-f":{"n":"Temperature (°F)","f":"Levels","i":"mdi:thermometer","c":null,"p":"warning"},"humidity":{"n":"Humidity","f":"Levels","i":"mdi:water-percent","c":null,"p":"critical"},"air-quality-home":{"n":"Air quality (home)","f":"Levels","i":"mdi:air-filter","c":null,"p":"warning"},"air-quality-eu":{"n":"Air quality (EU)","f":"Levels","i":"mdi:air-filter","c":null,"p":"warning"},"air-quality-us":{"n":"Air quality (US)","f":"Levels","i":"mdi:air-filter","c":null,"p":"info"},"co2":{"n":"CO₂","f":"Levels","i":"mdi:molecule-co2","c":null,"p":"warning"},"voc":{"n":"VOC","f":"Levels","i":"mdi:air-filter","c":null,"p":"warning"},"pressure":{"n":"Pressure","f":"Levels","i":"mdi:gauge","c":null,"p":"info"},"light-lux":{"n":"Light (lux)","f":"Levels","i":"mdi:brightness-5","c":null,"p":"info"},"pollen-grass":{"n":"Pollen: grass","f":"Levels","i":"mdi:grass","c":null,"p":"warning"},"pollen-trees":{"n":"Pollen: trees","f":"Levels","i":"mdi:forest","c":null,"p":"info"},"pollen-weeds":{"n":"Pollen: weeds","f":"Levels","i":"mdi:flower-pollen","c":null,"p":"info"},"water-boiler-c":{"n":"Water boiler (°C)","f":"Levels","i":"mdi:water-boiler","c":null,"p":"critical"},"water-boiler-f":{"n":"Water boiler (°F)","f":"Levels","i":"mdi:water-boiler","c":null,"p":"critical"},"water-tank":{"n":"Water tank","f":"Levels","i":"mdi:water","c":"33,150,243","p":"warning"},"fuel-tank":{"n":"Fuel tank","f":"Levels","i":"mdi:barrel","c":"255,193,7","p":"warning"}};
+// @design-meta-end
 
 // ---------------------------------------------------------------------------
 // Theme metadata — drives default icons and category labels
@@ -172,6 +177,53 @@ const THEME_META = {
   // --- Music ---
   music:        { icon: "🎵", category: "info",     color: "#e040fb", bg: "linear-gradient(135deg,#1a001a,#2e0033)" },
 };
+
+// ---------------------------------------------------------------------------
+// Styles (2026.12.11): a style is the whole look of an alert, in Easy Alert Card and as a banner, plus how its
+// banner behaves. look: a classic theme (THEME_META) or an animated design (_EAD_META); a style may add colours,
+// icon and sizes (as custom themes did), its design for banners, animate / flow, and the banner settings (place,
+// size, timing, acknowledge, tap). Presets are the classic themes and the designs themselves, by their id.
+// ---------------------------------------------------------------------------
+// The classic themes with a matching animated design: their banners use it
+const THEME_DESIGN = { flood: "water-leak-flood", leak: "water-leak", water: "water-leak", door: "open-door", lock: "lock",
+  motion: "motion", intruder: "motion", alarm: "alarm", temperature: "temperature-c", smoke: "alarm-round",
+  music: "speaker", update: "router", light: "lamp", power: "smart-plug", radar: "motion-sensor-sweep", wind: "fan-breeze" };
+// A design's card look: the classic theme of its priority, with the design's icon and colour
+const _DESIGN_BASE = { critical: "emergency", warning: "warning", info: "info", low: "minimal", ok: "success" };
+const _STYLE_BANNER_KEYS = ["message", "title", "icon", "badge", "image", "priority", "duration", "position", "margin",
+  "width", "scale", "dismissible", "tap", "animate", "flow", "acknowledge"];
+const _rgbHex = (c) => { const p = String(c || "").split(",").map(Number); return p.length === 3 && p.every(Number.isFinite) ? "#" + p.map((x) => x.toString(16).padStart(2, "0")).join("") : ""; };
+/** A preset style (a classic theme or a design, by id), or null. */
+function _stylePreset(id) { return THEME_META[id] || _EAD_META[id] ? { look: id, preset: true } : null; }
+/** The classic theme a style's card look is drawn with. */
+function _styleBase(s) {
+  const look = s?.look || "info";
+  return THEME_META[look] ? look : _EAD_META[look] ? (_DESIGN_BASE[_EAD_META[look].p] || "info") : "info";
+}
+/** The design a style's banner is drawn with (none: the classic gradient). */
+function _styleDesign(s) {
+  if (!s) return "";
+  if (s.design) return s.design;
+  return THEME_DESIGN[s.look] || (_EAD_META[s.look] ? s.look : "");
+}
+/** A style as a custom theme (for the card): { base, name, …its look }. */
+function _styleTheme(s) {
+  const d = _EAD_META[s?.look];
+  const out = { base: _styleBase(s), ...(d && !THEME_META[s.look] ? { icon: d.i, color: _rgbHex(d.c) } : {}) };
+  for (const k of [..._ATC_THEME_ALERT_KEYS, ..._ATC_THEME_LAYOUT_KEYS]) // (defined below; read when called)
+    if (s?.[k] !== undefined) out[k] = s[k];
+  if (s?.name) out.name = s.name;
+  return out;
+}
+/** A style as a library banner: { design, theme, …its banner settings }. */
+function _styleBanner(s) {
+  const out = { theme: _styleBase(s) };
+  const d = _styleDesign(s);
+  if (d) out.design = d;
+  for (const k of _STYLE_BANNER_KEYS) if (s?.[k] !== undefined && s[k] !== "") out[k] = s[k];
+  if (!s?.priority) { const p = _EAD_META[s?.look]?.p || THEME_META[s?.look]?.category; if (["critical", "warning", "info", "low"].includes(p)) out.priority = p; }
+  return out;
+}
 
 // Priority (separate from the theme, which sets only the look): critical, warning, info or low. It decides the
 // badge, the sound, the spoken prefix, the overlay max-age and which popup gives way. No priority = the theme's
@@ -2397,6 +2449,15 @@ globalThis.__easyAlertShared = Object.freeze({
   loadDesigns: () => _ATC_OVERLAY.loadDesigns(),
   designs: () => _ATC_OVERLAY.designs(),
   themes: () => Object.entries(THEME_META).map(([id, m]) => ({ id, ...m })),
+  // Styles: the user's (by name), and the presets (every classic theme and every design, by id)
+  styles: () => _ATC_OVERLAY.styles(),
+  style: (n) => _ATC_OVERLAY.style(n),
+  presetStyles: () => [
+    ...Object.entries(THEME_META).map(([id, m]) => ({ id, name: id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), family: "Classic", icon: m.icon, category: m.category, design: THEME_DESIGN[id] || "" })),
+    ...Object.entries(_EAD_META).filter(([id]) => !THEME_META[id]).map(([id, d]) => ({ id, name: d.n, family: d.f, icon: d.i, category: d.p, design: id })),
+  ],
+  styleBanner: (st) => _styleBanner(st),
+  styleTheme: (st) => _styleTheme(st),
   // The alerts and targets kept by Easy Alerts & Popups (a card shows its screen's targets, or target: <card id>)
   feed: (cfg) => _ATC_OVERLAY.feed(cfg),
   targets: () => _ATC_OVERLAY.targets(),
@@ -3778,6 +3839,14 @@ const _ATC_OVERLAY = (() => {
   let _eapLib = null;
   // The banner library (Easy Alerts & Popups page → Banners): an alert's banner: <name>, or the card's overlay_banner
   let _eapBanners = null;
+  let _eapStyles = {};    // the user's styles (Easy Alerts & Popups page → Styles): name → style
+  let _eapOldBanners = {}; // banners sent the old way (a hello's banners), still honoured
+  /** A style by name: the user's, else a preset (a classic theme or a design). */
+  const _styleGet = (n) => (n && (_eapStyles[n] || _stylePreset(n))) || null;
+  function _eapBannersSync() {
+    _eapBanners = { ..._eapOldBanners };
+    for (const [n, st] of Object.entries(_eapStyles)) _eapBanners[n] = _styleBanner(st);
+  }
   let _eapNamed = null; // the popups defined on the Easy Alerts & Popups page (what they show), for alerts' "Show as"
   // The animated designs (easy-alert-designs.js): loaded the first time a banner with a design is shown
   let _ead = null, _eadP = null;
@@ -3811,7 +3880,9 @@ const _ATC_OVERLAY = (() => {
       return { cfg: { ...cfg, __eacAlertPopup: { ..._eapNamed[pn], popup_id: `alert:${pn}:${key}`.slice(0, 64) } }, theme: a?.theme, icon, badge, cat };
     }
     const n = String(a?.banner || cfg?.overlay_banner || "").trim().toLowerCase();
-    const b = n && _eapBanners ? _eapBanners[n] : null;
+    // its banner style; else, for a theme with an animated design (or a design), that look (a theme is the whole look)
+    const b = n ? (_eapBanners?.[n] || (_stylePreset(n) ? _styleBanner(_stylePreset(n)) : null))
+      : (a?.theme && (THEME_DESIGN[a.theme] || (_EAD_META[a.theme] && !THEME_META[a.theme])) ? _styleBanner({ look: a.theme }) : null);
     if (!b) return { cfg, theme: a?.theme, icon, badge, cat };
     const c = { ...cfg };
     if (b.position) c.overlay_position = b.position;
@@ -3850,12 +3921,25 @@ const _ATC_OVERLAY = (() => {
   // shows as banners and popups, on whatever view is open. Those are one watcher registration, "srv:here", with no
   // card behind it (each alert once, however many targets reach it).
   let _eapHere = { targets: [], banners: [] };
-  const _libAlert = (a) => ({ ...a, _srv: { i: a.id } });
+  /** An alert from the library, as a card shows it: its style is its theme (look in the card) and, when it shows as
+   *  a banner, its banner style. */
+  const _libAlert = (a, themes) => {
+    const out = { ...a, _srv: { i: a.id } };
+    const st = a.style ? _styleGet(a.style) : null;
+    if (st) {
+      if (_eapStyles[a.style] || !THEME_META[a.style]) themes[a.style] = _styleTheme(st);
+      out.theme = a.style;
+      if (!a.popup && a.overlay !== false) out.banner = a.style;
+    }
+    return out;
+  };
   function _libConfig(card, ids) {
     const lib = _eapLib || {};
     const by = new Map((lib.alerts || []).map((a) => [a.id, a]));
-    const alerts = ids.map((i) => by.get(i)).filter(Boolean).map(_libAlert);
-    return { ...(card || {}), alerts, rule_sets: lib.rule_sets || [], custom_themes: lib.themes || {} };
+    const themes = { ...(lib.themes || {}) };
+    const alerts = ids.map((i) => by.get(i)).filter(Boolean).map((a) => _libAlert(a, themes));
+    if (card?.clear_style && _styleGet(card.clear_style)) { themes[card.clear_style] = _styleTheme(_styleGet(card.clear_style)); }
+    return { ...(card || {}), alerts, rule_sets: lib.rule_sets || [], custom_themes: themes };
   }
   function _srvRegsSync() {
     const id = "srv:here";
@@ -3917,7 +4001,10 @@ const _ATC_OVERLAY = (() => {
     return false;
   }
   function _eapSetLib(lib, here) {
-    _eapLib = lib && typeof lib === "object" ? { alerts: lib.alerts || [], targets: lib.targets || {}, rule_sets: lib.rule_sets || [], themes: lib.themes || {} } : null;
+    _eapLib = lib && typeof lib === "object" ? { alerts: lib.alerts || [], targets: lib.targets || {}, rule_sets: lib.rule_sets || [], themes: lib.themes || {}, styles: lib.styles || {} } : null;
+    _eapStyles = _eapLib?.styles || {};
+    _eapBannersSync();
+    try { window.dispatchEvent(new CustomEvent("eac-banners")); } catch (_) {}
     if (here && typeof here === "object") _eapHere = { targets: here.targets || [], banners: here.banners || [] };
     try { _srvRegsSync(); } catch (_) {}
     try { window.dispatchEvent(new CustomEvent("eac-profiles")); } catch (_) {}
@@ -3937,7 +4024,8 @@ const _ATC_OVERLAY = (() => {
         _atcServerSet(m.matches || {}, true, null, m.notifications || {});
         _eapSetLib(m.library || {}, m.here || {});
         if (m.ack) _ackCfg = { ..._ackCfg, ...m.ack };
-        _eapBanners = m.banners && typeof m.banners === "object" ? m.banners : {};
+        _eapOldBanners = m.banners && typeof m.banners === "object" ? m.banners : {};
+        _eapBannersSync();
         _eapNamed = m.named && typeof m.named === "object" ? m.named : {};
         if (Array.isArray(m.acks)) _ackSync(m.acks);
         _eapNewerCard(m.card_version);
@@ -3950,7 +4038,7 @@ const _ATC_OVERLAY = (() => {
       if (m?.type === "matches") { _atcServerSet(m.matches, m.full, m.gone, m.notifications); try { _tick(); } catch (_) {} return; }
       if (m?.type === "named") { _eapNamed = m.named || {}; try { window.dispatchEvent(new CustomEvent("eac-banners")); } catch (_) {} return; }
       if (m?.type === "ack_settings") { _ackCfg = { ..._ackCfg, cycle: m.cycle ?? _ackCfg.cycle, cue: m.cue ?? _ackCfg.cue }; if (_ackShowing) _ackRender(); return; }
-      if (m?.type === "banners") { _eapBanners = m.banners || {}; try { window.dispatchEvent(new CustomEvent("eac-banners")); } catch (_) {} return; }
+      if (m?.type === "banners") { _eapOldBanners = m.banners || {}; _eapBannersSync(); try { window.dispatchEvent(new CustomEvent("eac-banners")); } catch (_) {} return; }
       if (m?.type === "sync" && m.data?.action === "shown") { // a notification shown on another screen
         if (m.data.key && !_ovShownElsewhere.has(m.data.key)) _ovShownElsewhere.set(m.data.key, Date.now());
         while (_ovShownElsewhere.size > 500) _ovShownElsewhere.delete(_ovShownElsewhere.keys().next().value);
@@ -4066,6 +4154,13 @@ const _ATC_OVERLAY = (() => {
     // A message from Easy Alerts & Popups is one per action call, so it always shows (an open popup that's the
     // same just starts its time over).
     if (!fromIntegration && _isDupe("push:" + JSON.stringify(d))) return;
+    // style: <name> (the user's or a preset): its banner settings under the action's own; a theme with an animated
+    // design (or a design's id as the theme) draws that design
+    if (d.style && _styleGet(String(d.style))) {
+      const sb = _styleBanner(_styleGet(String(d.style)));
+      for (const [k, v] of Object.entries(sb)) if (d[k] === undefined) d[k] = v;
+    }
+    if (d.theme && !d.design && (THEME_DESIGN[d.theme] || (_EAD_META[d.theme] && !THEME_META[d.theme]))) d.design = THEME_DESIGN[d.theme] || d.theme;
     const base = {
       __eacPush: true,
       ...(d.popup_id ? { __eapId: String(d.popup_id) } : {}),
@@ -4126,6 +4221,8 @@ const _ATC_OVERLAY = (() => {
   function _bannerElement(d, hass) {
     _ensureStyle();
     hass = hass || _getHass();
+    if (d.style && _styleGet(String(d.style))) d = { ..._styleBanner(_styleGet(String(d.style))), ...d };
+    if (d.theme && !d.design && (THEME_DESIGN[d.theme] || (_EAD_META[d.theme] && !THEME_META[d.theme]))) d = { ...d, design: THEME_DESIGN[d.theme] || d.theme };
     const meta = THEME_META[d.theme] || {};
     const cat = _atcPrioWord(d.priority) || meta.category || "info";
     const tLang = T[(hass?.language || "en").split("-")[0]] || T.en;
@@ -4822,6 +4919,8 @@ const _ATC_OVERLAY = (() => {
     libraryKnown: () => _eapLib !== null,
     popups: () => Object.keys(_eapNamed || {}).sort(),
     banners: () => Object.keys(_eapBanners || {}).sort(),
+    styles: () => Object.keys(_eapStyles).sort(),
+    style: (n) => { const st = _styleGet(String(n || "").trim()); return st ? { ...st } : null; },
     banner: (n) => { const b = _eapBanners?.[String(n || "").trim().toLowerCase()]; return b ? { ...b } : null; },
     /** Send a snooze / dismiss through Easy Alerts & Popups; false when it isn't there (use the event). */
     syncSend: (data) => { if (!_eapOn || !_eapConn) return false; _eapSend({ type: `${_eapPfx}/sync`, data }); return true; },

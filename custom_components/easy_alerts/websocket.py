@@ -61,7 +61,7 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     send({"type": "hello", "enabled": hub.enabled, "version": VERSION, "card_version": hub.card_version,
           "device_label": hub.label(msg["device_id"]), "shapes": hub.shapes, "sync": hub.sync, "library": hub.library(),
           "here": hub.here(screen),
-          "banners": hub.banners, "acks": hub.acks_for(screen), "ack": hub.ack_settings(msg["device_id"]),
+          "acks": hub.acks_for(screen), "ack": hub.ack_settings(msg["device_id"]),
           "named": hub.named_for_screens(), "matches": hub.matcher.results if hub.matcher else {},
           "notifications": hub.matcher.notifications if hub.matcher else {}, "actions": bool(hub.matcher),
           "history": hub.history, "latched": hub.latched, "triggers": hub.triggers})

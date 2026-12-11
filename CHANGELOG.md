@@ -1,5 +1,16 @@
 # Changelog
 
+## v2026.12.11.29
+
+- **Styles replace themes and banner styles.** A style is an alert's whole look, the same in Easy Alert Card and as a banner, plus how its banner behaves (place, width, size, how long it stays, until acknowledged, tap). Its look is one of the 64 classic looks or one of the 79 animated designs; a classic look with a matching design uses it for its banners (flood, leak, water, door, lock, motion, intruder, alarm, temperature, smoke, music, update, light, power, radar, wind), and a style can pick another. A design shown in a card is a simple version: its icon and colour.
+  - One **Styles** tab replaces the Banners and Themes tabs: My styles above the presets (one family at a time: Classic, Soft, Security, Power and devices, Appliances, Levels). A preset can be used as it is; **Copy to my styles** makes a copy to change. The editor previews it as a banner and in the card.
+  - Each alert picks one style (Alerts tab, next to Show as); a popup alert's style is its look in a card.
+  - Automations: `style: <name>` (yours, or a preset's id). `banner:`, `theme:` and `design:` still work; a theme with a matching design now draws that design as a banner.
+  - Moved over by themselves: custom themes and banner styles became styles with the same names; an alert whose theme and banner style didn't match got a style made from the pair (the theme for the card, the banner's design and settings for the banner), so nothing looks different. The old themes and banners are kept in storage.
+  - A style keeps every look setting a custom theme had; the page edits the main ones (icon, colours, badge, picture, size).
+- Screenshots: the Styles, Alerts and Targets tabs.
+- Easy Alert Card's docs: how a card shows its screen's alerts.
+
 ## v2026.12.11.28
 
 - **Alerts and Targets replace profiles.** One **Alerts** tab holds every alert (condition, message, Show as), each with **groups** (labels). A **Targets** tab says who sees which alerts: everyone, logins, devices, or cards with a card ID; whole groups and / or single alerts; whether they also show as banners and popups on those screens; and how that target's cards look.

@@ -13,6 +13,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 
+from .design_meta import DESIGN_PRIORITY
 from .const import SHOWN_KEEP_DAYS, SHOWN_MAX, ACTIVITY_KEPT, DEVICE_KEEP_DAYS, MAX_DEVICES, MAX_SHAPES, OLD_STORE_KEY, STORE_KEY, STORE_VERSION
 
 
@@ -33,6 +34,9 @@ LOOK_KEYS = {"overlay_position": "position", "overlay_edge_offset": "margin", "o
              "overlay_scale": "scale", "overlay_duration": "duration", "overlay_dismissible": "dismissible"}
 
 
+# A style's banner settings (an action's fields)
+STYLE_BANNER_KEYS = ("message", "title", "icon", "badge", "image", "priority", "duration", "position", "margin", "width",
+                     "scale", "dismissible", "tap", "animate", "flow", "acknowledge")
 # A profile's / card's settings that aren't the card's own look: they move onto its alerts or into the libraries
 VOICE_KEYS = ("tts_entity", "tts_engine", "tts_notify_service", "tts_notify_type", "tts_language")
 CARD_NOT_KEPT = {"alerts", "includes", "show_on", "rule_sets", "custom_themes", "overlay_banner", "overlay_mode", "type",
@@ -72,6 +76,8 @@ class Hub:
     targets: dict[str, dict[str, Any]] = field(default_factory=dict)  # name → who, which alerts, banners, card settings
     legacy_profiles: dict[str, dict[str, Any]] = field(default_factory=dict)  # profiles before they became targets
     own_sigs: dict[str, str] = field(default_factory=dict, repr=False)  # while importing: a card's alert → its id
+    styles: dict[str, dict[str, Any]] = field(default_factory=dict)  # name → style: its look and its banner settings
+    styles_on: bool = False  # themes and banners have moved into styles (what an import brings moves too)
     banners: dict[str, dict[str, Any]] = field(default_factory=dict)  # the banner library: name → banner settings
     acks: dict[str, dict[str, Any]] = field(default_factory=dict)  # banners waiting to be acknowledged: id → message
     matcher: Any = None  # matcher.Matcher: the profiles' alert rules, checked here
@@ -116,6 +122,7 @@ class Hub:
         self.alerts = {str(k): dict(v) for k, v in (data.get("alerts") or {}).items() if isinstance(v, dict)}
         self.targets = {str(k): dict(v) for k, v in (data.get("targets") or {}).items() if isinstance(v, dict)}
         self.legacy_profiles = {str(k): dict(v) for k, v in (data.get("legacy_profiles") or {}).items() if isinstance(v, dict)}
+        self.styles = {str(k): dict(v) for k, v in (data.get("styles") or {}).items() if isinstance(v, dict)}
         # history, latches and snapshots: kept per profile before (all of them now, entries with their alert's id)
         h, la, tr = data.get("history"), data.get("latched"), data.get("triggers")
         self.history = sorted((e for v in h.values() if isinstance(v, list) for e in v if isinstance(e, dict)),
@@ -144,6 +151,10 @@ class Hub:
                 self.import_profile(k, pr, [i for i in incs(k, {k}) if i != k])
             self.legacy_profiles = profiles
             self._save(1)
+        # Custom themes and banner styles become styles (one look per alert, in the card and as a banner), once
+        if not data.get("styles_moved"):
+            self._to_styles()
+        self.styles_on = True
         self.activity = deque((a for a in data.get("activity") or [] if isinstance(a, dict)), maxlen=ACTIVITY_KEPT)
         sy = data.get("sync") or {}
         self.sync = {"snooze": {k: v for k, v in (sy.get("snooze") or {}).items() if float(v) > now * 1000},
@@ -158,6 +169,7 @@ class Hub:
                 lambda: {"devices": self.devices, "shapes": self.shapes, "snoozed": self.snoozed, "named": self.named,
                          "sync": self.sync, "settings": self.settings, "activity": list(self.activity),
                          "alerts": self.alerts, "targets": self.targets, "legacy_profiles": self.legacy_profiles,
+                         "styles": self.styles, "styles_moved": True,
                          "banners": self.banners, "banners_moved": True,
                          "acks": self.acks, "rule_sets": self.rule_sets, "themes": self.themes,
                          "history": self.history, "latched": self.latched,
@@ -393,7 +405,6 @@ class Hub:
         while bname in self.banners:
             bname, n = f"{name}-{n}", n + 1
         self.banners[bname] = look
-        self.send({"type": "banners", "banners": self.banners}, [], [])
         return {**{k: v for k, v in conf.items() if k not in LOOK_KEYS}, "overlay_banner": bname}
 
     def _to_libraries(self, name: str, conf: dict[str, Any], clash: str) -> dict[str, Any]:
@@ -443,12 +454,89 @@ class Hub:
         return conf
 
     def _uses(self, kind: str, rid: str, but: str | None = None) -> list[str]:
-        """The alerts (their names) that use a rule set / theme."""
+        """The alerts (their names) that use a rule set / theme / style."""
         out = []
         for aid, a in self.alerts.items():
-            if (kind == "rule_set" and str(a.get("rule_set")) == rid) or (kind == "theme" and a.get("theme") == rid):
+            if (kind == "rule_set" and str(a.get("rule_set")) == rid) or (kind == "theme" and a.get("theme") == rid) \
+                    or (kind == "style" and a.get("style") == rid):
                 out.append(str(a.get("name") or aid))
         return out
+
+    # ── Styles ────────────────────────────────────────────────────────────────────────────────────────────────────
+    def _to_styles(self, themes: set[str] | None = None, banners: set[str] | None = None, alerts: set[str] | None = None) -> None:
+        """Custom themes → styles (their look); banner styles → styles (look: their design, or their theme with the
+        design kept); each alert's theme + banner style → one style (a pair that differs gets a style of its own,
+        named banner-theme: the theme for the card, the banner's design and settings for the banner), so nothing
+        looks different. Themes and banners are kept as they were (old cards and automations still name them)."""
+        st = self.styles
+        before, changed = json.dumps(st, sort_keys=True), False
+        for tid, t in self.themes.items():
+            if themes is None or tid in themes:
+                st.setdefault(tid, {"look": t.get("base") or "info", **{k: v for k, v in t.items() if k != "base"}})
+        bmap: dict[str, str] = {bn: bn for bn in self.banners if bn in st}
+        for bn, b in self.banners.items():
+            if banners is not None and bn not in banners:
+                continue
+            s = {k: v for k, v in b.items() if k not in ("design", "theme")}
+            if b.get("design") and b.get("theme"):
+                s.update(look=b["theme"], design=b["design"])
+            else:
+                s["look"] = b.get("design") or b.get("theme") or "info"
+            name, n = bn, 2
+            while name in st and st[name] != s:
+                name, n = f"{bn}-banner{'' if n == 2 else n}", n + 1
+            st[name] = s
+            bmap[bn] = name
+        for aid, a in self.alerts.items():
+            if (alerts is not None and aid not in alerts) or a.get("style"):
+                continue
+            t, b = a.get("theme"), a.get("banner")
+            style = None
+            if b in bmap and not a.get("popup") and a.get("overlay") is not False:
+                sb = st[bmap[b]]
+                look_t = (self.themes.get(t) or {}).get("base") or t if t else None
+                if not t or t == bmap[b] or look_t == sb.get("look"):
+                    style = bmap[b]
+                else:
+                    style = f"{bmap[b]}-{t}"
+                    if style not in st:
+                        design = sb.get("design") or (sb.get("look") if sb.get("look") in DESIGN_PRIORITY else None)
+                        st[style] = {**sb, "look": look_t, **({"design": design} if design else {}),
+                                     **{k: v for k, v in (self.themes.get(t) or {}).items() if k not in ("base", "name")}}
+            elif t:
+                style = t
+            if style:
+                a["style"] = style
+                a.pop("theme", None)
+                a.pop("banner", None)
+                changed = True
+        if changed or json.dumps(st, sort_keys=True) != before:
+            self._save(1)
+
+    def style_banner(self, name: str) -> dict[str, Any] | None:
+        """A user style as an action's banner settings (screens draw its look), or None."""
+        s = self.styles.get(name)
+        if s is None:
+            return None
+        out = {k: v for k, v in s.items() if k in STYLE_BANNER_KEYS}
+        out["theme"] = s.get("look") or "info"
+        if s.get("design"):
+            out["design"] = s["design"]
+        return out
+
+    @callback
+    def set_style(self, name: str, conf: dict[str, Any] | None, old_name: str | None = None) -> None:
+        """Add, change (conf) or delete (None) a style; renamed: the alerts using it follow."""
+        if old_name and old_name != name:
+            self.styles.pop(old_name, None)
+            for a in self.alerts.values():
+                if a.get("style") == old_name:
+                    a["style"] = name
+        if conf is None:
+            self.styles.pop(name, None)
+        else:
+            self.styles[name] = {k: v for k, v in conf.items() if v not in (None, "", [], {})}
+        self._changed()
 
     def _new_id(self, a: dict[str, Any], taken: set[str] | None = None) -> str:
         """A readable id for a new alert, from its name (or message, or entity): kitchen_leak, kitchen_leak_2…"""
@@ -489,6 +577,7 @@ class Hub:
         library (group = name) and a target named after it, whose card ID is the name, so `profile: <name>` and
         `target: <name>` cards show it. Its banner, voice and push defaults move onto its alerts. The target's name."""
         conf = {k: v for k, v in conf.items() if k not in ("type", "profile", "target")}
+        themes0, banners0, alerts0 = set(self.themes), set(self.banners), set(self.alerts)
         conf = self._look_to_library(name, self._to_libraries(name, conf, "rename"))
         so = _show_on_from(conf)
         ob = conf.get("overlay_banner")
@@ -520,6 +609,8 @@ class Hub:
             "everyone": so["screens"] == "all", "users": so.get("users") or [], "devices": so.get("devices") or [],
             "cards": [name], "groups": [name, *(includes or [])], "banners": so["screens"] != "none",
             "card": {k: v for k, v in conf.items() if k not in CARD_NOT_KEPT}})
+        if self.styles_on:  # after styles came in: what this brought becomes styles too
+            self._to_styles(set(self.themes) - themes0, set(self.banners) - banners0, set(self.alerts) - alerts0)
         return tname
 
     def _clean_target(self, t: dict[str, Any]) -> dict[str, Any]:
@@ -558,7 +649,7 @@ class Hub:
         """The alerts, targets and libraries, as screens and cards need them."""
         return {"alerts": [{**a, "id": k} for k, a in self.alerts.items()],
                 "targets": {n: {**t, "ids": self.target_ids(t)} for n, t in self.targets.items()},
-                "rule_sets": [dict(r) for r in self.rule_sets], "themes": dict(self.themes)}
+                "rule_sets": [dict(r) for r in self.rule_sets], "themes": dict(self.themes), "styles": dict(self.styles)}
 
     @callback
     def send_library(self) -> None:

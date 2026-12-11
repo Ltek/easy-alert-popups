@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.11.28
+// Version: v2026.12.11.29
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -115,7 +115,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
     // A link from a card's editor: ?tab=targets&target=<name> (an old ?tab=profiles link opens Targets)
     try {
       const q = new URLSearchParams(location.search);
-      if (q.get("tab")) { this._tab = q.get("tab") === "profiles" ? "targets" : q.get("tab"); this._render(); }
+      const TAB = { profiles: "targets", themes: "banners", styles: "banners" };
+      if (q.get("tab")) { this._tab = TAB[q.get("tab")] || q.get("tab"); this._render(); }
       const tn = q.get("target") || q.get("profile");
       if (this._tab === "targets" && tn && this._state?.targets?.[tn]) this._openTarget(tn, this._state.targets[tn]);
     } catch (_) {}
@@ -198,7 +199,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       <a class="issue" href="https://github.com/Ltek/easy-alert-popups/issues" target="_blank" rel="noopener">🐛 Report an issue</a>
       ${this._state?.version ? `<span class="ver">v${esc(this._state.version)}</span>` : ""}</div>`;
     const st = this._state;
-    const tabs = [["popups", "Popups"], ["banners", "Banners"], ["alerts", "Alerts"], ["targets", "Targets"], ["rulesets", "Rule Sets"], ["themes", "Themes"], ["devices", "Devices"], ["activity", "Activity"], ["settings", "Settings"]];
+    const tabs = [["popups", "Popups"], ["banners", "Styles"], ["alerts", "Alerts"], ["targets", "Targets"], ["rulesets", "Rule Sets"], ["devices", "Devices"], ["activity", "Activity"], ["settings", "Settings"]];
     this._main.innerHTML = `
       <div class="top">
         <div class="lead">${this._narrow ? `<button class="icon menu" data-act="menu" title="Menu">${ICON.menu}</button>` : ""}
@@ -215,7 +216,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         : this._tab === "devices" ? this._renderDevices()
         : this._tab === "activity" ? this._renderActivity() : this._renderSettings()}${foot}</div>`;
     if (this._edit) this._renderPreview();
-    if (this._tab === "banners") this._drawBanners();
+    if (this._tab === "banners") { this._drawBanners(); this._stylePreview(); }
     if (this._le && (this._tab === "rulesets" || this._tab === "themes")) {
       const ed = this._root.getElementById("le-ed");
       if (ed) ed.replaceChildren(this._le.el || Object.assign(document.createElement("div"), { className: "muted pad", textContent: this._le.err || "Loading the editor…" }));
@@ -224,6 +225,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       if (!this._ae) this._openAlerts();
       const ed = this._root.getElementById("ae-ed");
       if (ed) ed.replaceChildren(this._ae?.el || Object.assign(document.createElement("div"), { className: "muted pad", textContent: this._ae?.err || "Loading the editor…" }));
+      try { this._ae?.el?.requestUpdate?.(); } catch (_) {} // the styles may have come after it first drew
     }
     if (this._te && this._tab === "targets") { // the editor and preview elements live on across redraws
       const ed = this._root.getElementById("te-ed"), pv = this._root.getElementById("te-pv");
@@ -265,63 +267,68 @@ class EasyAlertPopupsPanel extends HTMLElement {
   _designs() { return this._shared()?.designs?.() || []; }
   _designName(id) { return this._designs().find((d) => d.id === id)?.name || id; }
 
+  _presets() { return this._shared()?.presetStyles?.() || []; }
+  _presetName(id) { return this._presets().find((p) => p.id === id)?.name || id; }
+  /** What a style looks like as a banner (the card's own drawing), with a message. */
+  _styleSlot(st, msg) {
+    const sb = this._shared()?.styleBanner?.(st) || {};
+    return this._bannerSlot({ ...sb, message: msg || st.message || "Message", ...(st.title ? { title: st.title } : {}), duration: 0 });
+  }
+
   _renderBanners() {
-    const lib = Object.entries(this._state.banners || {}).sort(([a], [b]) => a.localeCompare(b));
-    const themes = this._shared()?.themes?.() || [];
-    const designs = this._designs(), dfam = {};
-    for (const d of designs) (dfam[d.family] ||= []).push(d);
-    const fams = [...Object.keys(dfam), "Classic"];
+    const lib = Object.entries(this._state.styles || {}).sort(([a], [b]) => a.localeCompare(b));
+    const uses = this._state.uses?.styles || {};
+    const pre = this._presets(), fam = {};
+    for (const p of pre) (fam[p.family] ||= []).push(p);
+    const order = ["Classic", "Soft", "Security", "Power and devices", "Appliances", "Levels"];
+    const fams = [...order.filter((f) => fam[f]), ...Object.keys(fam).filter((f) => !order.includes(f))];
     const cur = fams.includes(this._bfam) ? this._bfam : (fams.find((f) => f === "Security") || fams[0]);
     const groups = {};
-    for (const t of themes) (groups[t.category] ||= []).push(t);
-    const order = ["critical", "warning", "info", "ok", "style", "timer"];
-    const label = { critical: "Critical", warning: "Warning", info: "Information", ok: "Success", style: "Style", timer: "Timer" };
-    const pick = (act, id, slot, cap, title) => `
-      <button class="bpick" data-act="${act}" data-v="${esc(id)}" title="${esc(title)}">
-        ${slot}
-        <div class="bcap"><span>${esc(cap)}</span><span class="bcopy">${ICON.plus} Copy to my styles</span></div>
+    for (const p of fam.Classic || []) (groups[p.category] ||= []).push(p);
+    const corder = ["critical", "warning", "info", "ok", "style", "timer"];
+    const clabel = { critical: "Critical", warning: "Warning", info: "Information", ok: "Success", style: "Style", timer: "Timer" };
+    const pick = (p) => `
+      <button class="bpick" data-act="sty-preset" data-v="${esc(p.id)}" title="Copy this style to your styles, then edit it">
+        ${this._styleSlot({ look: p.id }, p.family === "Classic" ? p.name : (this._designs().find((d) => d.id === p.id)?.message || p.name))}
+        <div class="bcap"><span>${esc(p.name)}${p.family === "Classic" && p.design ? ` <span class="muted">· ${esc(this._presetName(p.design))} banner</span>` : ""}</span><span class="bcopy">${ICON.plus} Copy to my styles</span></div>
       </button>`;
     const presets = cur === "Classic"
-      ? `<div class="muted">The gradient looks banners had before the animated designs.</div>` +
-        order.filter((c) => groups[c]).map((c) => `<h4 class="bgroup">${label[c] || c}</h4><div class="bgrid small">${groups[c].map((t) =>
-          pick("ban-from", t.id, this._bannerSlot({ theme: t.id, message: t.id.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase()), duration: 0 }),
-            t.id.replace(/_/g, " "), "Copy this look to your styles, then edit it")).join("")}</div>`).join("")
-      : designs.length ? `<div class="bgrid small">${(dfam[cur] || []).map((d) =>
-          pick("ban-design", d.id, this._bannerSlot({ design: d.id, message: d.message || d.name, title: d.secondary, priority: d.priority, duration: 0 }),
-            d.name, "Copy this design to your styles, then edit it")).join("")}</div>`
-      : `<div class="muted">Loading the designs…</div>`;
+      ? `<div class="muted">The classic looks. Those with a matching animated design use it for their banners.</div>` +
+        corder.filter((c) => groups[c]).map((c) => `<h4 class="bgroup">${clabel[c] || c}</h4><div class="bgrid small">${groups[c].map(pick).join("")}</div>`).join("")
+      : pre.length ? `<div class="bgrid small">${(fam[cur] || []).map(pick).join("")}</div>` : `<div class="muted">Loading…</div>`;
     return `
-      <h3>User Custom Styles</h3>
+      <h3>My styles</h3>
       <div class="row-head">
-        <div class="muted">Your banners: sent from any automation with <code>banner: &lt;name&gt;</code> and a <code>message</code>,
-          or picked by an alert (its Show as). Anything an alert or action sets itself (words, icon, priority) wins.</div>
-        <button class="btn primary" data-act="ban-new">${ICON.plus} New banner</button>
+        <div class="muted">A style is an alert's whole look, in Easy Alert Card and as a banner, and how its banner behaves
+          (place, size, timing, until acknowledged). Each alert picks one (Alerts tab); automations use
+          <code>style: &lt;name&gt;</code>. A preset can be used as it is, by its id.</div>
+        <button class="btn primary" data-act="ban-new">${ICON.plus} New style</button>
       </div>
-      ${lib.length ? `<div class="bgrid">${lib.map(([name, b]) => `
+      ${lib.length ? `<div class="bgrid">${lib.map(([name, st]) => `
         <div class="bcard">
-          ${this._bannerSlot({ message: b.message || name, ...b })}
-          <div class="bfoot"><div class="grow"><div class="name">${esc(name)}</div><div class="muted">${esc([b.design ? this._designName(b.design) : b.theme, b.position, b.priority, b.acknowledge ? "until acknowledged" : ""].filter(Boolean).join(" · ") || "default look")}</div></div>
+          ${this._styleSlot(st, st.message || st.name || name)}
+          <div class="bfoot"><div class="grow"><div class="name">${esc(name)}</div><div class="muted">${esc([this._presetName(st.look || "info"), st.design && st.design !== st.look ? this._presetName(st.design) + " banner" : "", st.position, st.priority, st.acknowledge ? "until acknowledged" : "", (uses[name] || []).length ? `${uses[name].length} alert${uses[name].length === 1 ? "" : "s"}` : "not used"].filter(Boolean).join(" · "))}</div></div>
             <button class="btn small" data-act="ban-here" data-v="${esc(name)}" title="Show it on this screen only">Show Preview</button>
             <button class="btn small" data-act="ban-edit" data-v="${esc(name)}">Edit</button></div>
         </div>`).join("")}</div>`
-        : `<div class="empty">No styles of your own yet. Copy a preset below, or <button class="btn primary" data-act="ban-new">${ICON.plus} New banner</button></div>`}
-      <h3>Preset Banner Styles</h3>
-      <div class="muted">Ready-made styles. They can't be changed: copy one to your styles and edit the copy. Animated ones
+        : `<div class="empty">No styles of your own yet. Copy a preset below, or <button class="btn primary" data-act="ban-new">${ICON.plus} New style</button></div>`}
+      <h3>Preset styles</h3>
+      <div class="muted">Ready-made, and locked: use one as it is, or copy it to your styles and change the copy. Animated ones
         move for the first 2 seconds (each of your styles can change that); point at one to play it again.</div>
-      <div class="ftabs">${fams.map((f) => `<button class="ftab ${f === cur ? "on" : ""}" data-act="ban-fam" data-v="${esc(f)}">${esc(f)}${f === "Classic" ? ` (${themes.length})` : ` (${(dfam[f] || []).length})`}</button>`).join("")}</div>
+      <div class="ftabs">${fams.map((f) => `<button class="ftab ${f === cur ? "on" : ""}" data-act="ban-fam" data-v="${esc(f)}">${esc(f)} (${(fam[f] || []).length})</button>`).join("")}</div>
       ${presets}`;
   }
 
-  /** The priority a style starts with: its design's or look's own (a leak is critical, a washer information). */
-  _naturalPriority(b) {
-    const d = b.design && this._designs().find((x) => x.id === b.design);
-    if (d && b.design !== "soft") return d.priority || "info";
-    const t = b.theme && (this._shared()?.themes?.() || []).find((x) => x.id === b.theme);
-    return t && ["critical", "warning", "info", "low"].includes(t.category) ? t.category : "info";
+  /** The priority a style starts with: its look's own (a leak is critical, a washer information). */
+  _naturalPriority(st) {
+    const p = this._presets().find((x) => x.id === st.look);
+    return p && ["critical", "warning", "info", "low"].includes(p.category) ? p.category : "info";
   }
 
   _openBanner(name, b) {
-    const bb = JSON.parse(JSON.stringify(b || { design: "soft" }));
+    const bb = JSON.parse(JSON.stringify(b || { look: "soft" }));
+    if (!bb.look) bb.look = bb.design || bb.theme || "info";
+    delete bb.theme;
     if (!bb.priority) bb.priority = this._naturalPriority(bb); // always a real priority, starting from the style's own
     this._be = { old_name: b && name ? name : null, name: name || "", b: bb, dirty: !(b && name) };
     this._render();
@@ -329,46 +336,51 @@ class EasyAlertPopupsPanel extends HTMLElement {
 
   _renderBannerEditor() {
     const e = this._be, b = e.b, saved = !e.dirty && e.old_name;
-    const themes = this._shared()?.themes?.() || [];
+    const pre = this._presets();
     const row = (label, inner, help = "") => `<div class="frow"><label>${label}</label><div class="fctl">${inner}</div></div>${help ? `<div class="hint">${help}</div>` : ""}`;
     const input = (k, ph = "", type = "text") => `<input data-bf="${k}" type="${type}" value="${esc(b[k] ?? "")}" placeholder="${esc(ph)}">`;
     const sel = (k, opts, first) => `<select data-bf="${k}"><option value="">${esc(first)}</option>${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(b[k] ?? "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+    const grouped = (k, cur, list, first) => `<select data-bf="${k}">${first ? `<option value="">${esc(first)}</option>` : ""}${
+      Object.entries(list.reduce((g, p) => ((g[p.family] ||= []).push(p), g), {})).map(([fam, ps]) =>
+        `<optgroup label="${esc(fam)}">${ps.map((p) => `<option value="${esc(p.id)}" ${cur === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>`).join("")}</select>`;
+    const isDesign = !!this._designs().find((d) => d.id === (b.design || b.look)) || !!pre.find((p) => p.id === b.look && p.family !== "Classic");
+    const lookP = pre.find((p) => p.id === b.look);
+    const designs = pre.filter((p) => p.family !== "Classic");
     const pos = [["top-left", "Top left"], ["top", "Top"], ["top-right", "Top right"], ["center", "Centre"], ["bottom-left", "Bottom left"], ["bottom", "Bottom"], ["bottom-right", "Bottom right"]];
     return `
       <div class="editor ${this._narrow ? "narrow" : ""}">
         <div class="form">
           <div class="toolbar">
-            <button class="btn" data-act="ban-back">${ICON.back} Banners</button>
+            <button class="btn" data-act="ban-back">${ICON.back} Styles</button>
             <div class="grow"></div>
             <button class="btn ${saved ? "saved" : "accent"}" data-act="ban-save" id="bsavebtn">${saved ? "Saved" : "Save"}</button>
             <button class="btn" data-act="ban-here-edit" title="Saves, then shows it on this screen only">Show Preview</button>
             <button class="btn" data-act="ban-send-edit" title="Saves, then shows it on every open screen">Test Send</button>
             ${e.old_name ? `<button class="btn" data-act="ban-dup">Duplicate</button>
-              <button class="btn icon-btn del" data-act="ban-del" title="Delete this banner">${ICON.trash}</button>` : ""}
+              <button class="btn icon-btn del" data-act="ban-del" title="Delete this style">${ICON.trash}</button>` : ""}
           </div>
           <section class="grp">
-            <h4>Banner</h4>
-            ${row("Name", `<input data-bf="__name" value="${esc(e.name)}" placeholder="washer-done">`, `What automations use: <code id="bname">banner: ${esc(e.name || "washer-done")}</code>. Lower case, numbers, _ or -.`)}
-            ${row("Message", input("message", "The washer is done"), "Shown when an action gives none. An automation usually gives its own.")}
+            <h4>Style</h4>
+            ${row("Name", `<input data-bf="__name" value="${esc(e.name)}" placeholder="washer-done">`, `Alerts pick it on the Alerts tab; automations use <code id="bname">style: ${esc(e.name || "washer-done")}</code>. Lower case, numbers, _ or -.`)}
+            ${row("Message", input("message", "The washer is done"), "Shown when an action gives none. An alert or automation usually gives its own.")}
             ${row("Second line", input("title", "Laundry"))}
           </section>
           <section class="grp">
             <h4>Look</h4>
-            ${row("Design", `<select data-bf="design"><option value="">Classic look (gradient)</option>${
-              Object.entries(this._designs().reduce((g, d) => ((g[d.family] ||= []).push(d), g), {})).map(([fam, ds]) =>
-                `<optgroup label="${esc(fam)}">${ds.map((d) => `<option value="${esc(d.id)}" ${b.design === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</optgroup>`).join("")}</select>`,
-              "The design's own icon and colour are used unless you set them here or the alert has its own.")}
-            ${b.design && b.design !== "soft" ? row("Animate", sel("animate", [["always", "Always"], ["off", "Off (still)"]], "The first 2 seconds (default)"))
+            ${row("Look", grouped("look", b.look, pre, ""), "A classic look or an animated design: the alert's look in Easy Alert Card and as a banner.")}
+            ${lookP?.family === "Classic" ? row("Banner design", grouped("design", b.design || "", designs, lookP.design ? `Its own (${this._presetName(lookP.design)})` : "None (the classic gradient)"), "The animated design its banners use.") : ""}
+            ${isDesign && (b.design || b.look) !== "soft" ? row("Animate", sel("animate", [["always", "Always"], ["off", "Off (still)"]], "The first 2 seconds (default)"))
               + row("Flow", sel("flow", [["right_to_left", "Right to left"]], "Left to right (default)"), "For designs whose colour flows across the banner.") : ""}
-            ${row(b.design && b.design !== "soft" ? "Colour from" : "Look", sel("theme", themes.map((t) => [t.id, `${t.icon || ""} ${t.id.replace(/_/g, " ")}`]), b.design ? "The design's own" : "Information (default)"),
-              b.design && b.design !== "soft" ? "Designs have their own colour; this sets the badge category only." : b.design === "soft" ? "The Soft design takes this look's colour and icon." : "")}
-            ${row("Icon", input("icon", this._designs().find((d) => d.id === b.design)?.icon || "mdi:bell"), "An icon (mdi:…), an emoji, or a picture's address. Empty: the design's or look's own icon. An alert's own icon wins.")}
+            ${row("Icon", input("icon", lookP?.icon || "mdi:bell"), "An icon (mdi:…), an emoji, or a picture's address. Empty: the look's own. An alert's own icon wins.")}
+            ${row("Colour", `<input data-bf="color" type="text" value="${esc(b.color ?? "")}" placeholder="#ff9800">`, "The accent colour in the card. Empty: the look's own.")}
+            ${row("Icon colour", input("icon_color", "#ffffff"))}
+            ${row("Text colour", input("message_color", "#ffffff"))}
             ${row("Badge", input("badge", "Information"), "The small word above the message. Empty: from the priority.")}
-            ${row("Image", input("image", "/local/poster.jpg"), "A picture under the message: an address, or an entity (a camera, a media player's poster).")}
-            ${row("Size", sel("scale", [["1.5", "1.5×"], ["2", "2×"], ["3", "3×"]], "1× (normal)"), "Larger for a TV or a wall panel.")}
+            ${row("Image", input("image", "/local/poster.jpg"), "A banner's picture under the message: an address, or an entity (a camera, a media player's poster).")}
+            ${row("Size", sel("scale", [["1.5", "1.5×"], ["2", "2×"], ["3", "3×"]], "1× (normal)"), "A banner's size: larger for a TV or a wall panel.")}
           </section>
           <section class="grp">
-            <h4>Placement and behaviour</h4>
+            <h4>Banner</h4>
             ${row("Position", sel("position", pos, "Top (default)"))}
             ${row("Edge margin", `${input("margin", "0", "number")}<span class="unit">px</span>`)}
             ${row("Width", `${input("width", "520")}<span class="unit">px</span>`, "At most this wide. A narrow banner in a corner looks like a toast.")}
@@ -387,27 +399,54 @@ class EasyAlertPopupsPanel extends HTMLElement {
         </div>
         <div class="side">
           <div class="pv-head">Preview</div>
-          <div class="pv-frame bpv">${this._bannerSlot(this._bannerShown())}</div>
-          <div class="hint">The banner as screens show it. Position, margin and tap are used on the screens only.</div>
+          <div class="hint">As a banner:</div>
+          <div class="pv-frame bpv">${this._styleSlot(this._bannerShown(), this._bannerShown().message)}</div>
+          <div class="hint">In Easy Alert Card:</div>
+          <div class="pv-frame"><div id="spv"></div></div>
+          <div class="hint">Position, margin and tap are used on the screens only.</div>
         </div>
       </div>`;
   }
 
+  /** The style in Easy Alert Card: a card with one alert, always on. */
+  _stylePreview() {
+    const e = this._be;
+    if (!e) return;
+    const host = this._root.getElementById("spv");
+    if (!host) return;
+    const sh = this._shared();
+    const ent = Object.keys(this._hass?.states || {})[0];
+    if (!sh?.styleTheme || !ent) return;
+    if (!customElements.get("easy-alert-card")) { // the card's code loads when first needed
+      if (!this._cardLoading) { this._cardLoading = true; globalThis.__easyAlertCardLoad?.().then(() => { this._cardLoading = false; this._stylePreview(); }).catch(() => { this._cardLoading = false; }); }
+      return;
+    }
+    if (!e.pv) e.pv = document.createElement("easy-alert-card");
+    try {
+      e.pv.setConfig({ type: "custom:easy-alert-card", custom_themes: { __style: sh.styleTheme(e.b) }, overlay_mode: false,
+        alerts: [{ entity: ent, state: this._hass.states[ent].state, message: e.b.message || "The washer is done", theme: "__style",
+          ...(e.b.priority ? { priority: e.b.priority } : {}), ...(e.b.icon ? { icon: e.b.icon } : {}) }] });
+      e.pv.hass = this._hass;
+    } catch (_) {}
+    if (e.pv.parentNode !== host) host.replaceChildren(e.pv);
+  }
+
   /** A name for a copy of a preset that isn't taken yet (doorbell, doorbell-2…). */
   _freeName(base) {
-    const taken = new Set(Object.keys(this._state.banners || {}));
+    const taken = new Set(Object.keys(this._state.styles || {}));
     let n = String(base).toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 36) || "banner", i = 2;
     const b = n;
     while (taken.has(n)) n = `${b}-${i++}`;
     return n;
   }
   _bannerShown() { const b = this._be.b; return { ...b, message: b.message || "The washer is done", duration: b.duration ?? 8 }; }
-  _bannerYaml() { return `action: ${DOMAIN}.show\ndata:\n  banner: ${this._be.name || "washer-done"}\n  message: ${this._be.b.message || "The washer is done"}`; }
+  _bannerYaml() { return `action: ${DOMAIN}.show\ndata:\n  style: ${this._be.name || "washer-done"}\n  message: ${this._be.b.message || "The washer is done"}`; }
   _bannerRefresh() {
     const slot = this._root.querySelector(".bpv .bslot");
-    if (slot) { slot.dataset.b = JSON.stringify(this._bannerShown()); this._drawBanners(); }
+    if (slot) { const sb = this._shared()?.styleBanner?.(this._bannerShown()) || {}; slot.dataset.b = JSON.stringify({ ...sb, message: this._bannerShown().message, duration: 0 }); this._drawBanners(); }
+    this._stylePreview();
     const c = this._root.getElementById("bcode"); if (c) c.textContent = this._bannerYaml();
-    const n = this._root.getElementById("bname"); if (n) n.textContent = `banner: ${this._be.name || "washer-done"}`;
+    const n = this._root.getElementById("bname"); if (n) n.textContent = `style: ${this._be.name || "washer-done"}`;
     const btn = this._root.getElementById("bsavebtn");
     if (btn) { const saved = !this._be.dirty && this._be.old_name; btn.textContent = saved ? "Saved" : "Save"; btn.classList.toggle("saved", !!saved); btn.classList.toggle("accent", !saved); }
   }
@@ -426,7 +465,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
   async _bannerSave() {
     const e = this._be;
     try {
-      const r = await this._ws({ type: `${DOMAIN}/admin/banner_save`, name: e.name, old_name: e.old_name, banner: this._bannerClean() });
+      const r = await this._ws({ type: `${DOMAIN}/admin/style_save`, name: e.name, old_name: e.old_name, style: this._bannerClean() });
       e.old_name = r.name; e.name = r.name; e.dirty = false;
       await this._reload(); this._toast(`Saved “${r.name}”.`); return true;
     } catch (err) { this._toast(err?.message || String(err), true); return false; }
@@ -434,8 +473,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
   async _bannerSend(name, here) {
     let id = "";
     try { id = localStorage.getItem("eac-device-id") || ""; } catch (_) {}
-    const b = this._state.banners?.[name] || {};
-    const data = { banner: name, message: b.message || "Test from Easy Alerts & Popups" };
+    const b = this._state.styles?.[name] || {};
+    const data = { style: name, message: b.message || "Test from Easy Alerts & Popups" };
     if (here) { if (!id) { this._toast("This screen hasn't connected yet: reload the page, then try again.", true); return; } data.devices = [id]; }
     try {
       const r = await this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "show", service_data: data, return_response: true });
@@ -1117,14 +1156,13 @@ data:
       this._tab = v; this._edit = null; this._te = null; this._ae = null; this._be = null; this._imp = null; this._le = null; this._render(); if (v !== "popups") this._reload(); return;
     }
     if (act === "ban-new") { this._openBanner("", null); return; }
-    if (act === "ban-from") { this._openBanner("", { theme: v }); this._be.name = this._freeName(v.replace(/_/g, "-")); this._render(); return; }
-    if (act === "ban-design") {
+    if (act === "sty-preset") {
       const d = this._designs().find((x) => x.id === v) || {};
-      this._openBanner("", { design: v, ...(d.message ? { message: d.message } : {}), ...(d.secondary ? { title: d.secondary } : {}) });
-      this._be.name = this._freeName(v); this._render(); return;
+      this._openBanner("", { look: v, ...(d.message ? { message: d.message } : {}), ...(d.secondary ? { title: d.secondary } : {}) });
+      this._be.name = this._freeName(v.replace(/_/g, "-")); this._render(); return;
     }
     if (act === "ban-fam") { this._bfam = v; this._render(); return; }
-    if (act === "ban-edit") { this._openBanner(v, this._state.banners?.[v]); return; }
+    if (act === "ban-edit") { this._openBanner(v, this._state.styles?.[v]); return; }
     if (act === "ban-back") { if (this._be?.dirty && !confirm("Leave without saving?")) return; this._be = null; this._render(); return; }
     if (act === "ban-save") { await this._bannerSave(); this._render(); return; }
     if (act === "ban-here") { this._bannerSend(v, true); return; }
@@ -1135,8 +1173,9 @@ data:
     }
     if (act === "ban-dup") { const e = this._be; this._openBanner("", e.b); this._be.name = `${e.name}_copy`; this._render(); return; }
     if (act === "ban-del") {
-      if (!confirm(`Delete the banner “${this._be.old_name}”? Automations using it will get an error.`)) return;
-      await this._ws({ type: `${DOMAIN}/admin/banner_delete`, name: this._be.old_name });
+      const n = (this._state.uses?.styles?.[this._be.old_name] || []).length;
+      if (!confirm(`Delete the style “${this._be.old_name}”?${n ? ` ${n} alert(s) use it: they get the default look.` : ""} Automations using it will get an error.`)) return;
+      await this._ws({ type: `${DOMAIN}/admin/style_delete`, name: this._be.old_name });
       this._be = null; await this._reload(); this._toast("Deleted."); return;
     }
     if (act === "ban-copy") { try { await navigator.clipboard.writeText(this._bannerYaml()); this._toast("Copied."); } catch (_) { this._toast("Couldn't copy: select the text instead.", true); } return; }
@@ -1272,7 +1311,7 @@ data:
       const k = t.dataset.bf;
       if (t.type === "checkbox") this._be.b[k] = t.checked; else this._be.b[k] = t.value || undefined;
       this._be.dirty = true;
-      if (k === "design" || k === "acknowledge") { this._render(); return; }
+      if (k === "design" || k === "look" || k === "acknowledge") { this._render(); return; }
       this._bannerRefresh(); return;
     }
     if (t.dataset.imp != null && this._imp?.pick) { this._imp.pick[Number(t.dataset.imp)] = t.checked; this._render(); return; }

@@ -31,25 +31,25 @@ if (process.argv.includes('--warmup')) { await go('/demo-home/home', 6000); awai
 
 // The page's tabs
 await go('/easy-alerts?tab=popups', 6000); await ws({ type: 'easy_alerts/admin/activity_clear' }); await pg.reload(); await wait(5000); await shot('00-popups');
-await go('/easy-alerts?tab=banners', 7000); await shot('01-banner-library');
-await go('/easy-alerts?tab=profiles', 5000); await shot('02-profiles');
-await go('/easy-alerts?tab=profiles&profile=kitchen-tablet', 8000); await shot('03-profile-editor');
-// A dashboard with the profile's card: it shows the alerts (their banners don't show on its view)
+await go('/easy-alerts?tab=styles', 7000); await shot('01-styles');
+await go('/easy-alerts?tab=alerts', 7000); await shot('02-alerts');
+await go('/easy-alerts?tab=targets&target=kitchen-tablet', 8000); await shot('03-target');
+// A dashboard with a card: it shows this screen's targets' alerts (their banners don't show on its view)
 await set('input_boolean.front_door', true); await set('input_boolean.garage_door', true);
 await go('/demo-home/home', 7000); await shot('04-dashboard-card');
 // The doorbell popup over the dashboard
 await show({ popup: 'doorbell', width: 62 }); await wait(3500); await shot('05-doorbell-popup');
 await close(); await set('input_boolean.front_door', false); await set('input_boolean.garage_door', false); await wait(2000);
 // Banners on a page with no card: an alert's banner, then the until-acknowledged stack
-await go('/demo-home/rooms', 5000); // a view without the profile's card
+await go('/demo-home/rooms', 5000); // a view without a card
 await set('input_boolean.washer', true); await wait(3500); await shot('06-alert-banner');
 await set('input_boolean.washer', false); await wait(2000); await close(); await wait(1000);
-await show({ message: 'Smoke detected in the hallway', priority: 'critical', design: 'alarm', acknowledge: true, id: 'hall-smoke' });
+await show({ message: 'Smoke detected in the hallway', priority: 'critical', style: 'alarm', acknowledge: true, id: 'hall-smoke' });
 await set('input_boolean.kitchen_leak', true); await wait(4000); await shot('07-until-acknowledged');
 // A toast in the corner
 await ack(); await wait(1500); await ack(); await wait(1500); // acknowledged on this screen = gone everywhere
 await set('input_boolean.kitchen_leak', false); await wait(1500);
-await show({ banner: 'plex-toast', message: 'Dune: Part Two was added', title: 'Plex' }); await wait(2500); await shot('08-toast');
+await show({ style: 'plex-toast', message: 'Dune: Part Two was added', title: 'Plex' }); await wait(2500); await shot('08-toast');
 await close(); await wait(1000);
 await go('/easy-alerts?tab=devices', 5000); await shot('09-devices');
 await go('/easy-alerts?tab=activity', 5000); await shot('10-activity');

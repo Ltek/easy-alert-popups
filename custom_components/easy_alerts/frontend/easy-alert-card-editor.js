@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.11.91
+// Version: v2026.12.11.92
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.11.91";
+const CARD_VERSION = "2026.12.11.92";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2130,7 +2130,16 @@ const ET = {
     show_as_popups: "Popups",
     show_as_help: "Show as: how this alert appears over the dashboard on its targets' screens (a banner style or a popup, from Easy Alerts & Popups)",
     show_as: "Show as",
-    banner_plain: "Banner (default look)",
+    banner_plain: "A banner (in its style)",
+    style: "Style",
+    style_in_card: "Look in the card",
+    style_default: "Default look",
+    style_old_theme: "Its theme",
+    style_mine: "My styles",
+    style_above: "Its look: the Style at the top of this alert.",
+    style_library: "Styles →",
+    style_help: "Its whole look, in the card and as a banner, and how its banner behaves.",
+    style_in_card_help: "A popup shows its view; this is the alert's look in a card.",
     alert_groups: "Groups",
     alert_groups_help: "Labels, comma separated: a target can take a whole group at once (Targets tab).",
     alert_groups_known: "Groups so far:",
@@ -8401,12 +8410,32 @@ class EasyAlertCardEditor extends LitElement {
     else if (v.startsWith("popup:")) ch.popup = v.slice(6);
     this._updateAlert(i, ch);
   }
+  /** An alert's style (the Alerts tab): its look in the card and as a banner. A popup alert's: its look in a card. */
+  _styleSelect(a, i) {
+    const sh = globalThis.__easyAlertShared;
+    this._bannerNames(); // redraw when the styles change
+    const mine = sh?.styles?.() || [], pre = sh?.presetStyles?.() || [];
+    const cur = a.style || "";
+    const fam = pre.reduce((g, p) => ((g[p.family] ||= []).push(p), g), {});
+    return html`
+      <div class="native-select-wrap">
+        <label class="native-select-label">${this._t(a.popup ? "style_in_card" : "style")}</label>
+        <select class="native-select" @change="${(e) => this._updateAlert(i, { style: e.target.value || undefined, theme: e.target.value ? undefined : a.theme })}">
+          <option value="" ?selected="${!cur}">${a.theme ? `${this._t("style_old_theme")} (${a.theme})` : this._t("style_default")}</option>
+          ${mine.length || (cur && !pre.some((p) => p.id === cur)) ? html`<optgroup label="${this._t("style_mine")}">
+            ${[...new Set([...mine, ...(cur && !pre.some((p) => p.id === cur) ? [cur] : [])])].map((n) => html`<option value="${n}" ?selected="${cur === n}">${n}</option>`)}</optgroup>` : ""}
+          ${Object.entries(fam).map(([f, ps]) => html`<optgroup label="${f}">${ps.map((p) => html`<option value="${p.id}" ?selected="${cur === p.id}">${p.name}</option>`)}</optgroup>`)}
+        </select>
+      </div>
+      <div class="helper-text">${this._t(a.popup ? "style_in_card_help" : "style_help")} <a href="/easy-alerts?tab=styles" target="_top">${this._t("style_library")}</a></div>`;
+  }
+
   _showAsSelect(a, i) {
     return html`
             <select class="native-select eac-ov-banner" title="${this._t("show_as_help")}" @change="${(e) => this._setShowAs(i, e.target.value)}">
               <option value="none" ?selected="${this._showAs(a) === "none"}">${this._t("show_as_none")}</option>
               <option value="" ?selected="${this._showAs(a) === ""}">${this._t(this.libraryMode === "alerts" ? "banner_plain" : "banner_card")}</option>
-              ${this._bannerNames().length || a.banner ? html`<optgroup label="${this._t("show_as_banners")}">
+              ${this.libraryMode !== "alerts" && (this._bannerNames().length || a.banner) ? html`<optgroup label="${this._t("show_as_banners")}">
                 ${[...new Set([...this._bannerNames(), ...(a.banner ? [a.banner] : [])])].map((n) => html`<option value="banner:${n}" ?selected="${a.banner === n && !a.popup && a.overlay !== false}">${n}</option>`)}
               </optgroup>` : ""}
               ${this._popupNames().length || a.popup ? html`<optgroup label="${this._t("show_as_popups")}">
@@ -8414,6 +8443,11 @@ class EasyAlertCardEditor extends LitElement {
               </optgroup>` : ""}
             </select>`;
   }
+  connectedCallback() {
+    super.connectedCallback();
+    this._bannerNames(); // redraw when the styles, banners or alerts library change
+  }
+
   _bannerNames() {
     const sh = globalThis.__easyAlertShared;
     if (!this._bnL) { this._bnL = () => this.requestUpdate(); window.addEventListener("eac-banners", this._bnL); window.addEventListener("eac-profiles", this._bnL); }
@@ -8799,6 +8833,7 @@ class EasyAlertCardEditor extends LitElement {
 
   _renderAlertsTab() {
     const alerts = this._config.alerts || [];
+    if (this.libraryMode === "alerts") this._bannerNames(); // redraw when the styles arrive or change (each row's icon)
 
     return html`
       ${this._renderSectionHeader("tab_alerts")}
@@ -8843,7 +8878,7 @@ class EasyAlertCardEditor extends LitElement {
 
   _renderAlertItem(alert, index) {
     const isEditing = this._editingIndex === index;
-    const rawIcon = alert.icon || _tmeta(alert.theme).icon || "🔔";
+    const rawIcon = alert.icon || (alert.style && globalThis.__easyAlertShared?.presetStyles?.().find((p) => p.id === (globalThis.__easyAlertShared?.style?.(alert.style)?.look || alert.style))?.icon) || _tmeta(alert.theme).icon || "🔔";
     const icon = (rawIcon && /^[\w-]+:/.test(rawIcon))
       ? html`<ha-icon icon="${rawIcon}" style="--mdc-icon-size:1.2em;vertical-align:middle;"></ha-icon>`
       : rawIcon;
@@ -8935,7 +8970,8 @@ class EasyAlertCardEditor extends LitElement {
                   <label class="native-select-label">${this._t("show_as")}</label>
                   ${this._showAsSelect(alert, index)}
                 </div>
-                <div class="helper-text">${this._t("show_as_help")}</div>` : ""}
+                <div class="helper-text">${this._t("show_as_help")}</div>
+                ${this._styleSelect(alert, index)}` : ""}
 
                 <!-- ── SELETTORE MODALITÀ ────────────────────────────────── -->
                 ${(() => {
@@ -9042,7 +9078,7 @@ class EasyAlertCardEditor extends LitElement {
                 <!-- ── TEMA + PRIORITÀ (in cima per anteprima immediata) ─── -->
                 <div class="theme-priority-row">
                   <div class="theme-priority-theme">
-                    ${this._renderThemeSelect(
+                    ${this.libraryMode === "alerts" ? html`<div class="helper-text">${this._t("style_above")}</div>` : this._renderThemeSelect(
                       "alert_theme",
                       alert.theme || this._pickDefaultTheme(alert.entity),
                       (v) => this._alertThemeChanged(v, index),

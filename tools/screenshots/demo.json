@@ -1,28 +1,28 @@
 [
  {
-  "type": "easy_alerts/admin/banner_save",
+  "type": "easy_alerts/admin/style_save",
   "name": "leak-alarm",
-  "banner": {
-   "design": "water-leak",
+  "style": {
+   "look": "water-leak",
    "priority": "critical",
    "acknowledge": true,
    "duration": 0
   }
  },
  {
-  "type": "easy_alerts/admin/banner_save",
+  "type": "easy_alerts/admin/style_save",
   "name": "door-open",
-  "banner": {
-   "design": "open-door",
+  "style": {
+   "look": "open-door",
    "priority": "warning",
    "duration": 10
   }
  },
  {
-  "type": "easy_alerts/admin/banner_save",
+  "type": "easy_alerts/admin/style_save",
   "name": "washer",
-  "banner": {
-   "design": "washing-machine-spin",
+  "style": {
+   "look": "washing-machine-spin",
    "priority": "info",
    "position": "top-right",
    "width": 410,
@@ -30,10 +30,10 @@
   }
  },
  {
-  "type": "easy_alerts/admin/banner_save",
+  "type": "easy_alerts/admin/style_save",
   "name": "plex-toast",
-  "banner": {
-   "design": "soft",
+  "style": {
+   "look": "soft",
    "icon": "mdi:plex",
    "position": "top-right",
    "width": 410,
@@ -80,13 +80,7 @@
      }
     ]
    }
-  ],
-  "themes": {
-   "leak_alarm": {
-    "base": "flood",
-    "name": "Leak alarm"
-   }
-  }
+  ]
  },
  {
   "type": "easy_alerts/admin/alerts_save",
@@ -97,12 +91,11 @@
     "name": "Kitchen leak",
     "message": "Water leak in the kitchen",
     "priority": "critical",
-    "theme": "flood",
-    "banner": "leak-alarm",
     "id": "kitchen_leak",
     "groups": [
      "safety"
-    ]
+    ],
+    "style": "leak-alarm"
    },
    {
     "entity": "input_boolean.front_door",
@@ -110,12 +103,11 @@
     "name": "Front door",
     "message": "Front door is open",
     "priority": "warning",
-    "theme": "door",
-    "banner": "door-open",
     "id": "front_door",
     "groups": [
      "doors"
-    ]
+    ],
+    "style": "door-open"
    },
    {
     "entity": "input_boolean.garage_door",
@@ -123,12 +115,11 @@
     "name": "Garage door",
     "message": "Garage door is open",
     "priority": "warning",
-    "theme": "door",
-    "banner": "door-open",
     "id": "garage_door",
     "groups": [
      "doors"
-    ]
+    ],
+    "style": "door-open"
    },
    {
     "entity": "input_boolean.washer",
@@ -136,12 +127,11 @@
     "name": "Washer",
     "message": "Washer is running",
     "priority": "info",
-    "theme": "info",
-    "banner": "washer",
     "id": "washer",
     "groups": [
      "appliances"
-    ]
+    ],
+    "style": "washer"
    }
   ]
  },
