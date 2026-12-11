@@ -10,7 +10,7 @@ the card is there on every device. This page describes the card itself: alerts, 
 Every setting is also listed in [the YAML reference](easy-alert-card-yaml.md).
 
 **Profiles:** instead of settings on each card, a card can show a profile kept by Easy Alerts & Popups
-(`profile: wall`), made on its page; see the integration's [README](../README.md#profiles).
+(`profile: wall`), made on its page; see the integration's [README](../README.md#-profiles).
 A profile's banners and popups don't need a card: its **Shows on** sends them to the screens you pick, on any view.
 A card with a profile has two settings of its own: `hide_banners` (default on: on its view, the card shows the alerts
 instead of banners) and `hide_popups` (default off). Critical ones always show.
@@ -68,7 +68,7 @@ the integration's [CHANGELOG.md](../CHANGELOG.md).
 
 Easy Alert Card reads every AlertTicker Card option, so an AlertTicker card's setup carries over as it is.
 
-1. **Install Easy Alerts & Popups** from HACS (it includes this card; see its [README](../README.md#install)). You can
+1. **Install Easy Alerts & Popups** from HACS (it includes this card; see its [README](../README.md#installation)). You can
    keep AlertTicker Card installed: the two use different card types, storage and events.
 2. **Bring a card over**, either:
    - edit the card's YAML and change `type: custom:alertticker-card` to `type: custom:easy-alert-card`, or
