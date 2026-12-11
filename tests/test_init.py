@@ -1159,8 +1159,12 @@ async def test_v30_who_and_where_are_targets(hass: HomeAssistant, hass_storage, 
     assert hub.targets["admins"]["users"] == [hass_admin_user.name] and hub.targets["admins"]["alerts"] == ["d"]
     assert hub.targets["only-kim-lee"]["users"] == ["Kim", "Lee"] and "e" not in hub.targets["all"]["alerts"]
     assert hub.target_ids(hub.targets["all"]) == ["f", "h"]
-    assert hub.targets["all"]["phones"] == ["mobile_app_s23", "mobile_app_pixel"] and hub.targets["all"]["speakers"] == [{"entity": "media_player.k"}]
+    assert hub.targets["all"]["phones"] == ["mobile_app_s23", "mobile_app_pixel"], "both of its alerts push: its phones stay"
+    assert hub.targets["all"]["speakers"] == [] and hub.targets["all-speakers"]["speakers"] == [{"entity": "media_player.k"}]
+    assert hub.target_ids(hub.targets["all-speakers"]) == ["f"], "only f spoke: the speaker moved to a target with just f"
+    assert all("tts" not in a and "push_notify" not in a for a in hub.alerts.values()), "no per-alert switches"
     assert all("push_notify_service" not in a and "tts_entity" not in a for a in hub.alerts.values())
     log = [a["title"] for a in hub.activity if a.get("kind") == "migration"]
     assert any("mobile_app_pixel" in x and "x.f" not in x for x in log) and any("mobile_app_s23" in x for x in log), log
     assert hub.outputs("f") == ([{"entity": "media_player.k"}], ["mobile_app_s23", "mobile_app_pixel"])
+    assert hub.outputs("h") == ([], ["mobile_app_s23", "mobile_app_pixel"])

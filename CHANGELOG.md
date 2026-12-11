@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.11.31
+
+- **The card draws modern looks too.** An alert whose style's look is a modern (animated) design now looks the same in Easy Alert Card as its banner; before, the card fell back to a classic look.
+- **Alert preview:** the Alerts tab previews the open alert on the right, as a banner and in a card, with its own words, icon and priority, as you change it; ▶ on each row shows the alert as a banner on this screen without opening it.
+- **A target speaks and pushes every alert in it** to its speakers and phones. Alerts no longer have Speak / Push switches, only the words (Spoken text, Push text: empty = the priority's words, the alert's name and message). Moved over by themselves: a target whose alerts didn't all have Push (Speak) on had its phones (speakers) moved to a new target "<name>-phones" ("<name>-speakers") with only the alerts that had it on, so nothing starts pushing or speaking that didn't; the Activity tab lists each one.
+- **Collapsible sections everywhere:** editing a popup, a style or a target, and the Activity and Settings tabs, use the same sections as the alert editor (Alerts, Rule Sets): closed to start with, framed when open, and they stay as you left them. A new item opens its first section. The Activity tab's sections show how many items they hold.
+
 ## v2026.12.11.30
 
 - **Speakers and phones are a target's.** On the Targets tab, each target has its phones (Companion app) and speakers (media players with a voice, or notify services such as Alexa). An alert keeps only whether it speaks or pushes, and the words; when it starts, Home Assistant sends it to the speakers and phones of every target it is in, each once. To push only some alerts to a phone, make a target with those alerts and the phone and no one in Who. Automations sending to `targets:` reach their phones too. Moved over by themselves: each alert's speaker and phone went to the targets that hold it; the Activity tab lists every alert that now reaches a phone or speaker it didn't before.

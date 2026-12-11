@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.11.30
+// Version: v2026.12.11.31
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -72,7 +72,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const first = !this._hass;
     this._hass = h;
     if (this._pv) try { this._pv.hass = h; } catch (_) {}
-    for (const x of [this._te?.el, this._te?.pv, this._ae?.el]) try { if (x) x.hass = h; } catch (_) {}
+    for (const x of [this._te?.el, this._te?.pv, this._ae?.el, this._ae?.pv]) try { if (x) x.hass = h; } catch (_) {}
     if (first) this._init();
   }
   get hass() { return this._hass; }
@@ -232,6 +232,42 @@ class EasyAlertPopupsPanel extends HTMLElement {
       if (ed) ed.replaceChildren(this._te.el || Object.assign(document.createElement("div"), { className: "muted pad", textContent: this._te.err || "Loading the editor…" }));
       if (pv && this._te.pv) pv.replaceChildren(this._te.pv);
     }
+    if (this._tab === "alerts") this._alertPreview();
+    this._subsections();
+  }
+
+  /** Every editor's sections (Popups, Styles, Targets), and the Activity and Settings tabs' sections, are
+   *  collapsible like the card editor's (Alerts, Rule Sets): all start closed; what's opened stays open on redraws.
+   *  A new item opens its first section, where its name is. */
+  _subsections() {
+    const body = this._root.querySelector(".body");
+    if (!body) return;
+    const groups = [];
+    for (const sec of body.querySelectorAll(".editor .form > section.grp")) {
+      const h = sec.querySelector(":scope > h4");
+      if (h) groups.push([sec, h]);
+    }
+    if (this._tab === "activity" || this._tab === "settings") { // h3 + what follows it, up to the next h3
+      for (const h of [...body.querySelectorAll(":scope > h3")]) {
+        const sec = document.createElement("section"); sec.className = "grp";
+        h.before(sec); sec.appendChild(h);
+        while (sec.nextSibling && !(sec.nextSibling.nodeType === 1 && (sec.nextSibling.matches("h3, .foot")))) sec.appendChild(sec.nextSibling);
+        if (this._tab === "activity") {
+          const n = sec.querySelectorAll(".item").length;
+          h.insertAdjacentHTML("beforeend", ` <span class="sub-n">· ${n}</span>`);
+        }
+        groups.push([sec, h]);
+      }
+    }
+    const fresh = (this._tab === "popups" && this._edit && !this._edit.old_name) || (this._tab === "banners" && this._be && !this._be.old_name)
+      || (this._tab === "targets" && this._te && !this._te.old_name);
+    groups.forEach(([sec, h], i) => {
+      const key = `${this._tab}:${h.firstChild?.textContent?.trim() || i}`;
+      if (fresh && i === 0 && !this._subSeen?.has(key)) { (this._openSubs ||= new Set()).add(key); (this._subSeen ||= new Set()).add(key); }
+      sec.classList.add("sub");
+      sec.classList.toggle("open", !!this._openSubs?.has(key));
+      h.classList.add("sub-h"); h.dataset.act = "sub"; h.dataset.v = key;
+    });
   }
 
   // ── Banners: the banner library ─────────────────────────────────────────────
@@ -241,7 +277,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     if (!sh?.bannerCss) return false;
     if (!this._dsAsked && sh.loadDesigns) { // the animated designs: load once, then draw again with them
       this._dsAsked = true;
-      sh.loadDesigns().then(() => { this._root.getElementById("eac-banner-css")?.remove(); if (this._tab === "banners") this._render(); });
+      sh.loadDesigns().then(() => { this._root.getElementById("eac-banner-css")?.remove(); this._bannerCssOnce(); if (this._tab === "banners") this._render(); else if (this._tab === "alerts") this._alertPreview(); });
     }
     if (this._root.getElementById("eac-banner-css")) return true;
     const st = document.createElement("style"); st.id = "eac-banner-css";
@@ -540,7 +576,22 @@ class EasyAlertPopupsPanel extends HTMLElement {
       </div>
       ${(st.groups || []).length ? `<div class="libuse">${st.groups.map((g) => `<span class="chip">${esc(g)} <span class="muted">· ${(st.alerts || []).filter((a) => (a.groups || []).includes(g)).length}</span></span>`).join("")}</div>` : ""}
       ${unused.length ? `<div class="hint warn">Not in any target yet, so no screen shows them: ${unused.map((a) => esc(a.name || a.id)).join(", ")}.</div>` : ""}
-      <section class="grp grp-ed"><div id="ae-ed"></div></section>`;
+      <div class="editor ${this._narrow ? "narrow" : ""}">
+        <div class="form"><section class="grp grp-ed"><div id="ae-ed"></div></section></div>
+        <div class="side">
+          <div class="pv-head">Preview</div>
+          <div id="ae-pv-none" class="hint">Open an alert to see it here. ▶ on a row shows it as a banner on this screen.</div>
+          <div id="ae-pv" style="display:none">
+            <div class="hint" id="ae-pv-name"></div>
+            <div class="hint">As a banner:</div>
+            <div class="pv-frame bpv" id="ae-pv-b"></div>
+            <div class="hint">In Easy Alert Card:</div>
+            <div class="pv-frame"><div id="ae-pv-c"></div></div>
+            <div class="hint">With its own words, icon and priority, in its style. Placeholders such as {name} show the first
+              entity it would match, or any entity.</div>
+          </div>
+        </div>
+      </div>`;
   }
 
   async _openAlerts() {
@@ -553,6 +604,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       const el = await this._cardEditor();
       if (this._ae !== ae) return;
       el.hass = this._hass; el.profileMode = true; el.libraryMode = "alerts"; el._groupNames = st.groups || [];
+      el.addEventListener("eac-alert-editing", () => setTimeout(() => this._alertPreview(), 0));
       el.setConfig(conf);
       el.addEventListener("config-changed", (ev) => {
         ev.stopPropagation();
@@ -560,11 +612,57 @@ class EasyAlertPopupsPanel extends HTMLElement {
         if (!c || this._ae !== ae) return;
         ae.config = c; ae.dirty = true;
         try { el.setConfig(c); } catch (_) {}
+        setTimeout(() => this._alertPreview(), 0);
         const b = this._root.getElementById("asavebtn"); if (b) { b.disabled = false; b.textContent = "Save"; b.classList.remove("saved"); b.classList.add("accent"); }
       });
       ae.el = el;
     } catch (err) { ae.err = err?.message || String(err); }
     this._render();
+  }
+
+  /** A library alert as a card draws it: its style as its look (and banner), its own priority, else Information. */
+  _libView(a) {
+    const sh = this._shared(), out = { ...a, priority: a.priority || "info" }, themes = {};
+    delete out.id; delete out.groups;
+    const st = a.style ? sh?.style?.(a.style) : null;
+    if (st) { themes[a.style] = sh.styleTheme(st); out.theme = a.style; if (!a.popup && a.overlay !== false) out.banner = a.style; }
+    return { alert: out, themes };
+  }
+
+  /** The Alerts tab's preview: the alert being edited, as a banner and in a card. */
+  _alertPreview() {
+    const ae = this._ae, el = ae?.el, sh = this._shared();
+    const none = this._root.getElementById("ae-pv-none"), box = this._root.getElementById("ae-pv");
+    if (!none || !box) return;
+    const a = el && el._editingIndex >= 0 ? el._config?.alerts?.[el._editingIndex] : null;
+    none.style.display = a ? "none" : ""; box.style.display = a ? "" : "none";
+    if (!a || !sh?.bannerElement) return;
+    const v = this._libView(a);
+    const states = this._hass?.states || {};
+    const ent = (a.entity && states[a.entity]) ? a.entity : Object.keys(states).find((e) => !e.startsWith("sun.")) || Object.keys(states)[0];
+    const name = this._root.getElementById("ae-pv-name");
+    if (name) name.textContent = a.name || a.message || "";
+    if (!this._bannerCssOnce()) { clearTimeout(this._apT); this._apT = setTimeout(() => this._alertPreview(), 400); return; }
+    // the banner
+    const st = a.style ? sh.style?.(a.style) : null;
+    const es = states[ent], fname = es?.attributes?.friendly_name || ent || "";
+    const msg = String(a.message || a.name || "Alert").replace(/\{name\}/g, fname).replace(/\{entity\}/g, ent || "").replace(/\{state\}/g, es?.state ?? "");
+    const d = { ...(st ? sh.styleBanner(st) : {}), message: msg, priority: v.alert.priority, duration: 0,
+      ...(a.icon ? { icon: a.icon } : {}), ...(a.show_badge === false ? { badge: false } : a.badge_label ? { badge: a.badge_label } : {}) };
+    const b = this._root.getElementById("ae-pv-b");
+    if (b) { b.innerHTML = this._bannerSlot(d); this._drawBanners(); } // drawn as the Styles tab draws banners
+    // the card
+    const host = this._root.getElementById("ae-pv-c");
+    if (!host || !ent) return;
+    if (!customElements.get("easy-alert-card")) { globalThis.__easyAlertCardLoad?.().then(() => this._alertPreview()); return; }
+    ae.pv ||= document.createElement("easy-alert-card");
+    try {
+      const one = { ...v.alert, entity: ent, state: es?.state };
+      for (const k of ["rule_set", "entity_filter", "device_class", "label_filter", "area_filter", "attribute", "operator", "on_change", "trigger_delay", "conditions", "time_range", "popup", "banner", "persistent", "group"]) delete one[k];
+      ae.pv.setConfig({ type: "custom:easy-alert-card", alerts: [one], custom_themes: v.themes, overlay_mode: false });
+      ae.pv.hass = this._hass;
+    } catch (_) {}
+    if (ae.pv.parentNode !== host) host.replaceChildren(ae.pv);
   }
 
   async _saveAlerts() {
@@ -662,8 +760,9 @@ class EasyAlertPopupsPanel extends HTMLElement {
           </section>
           <section class="grp">
             <h4>Speakers and phones</h4>
-            <div class="hint">Where its alerts speak and push, when an alert has Speak or Push on (Alerts tab). An alert in
-              several targets goes to each speaker and phone once. Leave empty for none.</div>
+            <div class="hint">Every alert in this target speaks on its speakers and pushes to its phones when it starts (the
+              words are the alert's, Alerts tab). An alert in several targets goes to each speaker and phone once. Leave
+              empty for none; to push only some alerts, make a target with just those alerts and the phone, and no one in Who.</div>
             ${this._outputsHtml(t)}
           </section>
           <section class="grp">
@@ -729,8 +828,9 @@ class EasyAlertPopupsPanel extends HTMLElement {
     if (!te?.pv) return;
     const st = this._state, t = te.t;
     const ids = new Set([...(st.alerts || []).filter((a) => (a.groups || []).some((g) => (t.groups || []).includes(g))).map((a) => a.id), ...(t.alerts || [])]);
-    const alerts = (st.alerts || []).filter((a) => ids.has(a.id)).map(({ id, groups, ...a }) => a);
-    try { te.pv.setConfig({ ...te.config, type: "custom:easy-alert-card", alerts, rule_sets: st.rule_sets || [], custom_themes: st.themes || {}, overlay_mode: false }); te.pv.hass = this._hass; } catch (_) {}
+    const themes = { ...(st.themes || {}) };
+    const alerts = (st.alerts || []).filter((a) => ids.has(a.id)).map((a) => { const v = this._libView(a); Object.assign(themes, v.themes); return v.alert; });
+    try { te.pv.setConfig({ ...te.config, type: "custom:easy-alert-card", alerts, rule_sets: st.rule_sets || [], custom_themes: themes, overlay_mode: false }); te.pv.hass = this._hass; } catch (_) {}
   }
 
   _targetSaveState() {
@@ -1168,6 +1268,11 @@ data:
     if (!b) return;
     const act = b.dataset.act, v = b.dataset.v;
     if (act === "menu") { this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })); return; }
+    if (act === "sub") { // open / close a section (kept across redraws)
+      const o = (this._openSubs ||= new Set());
+      if (o.has(v)) o.delete(v); else o.add(v);
+      b.closest("section.sub")?.classList.toggle("open", o.has(v)); return;
+    }
     if (act === "tab") {
       if ((this._te?.dirty || this._be?.dirty || this._ae?.dirty) && !confirm("Leave without saving?")) return;
       if (this._le?.dirty && !confirm("Leave without saving?")) return;
@@ -1450,6 +1555,20 @@ const STYLE = `
   .grp { padding: var(--ltek-sp-5) 0 var(--ltek-sp-2); border-top: 1px solid var(--eap-c-line); }
   .toolbar + .grp { border-top: 0; }
   .grp h4 { margin: 0 0 var(--ltek-sp-3); color: var(--eap-c-theme-accent); font-size: var(--ltek-fs-group); font-weight: var(--ltek-fw-semibold); }
+  /* Collapsible sections, as the card editor's: accent, upper case, a thin line above, a chevron on the right;
+     open = framed */
+  section.grp.sub { padding: 0; border-top: 1px solid var(--eap-c-line); border-radius: 8px; margin: 0; }
+  section.grp.sub > .sub-h { display: flex; align-items: center; gap: 8px; margin: 0; padding: 11px 4px; cursor: pointer; user-select: none;
+    font-size: .9rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--primary-color, #03a9f4); }
+  section.grp.sub > .sub-h::after { content: ""; margin-left: auto; width: 9px; height: 9px; margin-right: 6px; flex: none;
+    border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .2s; }
+  section.grp.sub > .sub-h:hover { color: var(--primary-text-color); }
+  section.grp.sub.open > .sub-h::after { transform: rotate(45deg); }
+  section.grp.sub > .sub-h .sub-n { text-transform: none; letter-spacing: 0; opacity: .7; font-weight: 500; }
+  section.grp.sub:not(.open) > :not(.sub-h) { display: none !important; }
+  section.grp.sub.open { border: 1px solid var(--accent-color, var(--primary-color, #03a9f4)); padding: 0 10px 12px; margin: 6px 0; }
+  section.grp.sub.open > .sub-h { padding-left: 0; padding-right: 0; }
+  section.grp.sub.open + section.grp.sub { border-top-color: transparent; }
   /* Field row: label content width, control right beside it (§2 canonical row) */
   .frow { display: flex; align-items: center; gap: var(--ltek-sp-4); padding: var(--ltek-sp-1) 0; flex-wrap: wrap; justify-content: flex-start; }
   .frow > label { color: var(--eap-c-label); font-size: var(--ltek-fs-label); font-weight: var(--ltek-fw-normal); white-space: nowrap; }

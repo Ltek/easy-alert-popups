@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.11.93
+// Version: v2026.12.11.94
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.11.93";
+const CARD_VERSION = "2026.12.11.94";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -218,8 +218,9 @@ function _styleDesign(s) {
 }
 /** A style as a custom theme (for the card): { base, name, …its look }. */
 function _styleTheme(s) {
-  const d = _EAD_META[_lookDesign(s?.look)];
-  const out = { base: _styleBase(s), ...(d ? { icon: d.i, color: _rgbHex(d.c) } : {}) };
+  const did = _lookDesign(s?.look), d = _EAD_META[did];
+  // a modern look: the card draws the design too (__design; the classic base is its fallback until it loads)
+  const out = { base: _styleBase(s), ...(d ? { icon: d.i, color: _rgbHex(d.c), __design: did, ...(s.animate ? { __animate: s.animate } : {}), ...(s.flow ? { __flow: s.flow } : {}) } : {}) };
   for (const k of [..._ATC_THEME_ALERT_KEYS, ..._ATC_THEME_LAYOUT_KEYS]) // (defined below; read when called)
     if (s?.[k] !== undefined) out[k] = s[k];
   if (s?.name) out.name = s.name;
@@ -2023,7 +2024,7 @@ function _atcApplyThemeStyles(alerts, config) {
     const ts = ct || styles[a.theme];
     if (!ts) return a;
     const out = { ...a };
-    if (ct) { out.theme = ct.base || "emergency"; out._customTheme = a.theme; }
+    if (ct) { out.theme = ct.base || "emergency"; out._customTheme = a.theme; if (ct.__design) Object.assign(out, { _design: ct.__design, _animate: ct.__animate, _flow: ct.__flow }); }
     for (const k of _ATC_THEME_ALERT_KEYS) if (a[k] === undefined && ts[k] !== undefined) out[k] = ts[k];
     return out;
   });
@@ -2524,6 +2525,8 @@ globalThis.__easyAlertShared = Object.freeze({
     ...Object.entries(_EAD_META).map(([id, d]) => ({ id: THEME_META[id] ? "d:" + id : id, name: d.n, kind: "Modern", family: d.f, icon: d.i, category: d.p, design: id })),
   ],
   styleBanner: (st) => _styleBanner(st),
+  /** A design drawn in place (a card's alert, a preview): the same element a banner of that design is. */
+  designElement: (d, hass) => _ATC_OVERLAY.bannerElement({ ...d, __inCard: true }, hass),
   styleTheme: (st) => _styleTheme(st),
   // The alerts and targets kept by Easy Alerts & Popups (a card shows its screen's targets, or target: <card id>)
   feed: (cfg) => _ATC_OVERLAY.feed(cfg),

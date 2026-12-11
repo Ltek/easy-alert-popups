@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.11.93
+// Version: v2026.12.11.94
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.11.93";
+const CARD_VERSION = "2026.12.11.94";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2137,6 +2137,7 @@ const ET = {
     style_old_theme: "Its theme",
     style_mine: "My styles",
     style_above: "Its look: the Style at the top of this alert.",
+    alert_preview_here: "Preview: show it as a banner on this screen",
     style_library: "Styles →",
     style_help: "Its whole look, in the card and as a banner, and how its banner behaves.",
     style_in_card_help: "A popup shows its view; this is the alert's look in a card.",
@@ -6476,8 +6477,10 @@ const ET_LIB = {
   icon_size_help: "CSS value: e.g. 1.2em, 24px. Leave empty for the style's.",
   card_override_help: "Shows any HA card (tile, entity, button…) instead of the style, in a card. Use 'this.entity_id' for the alert's entity.",
   templates_sub: "Ready-made alerts for common devices (batteries, doors, leaks…)",
-  alert_tts_help: "Speak this alert when it starts, on its targets' speakers (Targets tab). Home Assistant sends it, once.",
-  alert_push_notify_help: "Push this alert to its targets' phones (Targets tab) when it starts. Home Assistant sends it, once.",
+  alert_tts_help: "What its targets' speakers say when it starts (Targets tab: a target speaks every alert in it). Empty: the priority's words and the entity's name.",
+  alert_push_notify_help: "What its targets' phones get when it starts (Targets tab: a target pushes every alert in it). Empty: its name and message.",
+  section_tts: "🗣️ Spoken text",
+  section_push_notify: "📱 Push text",
   group_section: "Summary slide",
   group: "Show many matches as one summary",
   group_section_help: "When this alert matches several entities, show one summary (e.g. \"5 batteries low\") instead of one slide or banner each, once at least the minimum are on. Tap the summary in a card to see the list.",
@@ -6700,6 +6703,7 @@ class EasyAlertCardEditor extends LitElement {
   _editAlert(index) {
     const opening = this._editingIndex !== index;
     this._editingIndex = opening ? index : -1;
+    if (this.libraryMode === "alerts") this.dispatchEvent(new CustomEvent("eac-alert-editing", { detail: { index: this._editingIndex } }));
     if (opening) {
       // Suppress spurious ha-service-control value-changed events fired on
       // willUpdate when the new edit panel mounts (confirmed HA bug: oldValue
@@ -8931,7 +8935,7 @@ class EasyAlertCardEditor extends LitElement {
         </div>
         <div class="alert-actions">
           <span class="alert-icon-badge eac-theme-icon" title="${this._t("alert_theme")}">${icon}</span>
-          ${this.libraryMode === "alerts" ? "" : this._overlayButton(alert, index)}
+          ${this.libraryMode === "alerts" ? this._iconButton("mdi:play-outline", this._t("alert_preview_here"), () => this._previewLibAlert(alert)) : this._overlayButton(alert, index)}
           ${this._iconButton(alert.enabled === false ? "mdi:eye-off-outline" : "mdi:eye-outline",
             this._t(alert.enabled === false ? "alert_enable" : "alert_disable"),
             () => this._updateAlert(index, { enabled: alert.enabled === false ? undefined : false }), false,
@@ -9527,7 +9531,7 @@ class EasyAlertCardEditor extends LitElement {
 
                 <!-- TTS per alert -->
                 <div class="section-divider" data-sec="tts">${this._t("section_tts")}</div>
-                <div class="form-row">
+                ${this.libraryMode === "alerts" ? html`<div class="helper-text">${this._t("alert_tts_help")}</div>` : html`<div class="form-row">
                   <div class="form-row-inline">
                     <span>${this._t("alert_tts")}</span>
                     <ha-checkbox
@@ -9536,11 +9540,11 @@ class EasyAlertCardEditor extends LitElement {
                     ></ha-checkbox>
                   </div>
                   <div class="helper-text">${this._t("alert_tts_help")}</div>
-                  ${alert.tts && this.libraryMode !== "alerts" ? html`
+                  ${alert.tts ? html`
                     <div class="helper-text" style="color:var(--warning-color,#f4a835);margin-top:4px">${this._t("client_side_warning")}</div>
                   ` : ""}
-                </div>
-                ${alert.tts ? html`
+                </div>`}
+                ${alert.tts || this.libraryMode === "alerts" ? html`
                   ${this.libraryMode === "alerts" ? "" : html`<div class="form-row">
                     <ha-entity-picker
                       .hass="${this._hass}"
@@ -9599,7 +9603,7 @@ class EasyAlertCardEditor extends LitElement {
 
                 <!-- Push notify per alert -->
                 <div class="section-divider" data-sec="push">${this._t("section_push_notify")}</div>
-                <div class="form-row">
+                ${this.libraryMode === "alerts" ? html`<div class="helper-text">${this._t("alert_push_notify_help")}</div>` : html`<div class="form-row">
                   <div class="form-row-inline">
                     <span>${this._t("alert_push_notify")}</span>
                     <ha-checkbox
@@ -9608,11 +9612,11 @@ class EasyAlertCardEditor extends LitElement {
                     ></ha-checkbox>
                   </div>
                   <div class="helper-text">${this._t("alert_push_notify_help")}</div>
-                  ${alert.push_notify && this.libraryMode !== "alerts" ? html`
+                  ${alert.push_notify ? html`
                     <div class="helper-text" style="color:var(--warning-color,#f4a835);margin-top:4px">${this._t("client_side_warning")}</div>
                   ` : ""}
-                </div>
-                ${alert.push_notify ? html`
+                </div>`}
+                ${alert.push_notify || this.libraryMode === "alerts" ? html`
                   <div class="form-row">
                     <ha-input
                       .label="${this._t('alert_push_notify_title')}"
@@ -9992,6 +9996,29 @@ class EasyAlertCardEditor extends LitElement {
   }
 
   /** Shows the real overlay banner now with the current settings — for one alert, or a sample. */
+  /** A library alert as a card and a banner draw it: its style as its look and banner, its own priority (else
+   *  Information). Returns { alert, themes }. */
+  libView(a) {
+    const sh = globalThis.__easyAlertShared;
+    if (!a) return { alert: null, themes: {} };
+    const out = { ...a, priority: a.priority || "info" };
+    delete out.id; delete out.groups;
+    const themes = {};
+    const st = a.style ? sh?.style?.(a.style) : null;
+    if (st) {
+      themes[a.style] = sh.styleTheme(st);
+      out.theme = a.style;
+      if (!a.popup && a.overlay !== false) out.banner = a.style;
+    }
+    return { alert: out, themes };
+  }
+  /** The Alerts tab's ▶: this alert as a banner (or its popup), on this screen only. */
+  _previewLibAlert(a) {
+    const sh = globalThis.__easyAlertShared;
+    const v = this.libView(a);
+    sh?.previewOverlay?.({ custom_themes: v.themes, overlay_mode: true }, v.alert, this._hass, this._lang, a.message || a.name || "Test");
+  }
+
   _testOverlay(alert) {
     const sh = globalThis.__easyAlertShared;
     if (!sh?.previewOverlay) return;

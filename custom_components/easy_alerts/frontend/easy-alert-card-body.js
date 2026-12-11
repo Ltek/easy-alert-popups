@@ -2,7 +2,7 @@
  * Easy Alert Card (Ltek): the card itself (the alert list on a dashboard)
  * Loaded by easy-alert-card.js where it's needed; it takes the shared code from there.
  */
-// Version: v2026.12.11.93
+// Version: v2026.12.11.94
 const { _atcPlaySound, _ATC_SRV, _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
 
 // ---------------------------------------------------------------------------
@@ -4911,7 +4911,34 @@ class EasyAlertCard extends LitElement {
     return resolve(alert.card);
   }
 
+  /** An alert whose style's look is a modern design: drawn with the design, as its banner is (null until the designs
+   *  load, or for another look: the classic renderer then). The element is kept while nothing it shows changes, so
+   *  its animation doesn't restart on every update. */
+  _renderDesignRow(alert) {
+    const sh = globalThis.__easyAlertShared;
+    if (!alert?._design || !sh?.designElement) return null;
+    if (!sh.designs?.().length) { if (!this._eadAsked) { this._eadAsked = true; sh.loadDesigns?.().then(() => this.requestUpdate()); } return null; }
+    const label = this._getCategoryLabel(alert);
+    const es = alert.entity ? this._hass?.states?.[alert.entity] : null;
+    const v = parseFloat(alert.attribute ? es?.attributes?.[alert.attribute] : es?.state);
+    const d = { design: alert._design, message: String(this._resolveMessage(alert) ?? ""), priority: _atcCat(alert),
+      badge: label == null ? false : String(label), duration: 0, dismissible: false,
+      ...(alert.icon ? { icon: alert.icon } : {}), ...(alert._animate ? { animate: alert._animate } : {}),
+      ...(alert._flow ? { flow: alert._flow } : {}), ...(Number.isFinite(v) ? { value: v } : {}) };
+    const key = JSON.stringify(d);
+    this._designEls ||= new Map();
+    let el = this._designEls.get(key);
+    if (!el) {
+      try { el = sh.designElement(d, this._hass); } catch (_) { return null; }
+      if (this._designEls.size > 20) this._designEls.clear();
+      this._designEls.set(key, el);
+    }
+    return html`<style>${sh.bannerCss?.() || ""} .eac-design-row .ead { max-width: none; width: 100%; margin: 0; }</style>
+      <div class="eac-design-row" style="position:relative">${el}<div style="position:absolute;right:14px;bottom:8px;z-index:3;color:var(--primary-text-color);opacity:.75">${this._renderCounter()}</div></div>`;
+  }
+
   _renderForTheme(theme, alert) {
+    if (alert?._design) { const row = this._renderDesignRow(alert); if (row) return row; }
     switch ((theme || "emergency").toLowerCase()) {
       case "ticker":       return this._renderTicker(alert);
       case "emergency":    return this._renderEmergency(alert);

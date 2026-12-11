@@ -36,7 +36,7 @@ LOOK_KEYS = {"overlay_position": "position", "overlay_edge_offset": "margin", "o
 
 # What a library alert no longer has: who sees it, and where it speaks and pushes, are its targets'
 ALERT_NOT_KEPT = {"id", "visible_to", "push_notify_service", "tts_entity", "tts_engine", "tts_notify_service",
-                  "tts_notify_type", "tts_language"}
+                  "tts_notify_type", "tts_language", "tts", "push_notify"}
 # A style's banner settings (an action's fields)
 STYLE_BANNER_KEYS = ("message", "title", "icon", "badge", "image", "priority", "duration", "position", "margin", "width",
                      "scale", "dismissible", "tap", "animate", "flow", "acknowledge")
@@ -163,6 +163,8 @@ class Hub:
         if not data.get("v30"):
             users = [u for u in await self.hass.auth.async_get_users() if not u.system_generated and u.is_active]
             self._migrate_v30(users)
+        if not data.get("v31"):  # a target speaks and pushes every alert in it: the alerts' on / off switches go
+            self._migrate_v31()
         sy = data.get("sync") or {}
         self.sync = {"snooze": {k: v for k, v in (sy.get("snooze") or {}).items() if float(v) > now * 1000},
                      "dismiss": dict(sy.get("dismiss") or {}),
@@ -176,7 +178,7 @@ class Hub:
                 lambda: {"devices": self.devices, "shapes": self.shapes, "snoozed": self.snoozed, "named": self.named,
                          "sync": self.sync, "settings": self.settings, "activity": list(self.activity),
                          "alerts": self.alerts, "targets": self.targets, "legacy_profiles": self.legacy_profiles,
-                         "styles": self.styles, "styles_moved": True, "v30": True,
+                         "styles": self.styles, "styles_moved": True, "v30": True, "v31": True,
                          "banners": self.banners, "banners_moved": True,
                          "acks": self.acks, "rule_sets": self.rule_sets, "themes": self.themes,
                          "history": self.history, "latched": self.latched,
@@ -592,6 +594,47 @@ class Hub:
         if notes or json.dumps([self.alerts, self.styles, self.targets], sort_keys=True, default=str) != was:
             self._save(1)
 
+    def _split_outputs(self, names: list[str] | None = None) -> list[str]:
+        """Each alert's Speak / Push switch leaves it: a target now speaks and pushes every alert in it. A target with
+        phones (speakers) holding alerts whose Push (Speak) was off: its phones (speakers) move to a new target
+        "<name>-phones" ("<name>-speakers") with no one in Who and only the alerts that had it on, so nothing starts
+        pushing or speaking that didn't. Returns what changed, in words."""
+        notes: list[str] = []
+        for n in list(names if names is not None else self.targets):
+            t = self.targets.get(n)
+            if not t:
+                continue
+            ids = self.target_ids(t)
+            for key, flag, suffix, what in (("phones", "push_notify", "phones", "push"), ("speakers", "tts", "speakers", "speak")):
+                if not t.get(key):
+                    continue
+                on = [a for a in ids if self.alerts.get(a, {}).get(flag)]
+                if len(on) == len(ids):
+                    continue
+                out = t.pop(key)
+                t[key] = []
+                if on:
+                    nn, i = f"{n}-{suffix}"[:40], 2
+                    while nn in self.targets:
+                        nn, i = f"{n}-{suffix}-{i}"[:40], i + 1
+                    self.targets[nn] = self._clean_target({"alerts": on, "banners": False, key: out})
+                    notes.append(f"Target “{n}”: only {len(on)} of its {len(ids)} alerts had {what} on, so its {key} "
+                                 f"moved to the new target “{nn}” with just those alerts")
+                else:
+                    notes.append(f"Target “{n}”: none of its alerts had {what} on, so its {key} were removed")
+        for a in self.alerts.values():
+            a.pop("tts", None)
+            a.pop("push_notify", None)
+        return notes
+
+    def _migrate_v31(self) -> None:
+        had = any("tts" in a or "push_notify" in a for a in self.alerts.values())
+        notes = self._split_outputs()
+        for line in notes:
+            self.log(kind="migration", title=line)
+        if had or notes:
+            self._save(1)
+
     def outputs(self, aid: str) -> tuple[list[dict[str, Any]], list[str]]:
         """Where an alert speaks and pushes: the speakers and phones of every target it is in, each once."""
         spk: list[dict[str, Any]] = []
@@ -718,6 +761,8 @@ class Hub:
                     a["priority"] = self.styles[a["style"]]["priority"]
             for st in self.styles.values():
                 st.pop("priority", None)
+            for line in self._split_outputs([tname]):  # its alerts' Speak / Push switches: its targets' now
+                self.log(kind="import", title=line)
         return tname
 
     def _clean_target(self, t: dict[str, Any]) -> dict[str, Any]:

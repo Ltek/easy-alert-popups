@@ -255,8 +255,8 @@ class Matcher:
             if not ids:
                 continue
             a = self.hub.alerts.get(aid)
-            if not isinstance(a, dict) or not (a.get("tts") or a.get("push_notify")):
-                continue
+            if not isinstance(a, dict) or a.get("enabled") is False or not any(self.hub.outputs(aid)):
+                continue  # a target speaks and pushes every alert in it: none with speakers or phones, nothing
             old = self.results.get(aid)
             for eid in ids:
                 if eid in (old or []):
@@ -320,7 +320,7 @@ class Matcher:
     def _send(self, conf: dict, a: dict, w: engine.World) -> None:
         """An alert's announcement and push, to the speakers and phones of its targets (each once)."""
         speakers, phones = self.hub.outputs(a.get("_id") or "")
-        if a.get("tts") and speakers:
+        if speakers:
             if a.get("tts_message"):
                 msg = self._resolve(a, a["tts_message"], w)
             else:
@@ -342,7 +342,7 @@ class Matcher:
                     if spk.get("language"):
                         data["language"] = spk["language"]
                     self.hass.async_create_task(self.hass.services.async_call("tts", "speak", data, context=ctx))
-        if a.get("push_notify") and phones:
+        if phones:
             title = self._resolve(a, a["push_notify_title"], w) if a.get("push_notify_title") else (a.get("badge_label") or a.get("name"))
             msg = self._resolve(a, a.get("push_notify_message") or a.get("message") or "", w)
             if msg:

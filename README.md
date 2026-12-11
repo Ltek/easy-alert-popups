@@ -422,14 +422,15 @@ The page's **Alerts** tab holds every alert, edited with Easy Alert Card's own e
 - **Show as:** a banner, one of your popups, or not shown (it then only appears in cards).
 - **Style:** its look in the card and as a banner, and how its banner behaves. A popup alert's style is its look in a
   card; the popup shows its view.
-- **Speak / Push:** whether it speaks or pushes when it starts, and the words. Where to is its targets' (speakers and
-  phones, Targets tab).
+- **Spoken and push text:** what its targets' speakers say and what their phones get (title, message, extra data).
+  Whether it speaks or pushes, and where, is its targets' (speakers and phones, Targets tab).
 - **Summary slide:** for an alert that matches many entities, one summary ("5 batteries low") instead of one slide or
   banner each, once at least a minimum are on.
 
 Who sees an alert is only its targets: alerts have no User Visibility of their own.
 
-Alerts that no target has yet are listed at the top: no screen shows them until one does.
+Alerts that no target has yet are listed at the top: no screen shows them until one does. The open alert is
+previewed on the right, as a banner and in a card; ▶ on a row shows it as a banner on your screen.
 
 ### Checked by Home Assistant
 
@@ -468,9 +469,9 @@ A **target** says who sees which alerts. On the page's **Targets** tab, each tar
 - **Alerts:** whole groups and / or single alerts.
 - **Banners and popups:** whether its alerts also show over the page on those screens (each alert's Show as), on
   any view, from the moment the screen opens Home Assistant. Off: they only show in cards.
-- **Speakers and phones:** where its alerts speak and push (media players with a voice, notify services such as
-  Alexa, Companion app phones). A target with none sends nothing extra. To push only some alerts to a phone, make a
-  target with just those alerts and that phone, and no one in Who.
+- **Speakers and phones:** every alert in the target speaks on its speakers and pushes to its phones when it starts
+  (media players with a voice, notify services such as Alexa, Companion app phones). A target with none sends nothing
+  extra. To push only some alerts to a phone, make a target with just those alerts and that phone, and no one in Who.
 - **Its cards:** how a card showing it looks (cycling, all clear, history, layout), with a preview.
 
 A screen gets the alerts of **every target it matches, added up**: each alert once, however many targets reach it
