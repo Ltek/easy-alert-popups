@@ -1,4 +1,4 @@
-"""Fill a test Home Assistant with the demo house (demo.json): banner styles, popups, libraries, profiles, dashboards.
+"""Fill a test Home Assistant with the demo house (demo.json): banner styles, popups, libraries, alerts, targets, dashboards.
 
 Run with Home Assistant's Python (it has aiohttp): python setup.py [token file]. See README.md here.
 """

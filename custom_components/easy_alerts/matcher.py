@@ -1,9 +1,9 @@
-"""Checks the profiles' alerts in Home Assistant (engine.py) and sends the results to every screen.
+"""Checks the alerts library in Home Assistant (engine.py) and sends the results to every screen.
 
 Re-checked when a state changes or a notification comes or goes (gathered into one pass every half second), once a
-minute (time and age rules, templates with now(), registry changes) and when a profile changes. Screens get only
-what changed: {profile: {alert index: [entity ids]}}, None for an alert a screen checks itself (visible_to is a
-screen's own); plus the notifications those alerts matched (screens of any login show them).
+minute (time and age rules, templates with now(), registry changes) and when the alerts change. Screens get only
+what changed: {alert id: [entity ids]}, None for an alert a screen checks itself (visible_to is a screen's own);
+plus the notifications those alerts matched (screens of any login show them).
 
 When an alert starts matching an entity, Home Assistant also sends its announcement (tts) and phone push
 (push_notify) itself, once, unless it's snoozed or dismissed: screens no longer send them, so it doesn't matter how
@@ -39,15 +39,15 @@ _THEME_CAT = THEME_CATEGORY
 class Matcher:
     def __init__(self, hass: HomeAssistant, hub: Any) -> None:
         self.hass, self.hub = hass, hub
-        self.results: dict[str, dict[str, list[str] | None]] = {}
+        self.results: dict[str, list[str] | None] = {}
         self.notifications: dict[str, dict[str, Any]] = {}  # the matched ones, as sent to the screens
         self.notify = NotifyTracker(hass, self._soon)
         self._unsubs: list[CALLBACK_TYPE] = []
         self._later: CALLBACK_TYPE | None = None
         self._expire: CALLBACK_TYPE | None = None
         self._started = False  # the first check after a start fires nothing (as a card's first load)
-        self._prev: dict[tuple[str, int, str], str] = {}     # on_change: (profile, alert, entity) → its value
-        self._changed: dict[tuple[str, int, str], float] = {}  # on_change: → when it changed
+        self._prev: dict[tuple[str, str], str] = {}     # on_change: (alert id, entity) → its value
+        self._changed: dict[tuple[str, str], float] = {}  # on_change: → when it changed
 
     @callback
     def start(self) -> None:
@@ -78,7 +78,7 @@ class Matcher:
 
     @callback
     def _soon(self) -> None:
-        if self._later is None and self.hub.profiles:
+        if self._later is None and self.hub.alerts:
             self._later = async_call_later(self.hass, DELAY, self._run_later)
 
     @callback
@@ -87,12 +87,12 @@ class Matcher:
         self.check()
 
     # ── on_change ─────────────────────────────────────────────────────────────────────────────────────────
-    def _on_change_matches(self, w: engine.World, name: str, i: int, a: dict) -> list[str]:
+    def _on_change_matches(self, w: engine.World, aid: str, a: dict) -> list[str]:
         eid = a.get("entity")
         es = w.states.get(eid) if eid else None
         if es is None or a.get("enabled") is False or not engine.time_range_ok(a, w):
             return []
-        key = (name, i, eid)
+        key = (aid, eid)
         cur = engine.cond_value(es, a.get("attribute")) if a.get("attribute") else es.state
         prev = self._prev.get(key)
         self._prev[key] = cur
@@ -128,8 +128,9 @@ class Matcher:
     # ── The check ─────────────────────────────────────────────────────────────────────────────────────────
     @callback
     def check(self) -> None:
-        """Check every profile; tell the screens what changed; send the new alerts' announcements and pushes."""
-        if not self.hub.profiles:
+        """Check every alert; tell the screens what changed; send the new alerts' announcements and pushes."""
+        lib = self.hub.alerts
+        if not lib:
             if self.results:
                 self.results, self.notifications = {}, {}
                 self.hub.send({"type": "matches", "matches": {}, "notifications": {}, "full": True}, [], [])
@@ -143,24 +144,26 @@ class Matcher:
         except Exception:  # noqa: BLE001 - the screens keep checking themselves
             _LOGGER.exception("Easy Alerts & Popups: couldn't read the states to check the alerts")
             return
-        new: dict[str, dict[str, list[str] | None]] = {}
-        for name, conf in self.hub.effective_profiles().items():
-            try:
-                self.notify.retention_s = float(conf.get("notifications_retention") or 3600)
-                res = engine.profile_matches(world, conf)
-                for i, a in enumerate(conf.get("alerts") or []):
-                    if isinstance(a, dict) and a.get("on_change") and a.get("entity"):
-                        res[str(i)] = self._on_change_matches(world, name, i, a)
-                self._latch(name, conf, res)
-                new[name] = res
-            except Exception:  # noqa: BLE001 - that profile: the screens check it themselves
-                _LOGGER.exception("Easy Alerts & Popups: couldn't check profile %s", name)
+        ids = list(lib)
+        new: dict[str, list[str] | None] = {}
+        try:
+            self.notify.retention_s = float(self.hub.settings.get("notifications_retention") or 3600)
+            res = engine.profile_matches(world, {"alerts": [lib[i] for i in ids], "rule_sets": self.hub.rule_sets})
+            new = {ids[int(k)]: v for k, v in res.items()}
+            for aid in ids:
+                a = lib[aid]
+                if a.get("on_change") and a.get("entity"):
+                    new[aid] = self._on_change_matches(world, aid, a)
+            self._latch(new)
+        except Exception:  # noqa: BLE001 - the screens check them themselves
+            _LOGGER.exception("Easy Alerts & Popups: couldn't check the alerts")
+            new = {aid: None for aid in ids}
         if self._started:
             self._fire_actions(world, new)
             self._record(world, new)
-        used = {e for r in new.values() for ids in r.values() if ids for e in ids if e.startswith("notification.")}
+        used = {e for v in new.values() if v for e in v if e.startswith("notification.")}
         notifs = {k: v for k, v in notes.items() if k in used}
-        changed = {k: v for k, v in new.items() if self.results.get(k) != v}
+        changed = {k: v for k, v in new.items() if k not in self.results or self.results.get(k) != v}
         gone = [k for k in self.results if k not in new]
         notif_changed = notifs != self.notifications
         self.results, self.notifications = new, notifs
@@ -177,12 +180,12 @@ class Matcher:
         state = "undefined" if "state" not in a else json.dumps(a.get("state"), separators=(",", ":"), ensure_ascii=False)
         return f"{eid}||{a.get('attribute') or ''}||{a.get('operator') or '='}||{state}"
 
-    def _latch(self, name: str, conf: dict, res: dict[str, list[str] | None]) -> None:
+    def _latch(self, res: dict[str, list[str] | None]) -> None:
         """Persistent alerts: once on, an entity stays (in the results, and latched) until it's dismissed."""
-        keys = self.hub.latched.setdefault(name, [])
+        keys = self.hub.latched
         before = list(keys)
-        for k, ids in res.items():
-            a = (conf.get("alerts") or [])[int(k)] if int(k) < len(conf.get("alerts") or []) else None
+        for aid, ids in res.items():
+            a = self.hub.alerts.get(aid)
             if not isinstance(a, dict) or not a.get("persistent") or ids is None:
                 continue
             for eid in ids:
@@ -193,93 +196,78 @@ class Matcher:
                 eid = kk.split("||", 1)[0]
                 if eid not in ids and self.key({**a, "entity": eid}, eid) == kk and (self.hass.states.get(eid) or eid.startswith("notification.")):
                     ids.append(eid)
-        if not keys:
-            self.hub.latched.pop(name, None)
         if keys != before:
             self.hub._save(5)  # noqa: SLF001
-            self.hub.send({"type": "latched", "profile": name, "keys": list(keys)}, [], [])
+            self.hub.send({"type": "latched", "keys": list(keys)}, [], [])
 
-    def _record(self, w: engine.World, new: dict[str, dict[str, list[str] | None]]) -> None:
-        """A new match: into the profile's history, and its entity's state as it started (for {trigger_state})."""
-        for name, res in new.items():
-            conf = self.hub.effective(name) if name in self.hub.profiles else {}
-            alerts = conf.get("alerts") or []
-            before = self.results.get(name) or {}
-            added: list[dict[str, Any]] = []
-            trig = self.hub.triggers.setdefault(name, {})
-            live: set[str] = set()
-            for k, ids in res.items():
-                a = alerts[int(k)] if int(k) < len(alerts) else None
-                if not isinstance(a, dict) or ids is None:
+    def _record(self, w: engine.World, new: dict[str, list[str] | None]) -> None:
+        """A new match: into the history (with its alert's id), and its entity's state as it started ({trigger_state})."""
+        added: list[dict[str, Any]] = []
+        trig = self.hub.triggers
+        trig_before = dict(trig)
+        live: set[str] = set()
+        for aid, ids in new.items():
+            a = self.hub.alerts.get(aid)
+            if not isinstance(a, dict) or ids is None:
+                continue
+            for eid in ids:
+                kk = self.key({**a, "entity": eid}, eid)
+                live.add(kk)
+                if eid in (self.results.get(aid) or []):
                     continue
-                for eid in ids:
-                    kk = self.key({**a, "entity": eid}, eid)
-                    live.add(kk)
-                    if eid in (before.get(k) or []):
-                        continue
-                    one = {**a, "entity": eid}
-                    es = w.states.get(eid) or (w.notifications or {}).get(eid)
-                    at = getattr(es, "attributes", {}) or {}
-                    st = engine.cond_value(es, a.get("attribute")) if es is not None and a.get("attribute") else (es.state if es is not None else None)
-                    if kk not in trig:
-                        trig[kk] = {"state": es.state if es is not None else "", "attribute_state": st if a.get("attribute") else None,
-                                    "ts": int(w.now.timestamp() * 1000)}
-                    sec = None, None
-                    if a.get("secondary_entity") and (ses := w.states.get(a["secondary_entity"])):
-                        sec = (ses.attributes.get("friendly_name") or a["secondary_entity"],
-                               engine.cond_value(ses, a.get("secondary_attribute")) if a.get("secondary_attribute") else ses.state)
-                    if a.get("history") is False:
-                        continue
-                    added.append({"ts": int(w.now.timestamp() * 1000),
-                                  "message": self._resolve(one, a.get("history_message") or a.get("message") or "", w),
-                                  "theme": a.get("theme") or "emergency", "entity": eid,
-                                  "entityName": at.get("friendly_name") or eid, "entityState": st,
-                                  "secondaryName": sec[0], "secondaryState": sec[1]})
-            for kk in [kk for kk in trig if kk not in live]:
-                trig.pop(kk, None)  # no longer active: its snapshot goes (as the card did)
-            if not trig:
-                self.hub.triggers.pop(name, None)
-            if added:
-                hist = added[::-1] + self.hub.history.get(name, [])
-                self.hub.history[name] = _prune_history(hist, conf)
-                self.hub.send({"type": "history", "profile": name, "add": added[::-1]}, [], [])
-                self.hub.send({"type": "triggers", "profile": name, "triggers": self.hub.triggers.get(name, {})}, [], [])
-                self.hub._save(5)  # noqa: SLF001
+                one = {**a, "entity": eid}
+                es = w.states.get(eid) or (w.notifications or {}).get(eid)
+                at = getattr(es, "attributes", {}) or {}
+                st = engine.cond_value(es, a.get("attribute")) if es is not None and a.get("attribute") else (es.state if es is not None else None)
+                if kk not in trig:
+                    trig[kk] = {"state": es.state if es is not None else "", "attribute_state": st if a.get("attribute") else None,
+                                "ts": int(w.now.timestamp() * 1000)}
+                sec = None, None
+                if a.get("secondary_entity") and (ses := w.states.get(a["secondary_entity"])):
+                    sec = (ses.attributes.get("friendly_name") or a["secondary_entity"],
+                           engine.cond_value(ses, a.get("secondary_attribute")) if a.get("secondary_attribute") else ses.state)
+                if a.get("history") is False:
+                    continue
+                added.append({"ts": int(w.now.timestamp() * 1000), "alert": aid,
+                              "message": self._resolve(one, a.get("history_message") or a.get("message") or "", w),
+                              "theme": a.get("theme") or "emergency", "entity": eid,
+                              "entityName": at.get("friendly_name") or eid, "entityState": st,
+                              "secondaryName": sec[0], "secondaryState": sec[1]})
+        for kk in [kk for kk in trig if kk not in live]:
+            trig.pop(kk, None)  # no longer active: its snapshot goes (as the card did)
+        if added:
+            self.hub.history[:0] = added[::-1]
+            self.hub.history[:] = _prune_history(self.hub.history, self.hub.settings)
+            self.hub.send({"type": "history", "add": added[::-1]}, [], [])
+        if trig != trig_before:
+            self.hub.send({"type": "triggers", "triggers": trig}, [], [])
+        if added or trig != trig_before:
+            self.hub._save(5)  # noqa: SLF001
 
     @callback
     def dismiss_notification(self, entity_id: str) -> None:
         self.notify.dismiss(entity_id)
 
     # ── Announcements and pushes ──────────────────────────────────────────────────────────────────────────
-    def _fire_actions(self, w: engine.World, new: dict[str, dict[str, list[str] | None]]) -> None:
-        done: set[tuple[str, str]] = set()  # an alert in several profiles (included ones): its push goes once
-        for name, res in new.items():
-            conf = self.hub.effective(name) if name in self.hub.profiles else {}
-            alerts = conf.get("alerts") or []
-            before = self.results.get(name) or {}
-            for k, ids in res.items():
-                if not ids:
+    def _fire_actions(self, w: engine.World, new: dict[str, list[str] | None]) -> None:
+        conf = self.hub.settings.get("voice") or {}  # defaults for every alert (each alert's own win)
+        for aid, ids in new.items():
+            if not ids:
+                continue
+            a = self.hub.alerts.get(aid)
+            if not isinstance(a, dict) or not (a.get("tts") or a.get("push_notify")):
+                continue
+            old = self.results.get(aid)
+            for eid in ids:
+                if eid in (old or []):
                     continue
-                a = alerts[int(k)] if int(k) < len(alerts) else None
-                if not isinstance(a, dict) or not (a.get("tts") or a.get("push_notify")):
+                one = {**a, "entity": eid}
+                if self._muted(one, w):
                     continue
-                old = before.get(k)
-                if old is None and k in before:
-                    old = []  # was checked by the screens before
-                for eid in ids:
-                    sig = (json.dumps(a, sort_keys=True, default=str), eid)
-                    if sig in done:
-                        continue
-                    done.add(sig)
-                    if eid in (old or []):
-                        continue
-                    one = {**a, "entity": eid}
-                    if self._muted(one, w):
-                        continue
-                    try:
-                        self._send(conf, one, w)
-                    except Exception:  # noqa: BLE001 - one alert's announcement or push
-                        _LOGGER.exception("Easy Alerts & Popups: couldn't send the alert's announcement or push")
+                try:
+                    self._send(conf, one, w)
+                except Exception:  # noqa: BLE001 - one alert's announcement or push
+                    _LOGGER.exception("Easy Alerts & Popups: couldn't send the alert's announcement or push")
 
     def _muted(self, a: dict, w: engine.World) -> bool:
         state = "undefined" if "state" not in a else json.dumps(a.get("state"), separators=(",", ":"), ensure_ascii=False)
@@ -344,8 +332,8 @@ class Matcher:
                     (s.entity_id for s in self.hass.states.async_all("tts")), None)
                 if player and eng:
                     data = {"entity_id": eng, "media_player_entity_id": player, "message": msg}
-                    if conf.get("tts_language"):
-                        data["language"] = conf["tts_language"]
+                    if a.get("tts_language") or conf.get("tts_language"):
+                        data["language"] = a.get("tts_language") or conf["tts_language"]
                     self.hass.async_create_task(self.hass.services.async_call("tts", "speak", data, context=ctx))
         if a.get("push_notify") and conf.get("push_notify_enabled") is not False and a.get("push_notify_service"):
             title = self._resolve(a, a["push_notify_title"], w) if a.get("push_notify_title") else (a.get("badge_label") or a.get("name"))

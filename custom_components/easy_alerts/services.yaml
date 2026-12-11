@@ -118,6 +118,11 @@ show:
       selector:
         text:
           multiple: true
+    targets:
+      example: kitchen-tablet
+      selector:
+        text:
+          multiple: true
     id:
       example: doorbell
       selector:
@@ -151,6 +156,10 @@ close:
         text:
           multiple: true
     devices:
+      selector:
+        text:
+          multiple: true
+    targets:
       selector:
         text:
           multiple: true

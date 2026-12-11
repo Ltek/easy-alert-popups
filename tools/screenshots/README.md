@@ -8,7 +8,7 @@ headless Chromium. Pushing them runs `.github/workflows/update-screenshots.yml`,
    `www/`, and `custom_components/easy_alerts` to its `custom_components/`. Start it on port 8123.
 2. Onboard (a user named **Alex**), add the Easy Alerts & Popups integration, and save the login's token JSON
    (`/auth/token`) to `/tmp/eap-tok.json`.
-3. `python setup.py` (with Home Assistant's Python): the banner styles, popups, rule set, theme, profiles and the
+3. `python setup.py` (with Home Assistant's Python): the banner styles, popups, rule set, theme, alerts, targets and the
    **Home** dashboard.
 4. `node capture.mjs <dir> --warmup` once (the browser's device appears on the Devices tab), name that device
    `kitchen-tablet` on the Devices tab, then `node capture.mjs screenshots`. `ONLY=<regex>` takes just some.

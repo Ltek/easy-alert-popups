@@ -1,5 +1,18 @@
 # Changelog
 
+## v2026.12.11.28
+
+- **Alerts and Targets replace profiles.** One **Alerts** tab holds every alert (condition, message, Show as), each with **groups** (labels). A **Targets** tab says who sees which alerts: everyone, logins, devices, or cards with a card ID; whole groups and / or single alerts; whether they also show as banners and popups on those screens; and how that target's cards look.
+  - A screen gets the alerts of every target it matches, added up, each alert once (and its push or announcement once). Card settings come from the most specific target: card ID, then device, then login, then everyone.
+  - A card on a dashboard is just `type: custom:easy-alert-card`: it shows its screen's targets. `target: <card id>` shows only the targets that list that card ID. An old card's `profile: <name>` still works (read as a card ID). A card with its own `alerts:` keeps them, as before.
+  - Automations: `targets: [name]` in `easy_alerts.show` and `close`, and on saved popups (Popups → Who gets it).
+  - Your profiles moved over by themselves: each profile's alerts went to the Alerts tab (in a group named after it; an alert in several profiles became one alert in several groups), and each profile became a target with its name (its card ID too, so `profile:` cards keep working; Shows on → who; includes → groups; card settings kept). A profile's banner, voice and push defaults moved onto its alerts. The old profiles are kept in storage, unused.
+  - History, persistent latches and trigger snapshots are kept for all alerts (each history entry with its alert); a card shows and clears its own alerts' history.
+- Fixed: a card's **Clear history** didn't reach Home Assistant (the history came back after a reload).
+- Import from dashboards now makes alerts and targets, and leaves each card with `target: <name>`.
+- The profile editor's clutter is gone: inside the page, the card's editor has no title, version or footer of its own; the page's footer has the only version.
+- The card editor's ⭐ and 🐛 links point to this repository.
+
 ## v2026.12.11.27
 
 - Devices tab: the critical-cue list no longer covers the **Test** button.

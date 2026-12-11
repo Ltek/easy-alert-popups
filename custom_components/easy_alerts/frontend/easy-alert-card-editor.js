@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.11.90
+// Version: v2026.12.11.91
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.11.90";
+const CARD_VERSION = "2026.12.11.91";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2128,7 +2128,12 @@ const ET = {
     show_as_none: "Not shown",
     show_as_banners: "Banner styles",
     show_as_popups: "Popups",
-    show_as_help: "Show as: how this alert appears over the dashboard on every screen (a banner style or a popup, from Easy Alerts & Popups)",
+    show_as_help: "Show as: how this alert appears over the dashboard on its targets' screens (a banner style or a popup, from Easy Alerts & Popups)",
+    show_as: "Show as",
+    banner_plain: "Banner (default look)",
+    alert_groups: "Groups",
+    alert_groups_help: "Labels, comma separated: a target can take a whole group at once (Targets tab).",
+    alert_groups_known: "Groups so far:",
     banner_own_title: "This card's own look (older setting)",
     banner_own_help: "Set here before the banner library. Move it to the library to edit it there and use it on other cards too.",
     banner_move: "Move to the banner library",
@@ -6840,8 +6845,9 @@ class EasyAlertCardEditor extends LitElement {
   render() {
     if (!this._config) return html``;
     const s = this.libraryMode || this._activeSection;
+    if (this.targetMode && ["alerts", "rulesets", "layout", "overlay", "popups"].includes(s)) this._activeSection = null; // not a target's
     return html`
-      <div class="editor-wrapper">
+      <div class="editor-wrapper ${this._embedded ? "embedded" : ""}">
         ${s === null       ? this._renderHub()        :
           s === "general"  ? this._renderGeneralTab()  :
           s === "layout"   ? this._renderLayoutTab()   :
@@ -6851,10 +6857,13 @@ class EasyAlertCardEditor extends LitElement {
           s === "rulesets" ? this._renderRuleSetsTab()  :
           s === "history"  ? this._renderHistoryTab()   :
           this._renderAlertsTab()}
-        <div class="version-badge">${this._t("version")}: ${CARD_VERSION}</div>
       </div>
     `;
   }
+
+  /** Inside the Easy Alerts & Popups page (a profile, or its Rule Sets / Themes tab): no title, footer or version of
+   *  its own, the page has them. */
+  get _embedded() { return !!(this.profileMode || this.libraryMode); }
 
   _renderHub() {
     const cfg = this._config;
@@ -6863,17 +6872,14 @@ class EasyAlertCardEditor extends LitElement {
     const clearOn    = !!cfg.show_when_clear;
     const ruleSetCount = this._ruleSets().length;
     return html`
-      <div class="hub-header">
-        <span class="hub-title">Easy Alert Card</span>
-        <span class="hub-version">v${CARD_VERSION}</span>
-      </div>
+      ${this._embedded ? "" : html`<div class="hub-header"><span class="hub-title">Easy Alert Card</span></div>`}
 
-      <details class="eac-subpanel eac-quickstart">
+      ${this.targetMode ? "" : html`<details class="eac-subpanel eac-quickstart">
         <summary>🚀 ${this._t("quick_start_title")}</summary>
         <div class="eac-subpanel-body helper-text eac-qs-body">${this._t("quick_start_body").split("\n").map((l) => html`<p>${l}</p>`)}</div>
       </details>
-      ${this._renderImportPanel()}
-
+      ${this._renderImportPanel()}`}
+      ${this.targetMode ? "" : html`
       <!-- Alerts — full width -->
       <button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("alerts")}">
         <span class="hub-tile-icon">🚨</span>
@@ -6892,17 +6898,17 @@ class EasyAlertCardEditor extends LitElement {
           <span class="hub-tile-desc">${this._t("hub_desc_rulesets")}</span>
         </div>
         ${ruleSetCount > 0 ? html`<span class="hub-badge hub-badge--alerts">${ruleSetCount}</span>` : ""}
-      </button>
+      </button>`}
 
       <div class="hub-list">
-      <button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("layout")}">
+      ${this.targetMode ? "" : html`<button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("layout")}">
         <span class="hub-tile-icon">🎨</span>
         <div class="hub-tile-text">
           <span class="hub-tile-label">${this._t("tab_layout")}</span>
           <span class="hub-tile-desc">${this._t("hub_desc_layout")}</span>
         </div>
         ${Object.keys(cfg.theme_styles || {}).length ? html`<span class="hub-badge hub-badge--alerts">${Object.keys(cfg.theme_styles).length}</span>` : ""}
-      </button>
+      </button>`}
       <button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("general")}">
         <span class="hub-tile-icon">⚙️</span>
         <div class="hub-tile-text">
@@ -6919,14 +6925,14 @@ class EasyAlertCardEditor extends LitElement {
         </div>
         
       </button>
-      <button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("overlay")}">
+      ${this.targetMode ? "" : html`<button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("overlay")}">
         <span class="hub-tile-icon">🔔</span>
         <div class="hub-tile-text">
           <span class="hub-tile-label">${this._t("tab_overlay")}</span>
           <span class="hub-tile-desc">${this._t("hub_desc_overlay")}</span>
         </div>
         ${overlayOn && cfg.overlay_content !== "card" ? html`<span class="hub-badge hub-badge--on">ON</span>` : ""}
-      </button>
+      </button>`}
       ${this.profileMode ? "" : html`<button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("popups")}">
         <span class="hub-tile-icon">🪟</span>
         <div class="hub-tile-text">
@@ -6945,10 +6951,11 @@ class EasyAlertCardEditor extends LitElement {
       </button>
       </div>
 
-      <div class="hub-footer">
-        <a class="hub-footer-star" href="https://github.com/Ltek/easy-alert-card" target="_blank" rel="noopener">⭐ ${this._t("hub_star_github")}</a>
-        <a class="hub-footer-link" href="https://github.com/Ltek/easy-alert-card/issues" target="_blank" rel="noopener">🐛 ${this._t("hub_report_issue")}</a>
-      </div>
+      ${this._embedded ? "" : html`<div class="hub-footer">
+        <a class="hub-footer-star" href="https://github.com/Ltek/easy-alert-popups" target="_blank" rel="noopener">⭐ ${this._t("hub_star_github")}</a>
+        <a class="hub-footer-link" href="https://github.com/Ltek/easy-alert-popups/issues" target="_blank" rel="noopener">🐛 ${this._t("hub_report_issue")}</a>
+        <span class="hub-footer-version">v${CARD_VERSION}</span>
+      </div>`}
     `;
   }
 
@@ -8394,6 +8401,19 @@ class EasyAlertCardEditor extends LitElement {
     else if (v.startsWith("popup:")) ch.popup = v.slice(6);
     this._updateAlert(i, ch);
   }
+  _showAsSelect(a, i) {
+    return html`
+            <select class="native-select eac-ov-banner" title="${this._t("show_as_help")}" @change="${(e) => this._setShowAs(i, e.target.value)}">
+              <option value="none" ?selected="${this._showAs(a) === "none"}">${this._t("show_as_none")}</option>
+              <option value="" ?selected="${this._showAs(a) === ""}">${this._t(this.libraryMode === "alerts" ? "banner_plain" : "banner_card")}</option>
+              ${this._bannerNames().length || a.banner ? html`<optgroup label="${this._t("show_as_banners")}">
+                ${[...new Set([...this._bannerNames(), ...(a.banner ? [a.banner] : [])])].map((n) => html`<option value="banner:${n}" ?selected="${a.banner === n && !a.popup && a.overlay !== false}">${n}</option>`)}
+              </optgroup>` : ""}
+              ${this._popupNames().length || a.popup ? html`<optgroup label="${this._t("show_as_popups")}">
+                ${[...new Set([...this._popupNames(), ...(a.popup ? [a.popup] : [])])].map((n) => html`<option value="popup:${n}" ?selected="${a.popup === n && a.overlay !== false}">${n}</option>`)}
+              </optgroup>` : ""}
+            </select>`;
+  }
   _bannerNames() {
     const sh = globalThis.__easyAlertShared;
     if (!this._bnL) { this._bnL = () => this.requestUpdate(); window.addEventListener("eac-banners", this._bnL); window.addEventListener("eac-profiles", this._bnL); }
@@ -8440,16 +8460,7 @@ class EasyAlertCardEditor extends LitElement {
           <div class="eac-ov-row ${a.enabled === false ? "eac-row--off" : ""} ${a.overlay === false ? "eac-ov-row--hidden" : ""}">
             <span class="eac-ov-icon">${this._modeIcon(this._getAlertMode(i, a))}</span>
             <span class="eac-ov-name">${a.name || `${this._t("alert_num")} ${i + 1}`}</span>
-            <select class="native-select eac-ov-banner" title="${this._t("show_as_help")}" @change="${(e) => this._setShowAs(i, e.target.value)}">
-              <option value="none" ?selected="${this._showAs(a) === "none"}">${this._t("show_as_none")}</option>
-              <option value="" ?selected="${this._showAs(a) === ""}">${this._t("banner_card")}</option>
-              ${this._bannerNames().length || a.banner ? html`<optgroup label="${this._t("show_as_banners")}">
-                ${[...new Set([...this._bannerNames(), ...(a.banner ? [a.banner] : [])])].map((n) => html`<option value="banner:${n}" ?selected="${a.banner === n && !a.popup && a.overlay !== false}">${n}</option>`)}
-              </optgroup>` : ""}
-              ${this._popupNames().length || a.popup ? html`<optgroup label="${this._t("show_as_popups")}">
-                ${[...new Set([...this._popupNames(), ...(a.popup ? [a.popup] : [])])].map((n) => html`<option value="popup:${n}" ?selected="${a.popup === n && a.overlay !== false}">${n}</option>`)}
-              </optgroup>` : ""}
-            </select>
+            ${this._showAsSelect(a, i)}
             ${this._iconButton("mdi:play-outline", this._t("overlay_row_test"), () => this._testOverlay(a))}
           </div>`)}
       </div>`;
@@ -8812,7 +8823,7 @@ class EasyAlertCardEditor extends LitElement {
         ? html`<div class="empty-alerts">${this._t("no_alerts")}</div>`
         : alerts.map((alert, index) => this._renderAlertItem(alert, index))}
 
-      <div class="test-mode-box${this._config.test_mode ? " test-mode-box--active" : ""}">
+      ${this.libraryMode === "alerts" ? "" : html`<div class="test-mode-box${this._config.test_mode ? " test-mode-box--active" : ""}">
         <div class="test-mode-box-header">
           <span class="test-mode-box-icon">🧪</span>
           <div class="test-mode-box-text">
@@ -8826,7 +8837,7 @@ class EasyAlertCardEditor extends LitElement {
         </div>
         ${this._config.test_mode ? html`
         ` : ""}
-      </div>
+      </div>`}
     `;
   }
 
@@ -8912,6 +8923,19 @@ class EasyAlertCardEditor extends LitElement {
                   @change="${(e) => this._updateAlert(index, { name: e.target.value.trim() || undefined })}"
                 ></ha-input>
                 <div class="helper-text">${this._t("alert_name_help")}</div>
+                ${this.libraryMode === "alerts" ? html`
+                <ha-input
+                  .label="${this._t("alert_groups")}"
+                  .value="${(alert.groups || []).join(", ")}"
+                  placeholder="safety, doors"
+                  @change="${(e) => { const g = [...new Set(String(e.target.value).split(",").map((x) => x.trim()).filter(Boolean))]; this._updateAlert(index, { groups: g.length ? g : undefined }); }}"
+                ></ha-input>
+                <div class="helper-text">${this._t("alert_groups_help")}${(this._groupNames || []).length ? ` ${this._t("alert_groups_known")} ${this._groupNames.join(", ")}.` : ""}</div>
+                <div class="native-select-wrap">
+                  <label class="native-select-label">${this._t("show_as")}</label>
+                  ${this._showAsSelect(alert, index)}
+                </div>
+                <div class="helper-text">${this._t("show_as_help")}</div>` : ""}
 
                 <!-- ── SELETTORE MODALITÀ ────────────────────────────────── -->
                 ${(() => {
@@ -8977,7 +9001,7 @@ class EasyAlertCardEditor extends LitElement {
                 </div>
 
                 <!-- Overlay toggle — visible only when overlay_mode is enabled globally -->
-                ${this._config?.overlay_mode || this.profileMode ? html`
+                ${(this._config?.overlay_mode || this.profileMode) && this.libraryMode !== "alerts" ? html`
                 <div class="form-row">
                   <div class="form-row-inline">
                     <span>${this._t("alert_overlay")}</span>
@@ -11839,6 +11863,7 @@ class EasyAlertCardEditor extends LitElement {
         padding: 16px;
         font-family: var(--paper-font-body1_-_font-family, sans-serif);
       }
+      .editor-wrapper.embedded { padding: 0; } /* inside the Easy Alerts & Popups page: lined up with its sections */
 
       /* ---- Tabs ---- */
       .tabs {
@@ -11892,6 +11917,7 @@ class EasyAlertCardEditor extends LitElement {
       }
 
       /* ---- Hub header & footer ---- */
+      .hub-footer-version { margin-left: auto; font-size: 12px; opacity: .6; }
       .hub-header {
         display: flex;
         align-items: center;

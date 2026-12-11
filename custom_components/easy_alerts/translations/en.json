@@ -87,6 +87,10 @@
           "name": "Devices",
           "description": "Only these devices (the name set in Easy Alert Card's editor, Overlay → This device's name). A screen gets it when its user or its device is named."
         },
+        "targets": {
+          "name": "Targets",
+          "description": "Targets made on the Easy Alerts & Popups page → Targets: their logins and devices (a target that is everyone: every open screen). Added to users and devices."
+        },
         "priority": {
           "name": "Priority",
           "description": "critical, warning, info (default) or low. A newer popup replaces the open one unless the open one is higher; a lower one waits until that one closes. Also a banner's badge."
@@ -168,6 +172,10 @@
         "devices": {
           "name": "Devices",
           "description": "Only these devices (the name set in Easy Alert Card's editor, Overlay → This device's name). A screen gets it when its user or its device is named."
+        },
+        "targets": {
+          "name": "Targets",
+          "description": "Targets made on the Easy Alerts & Popups page → Targets: their logins and devices (a target that is everyone: every open screen). Added to users and devices."
         },
         "id": {
           "name": "ID",

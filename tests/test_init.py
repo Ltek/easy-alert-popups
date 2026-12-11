@@ -551,36 +551,83 @@ async def test_popup_history_saved_and_cleared(hass: HomeAssistant, hass_ws_clie
     assert list(hub.activity) == []
 
 
-async def test_profiles(hass: HomeAssistant, hass_ws_client, hass_read_only_access_token, hass_storage) -> None:
-    """Phase 5: profiles are saved by admins, sent to every screen (any login) in hello and on each change."""
+def _alerts(hub: Hub, alerts: list[dict], rule_sets: list[dict] | None = None, everyone: bool = True) -> list[str]:
+    """Put alerts into the library (ids a0, a1, …) and, by default, in a target for every screen."""
+    if rule_sets is not None:
+        hub.set_library(rule_sets=rule_sets)
+    ids = [f"a{i}" for i in range(len(alerts))]
+    hub.set_alerts([{"id": i, **a} for i, a in zip(ids, alerts)])
+    if everyone:
+        hub.set_target("all", {"everyone": True, "alerts": ids})
+    return ids
+
+
+async def test_targets(hass: HomeAssistant, hass_ws_client, hass_read_only_access_token, hass_storage) -> None:
+    """Alerts and targets are saved by admins; every screen (any login) gets them in hello and on each change, with
+    which targets are its own (most specific first) and which alerts it shows as banners."""
     await _setup(hass)
     hub: Hub = hass.data[DOMAIN]
     got: list[dict[str, Any]] = []
     hub.add(Screen("u", "Kitchen", "d-tab", "kitchen-tablet", got.append))
     admin = await hass_ws_client(hass)
-    cfg = {"type": "custom:easy-alert-card", "profile": "x", "alerts": [{"entity": "light.k", "state": "on", "message": "On"}]}
-    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "Wall", "config": cfg})
-    r = await admin.receive_json()
-    assert r["success"] and r["result"] == {"name": "wall"}
-    assert hub.profiles == {"wall": {"alerts": cfg["alerts"], "show_on": {"screens": "none"}}}, "type and profile aren't kept"
-    assert {"type": "profiles", "profiles": hub.effective_profiles(), "shown_here": []} in got, "open screens get it at once"
-    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "bad name!", "config": {}})
-    assert (await admin.receive_json())["error"]["code"] == "bad_name"
-    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "wall", "config": {}})
-    assert (await admin.receive_json())["error"]["code"] == "name_taken", "a new profile can't take a used name"
-    # a non-admin page (the tablet) gets profiles in its hello, but can't change them
+
+    async def ws(**m):
+        await admin.send_json_auto_id(m)
+        return await admin.receive_json()
+
+    r = await ws(type=f"{DOMAIN}/admin/alerts_save", alerts=[
+        {"name": "Kitchen light", "entity": "light.k", "state": "on", "message": "On", "groups": ["home", " home", ""]},
+        {"id": "front", "entity": "lock.front", "state": "unlocked", "message": "Unlocked", "groups": ["doors"]},
+        {"id": "front", "entity": "lock.back", "state": "unlocked", "message": "Back"}])
+    assert r["success"] and [a["id"] for a in r["result"]["alerts"]] == ["kitchen_light", "front", "back"], "new ones get an id; a repeated id too"
+    assert hub.alerts["kitchen_light"]["groups"] == ["home"]
+    assert (await ws(type=f"{DOMAIN}/admin/target_save", name="Everyone", target={"everyone": True, "groups": ["home"], "banners": False}))["success"]
+    assert (await ws(type=f"{DOMAIN}/admin/target_save", name="tablet", target={"devices": ["kitchen-tablet"], "groups": ["doors"],
+                                                                               "alerts": ["back", "nope"], "cards": ["Wall Left"], "card": {"cycle_interval": 9, "alerts": [1]}}))["success"]
+    assert hub.targets["tablet"]["alerts"] == ["back"] and hub.targets["tablet"]["cards"] == ["wall left"] and hub.targets["tablet"]["card"] == {"cycle_interval": 9}
+    assert (await ws(type=f"{DOMAIN}/admin/target_save", name="bad name!", target={}))["error"]["code"] == "bad_name"
+    assert (await ws(type=f"{DOMAIN}/admin/target_save", name="tablet", target={}))["error"]["code"] == "name_taken"
+    last = [x for x in got if x["type"] == "library"][-1]
+    assert last["here"] == {"targets": ["tablet", "everyone"], "banners": ["front", "back"]}, "device first; banners only from targets that show them"
+    assert last["targets"]["tablet"]["ids"] == ["front", "back"] and [a["id"] for a in last["alerts"]] == ["kitchen_light", "front", "back"]
+    # a non-admin page (another screen) gets them in its hello, but can't change them
     client, hello = await _ws(hass, hass_ws_client, user=hass_read_only_access_token, device_id="d2", device_name="tab")
-    assert hello["profiles"] == {"wall": {"alerts": cfg["alerts"], "rule_sets": [], "custom_themes": {}, "show_on": {"screens": "none"}}}
-    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "x", "config": {}})
+    assert hello["here"] == {"targets": ["everyone"], "banners": []} and set(hello["library"]["targets"]) == {"everyone", "tablet"}
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/target_save", "name": "x", "target": {}})
     assert (await client.receive_json())["error"]["code"] == "unauthorized"
-    # rename keeps it; delete removes it; both reach the screens
-    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "kitchen", "old_name": "wall", "config": {"alerts": []}})
-    assert (await admin.receive_json())["success"] and set(hub.profiles) == {"kitchen"}
-    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_delete", "name": "kitchen"})
-    assert (await admin.receive_json())["success"] and hub.profiles == {}
-    assert [x for x in got if x["type"] == "profiles"][-1]["profiles"] == {}
-    await admin.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
-    assert (await admin.receive_json())["result"]["profiles"] == {}
+    # an alert deleted: gone from the targets that named it; rename and delete a target
+    assert (await ws(type=f"{DOMAIN}/admin/alerts_save", alerts=[{**hub.alerts["front"], "id": "front"}]))["success"]
+    assert hub.targets["tablet"]["alerts"] == [] and hub.target_ids(hub.targets["tablet"]) == ["front"]
+    assert (await ws(type=f"{DOMAIN}/admin/target_save", name="kitchen", old_name="tablet", target=hub.targets["tablet"]))["success"]
+    assert set(hub.targets) == {"everyone", "kitchen"}
+    assert (await ws(type=f"{DOMAIN}/admin/target_delete", name="kitchen"))["success"] and set(hub.targets) == {"everyone"}
+    st = (await ws(type=f"{DOMAIN}/admin/state"))["result"]
+    assert st["groups"] == ["doors"] and [a["id"] for a in st["alerts"]] == ["front"] and st["targets"]["everyone"]["ids"] == []
+
+
+async def test_targets_in_actions(hass: HomeAssistant) -> None:
+    """easy_alerts.show / close with targets: their logins and devices (everyone: every screen; nobody: none)."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    tab: list[dict[str, Any]] = []
+    pc: list[dict[str, Any]] = []
+    hub.add(Screen("u1", "Kitchen", "d-tab", "kitchen-tablet", tab.append))
+    hub.add(Screen("u2", "Alex", "d-pc", "office-pc", pc.append))
+    hub.set_target("tablet", {"devices": ["kitchen-tablet"]})
+    hub.set_target("all", {"everyone": True})
+    hub.set_target("cards-only", {"cards": ["wall"]})
+    r = await hass.services.async_call(DOMAIN, "show", {"message": "Hi", "targets": ["tablet"]}, blocking=True, return_response=True)
+    assert r["screens"] == 1 and tab[-1]["message"] == "Hi" and not any(m.get("type") == "show" for m in pc)
+    r = await hass.services.async_call(DOMAIN, "show", {"message": "Both", "targets": ["tablet"], "users": ["Alex"]}, blocking=True, return_response=True)
+    assert r["screens"] == 2, "added to users"
+    r = await hass.services.async_call(DOMAIN, "show", {"message": "All", "targets": ["all"], "users": ["nobody"]}, blocking=True, return_response=True)
+    assert r["screens"] == 2, "everyone: every screen"
+    r = await hass.services.async_call(DOMAIN, "show", {"message": "None", "targets": ["cards-only"]}, blocking=True, return_response=True)
+    assert r["screens"] == 0 and "name no logins or devices" in r["reason"]
+    hub.set_named("door", {"view": "eac-popups/doorbell", "targets": ["tablet"]})
+    r = await hass.services.async_call(DOMAIN, "show", {"popup": "door"}, blocking=True, return_response=True)
+    assert r["screens"] == 1, "a saved popup's targets"
+    assert "targets" not in hub.named_for_screens()["door"]
 
 
 async def test_already_shown_shared(hass: HomeAssistant, hass_ws_client) -> None:
@@ -603,7 +650,7 @@ async def test_already_shown_shared(hass: HomeAssistant, hass_ws_client) -> None
 
 
 async def test_import_from_dashboards(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
-    """Phase 5 step 3: scan (changes nothing), apply (backup, profiles, cards become profile: <name>), restore."""
+    """Scan (changes nothing), apply (backup, alerts and targets, cards become target: <name>), restore."""
     assert await async_setup_component(hass, "lovelace", {})
     await _setup(hass)
     client = await hass_ws_client(hass)
@@ -618,13 +665,13 @@ async def test_import_from_dashboards(hass: HomeAssistant, hass_ws_client, hass_
     assert (await ws(type="lovelace/dashboards/create", url_path="dash-wall", title="Wall", mode="storage"))["success"]
     wall = {"views": [{"title": "Main", "path": "main", "sections": [{"type": "grid", "cards": [
         {"type": "heading", "heading": "Alerts"}, card, {"type": "vertical-stack", "cards": [other]}]}]}]}
-    home = {"views": [{"title": "Home", "cards": [card, {"type": "custom:easy-alert-card", "profile": "x"}]}]}
+    home = {"views": [{"title": "Home", "cards": [card, {"type": "custom:easy-alert-card", "profile": "x"}, {"type": "custom:easy-alert-card"}]}]}
     assert (await ws(type="lovelace/config/save", url_path="dash-wall", config=wall))["success"]
     assert (await ws(type="lovelace/config/save", url_path=None, config=home))["success"]
 
     scan = (await ws(type=f"{DOMAIN}/admin/import_scan"))["result"]
     cards = scan["cards"]
-    assert len(cards) == 3, "the card already using a profile isn't listed"
+    assert len(cards) == 3, "cards already showing targets (or an old profile) aren't listed"
     by = {(c["dashboard"], c["where"]): c for c in cards}
     w1 = by[("dash-wall", "view “Main” › section “Alerts” › card 2")]
     w2 = by[("dash-wall", "view “Main” › section “Alerts” › card 3 › card 1")]
@@ -636,13 +683,15 @@ async def test_import_from_dashboards(hass: HomeAssistant, hass_ws_client, hass_
     items = [{k: c[k] for k in ("dashboard", "path", "sig", "name")} for c in cards]
     items[[c["where"] for c in cards].index(w2["where"])]["name"] = "locks"
     res = (await ws(type=f"{DOMAIN}/admin/import_apply", items=items))["result"]
-    assert sorted(res["profiles"]) == sorted({w1["name"], "locks"}) and res["cards"] == 3
+    assert sorted(res["targets"]) == sorted({w1["name"], "locks"}) and res["cards"] == 3
     hub = hass.data[DOMAIN]
-    assert hub.profiles[w1["name"]] == {"alerts": card["alerts"], "show_on": {"screens": "none"}}, "settings into the profile; layout stays on the card"
+    t = hub.targets[w1["name"]]
+    assert t["cards"] == [w1["name"]] and t["groups"] == [w1["name"]] and not t["everyone"] and t["card"] == {}, "layout stays on the card"
+    assert [a for a in hub.alerts.values() if w1["name"] in a["groups"]] == [{**card["alerts"][0], "groups": [w1["name"]]}]
     new_wall = (await ws(type="lovelace/config", url_path="dash-wall"))["result"]
     sec = new_wall["views"][0]["sections"][0]["cards"]
-    assert sec[1] == {"type": "custom:easy-alert-card", "profile": w1["name"], "grid_options": {"columns": 6}}
-    assert sec[2]["cards"][0] == {"type": "custom:easy-alert-card", "profile": "locks"}
+    assert sec[1] == {"type": "custom:easy-alert-card", "target": w1["name"], "grid_options": {"columns": 6}}
+    assert sec[2]["cards"][0] == {"type": "custom:easy-alert-card", "target": "locks"}
     assert (await ws(type="lovelace/config", url_path=None))["result"]["views"][0]["cards"][1]["profile"] == "x"
     backup = Path(hass.config.path("easy_alerts_backups", res["backup"]))
     assert (backup / "dash-wall.json").is_file() and (backup / "lovelace.json").is_file()
@@ -689,27 +738,39 @@ async def test_banner_library(hass: HomeAssistant, hass_ws_client, hass_storage)
     assert set((await client.receive_json())["result"]["banners"]) == {"washer"}
 
 
-async def test_profiles_banner_look_moves_to_library(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
-    """Step 2: a profile's own banner look becomes a library banner it uses; screens get the library."""
-    hass_storage["easy_alerts.devices"] = {"version": 1, "minor_version": 1, "key": "easy_alerts.devices",
-        "data": {"banners_moved": True, "banners": {"wall": {"theme": "info"}},
-                 "profiles": {"wall": {"overlay_mode": True, "overlay_position": "bottom", "overlay_scale": 2,
-                                       "overlay_dismissible": True, "alerts": []},
-                              "pops": {"overlay_mode": True, "overlay_content": "card", "overlay_position": "top"}}}}
+async def test_profiles_become_alerts_and_targets(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
+    """Profiles (before 2026.12.11) become alerts (group = the profile) and targets (card ID = the profile, Shows on →
+    who, includes → groups, card settings kept), once. Their banner look goes to the library and onto their alerts,
+    with their voice and push defaults; history, latches and snapshots are kept; the profiles are kept unused."""
+    leak = {"entity": "binary_sensor.leak", "state": "on", "message": "Leak", "tts": True}
+    door = {"entity": "binary_sensor.door", "state": "on", "message": "Door", "push_notify": True}
+    hass_storage["easy_alerts.devices"] = {"version": 1, "minor_version": 1, "key": "easy_alerts.devices", "data": {
+        "banners_moved": True, "banners": {"wall": {"theme": "info"}},
+        "profiles": {
+            "wall": {"overlay_mode": True, "overlay_position": "bottom", "overlay_scale": 2, "alerts": [leak], "tts_entity": "media_player.k",
+                     "cycle_interval": 7, "show_on": {"screens": "all"}, "notifications_retention": 7200},
+            "doors": {"alerts": [door, leak], "push_notify_enabled": False, "show_on": {"screens": "some", "devices": ["kitchen-tablet"]}},
+            "tablet": {"alerts": [], "includes": ["doors"], "show_on": {"screens": "none"}}},
+        "history": {"wall": [{"ts": 1, "message": "old"}], "doors": [{"ts": 2, "message": "newer"}]},
+        "latched": {"wall": ["k1"], "doors": ["k1", "k2"]}, "triggers": {"wall": {"k1": {"state": "on"}}}}}
     await _setup(hass)
     hub: Hub = hass.data[DOMAIN]
-    assert hub.profiles["wall"] == {"overlay_mode": True, "alerts": [], "overlay_banner": "wall-2", "show_on": {"screens": "all"}}
-    assert hub.banners["wall-2"] == {"position": "bottom", "scale": 2}, "a name already used gets a number"
-    assert hub.profiles["pops"]["overlay_position"] == "top", "popup profiles are left alone"
+    assert hub.banners["wall-2"] == {"position": "bottom", "scale": 2}, "the look into the library (a used name gets a number)"
+    by_msg = {a["message"]: (k, a) for k, a in hub.alerts.items()}
+    lk, la = by_msg["Leak"]
+    assert la["groups"] == ["wall", "doors"], "the same alert in two profiles: one alert, both groups"
+    assert la["banner"] == "wall-2" and la["tts_entity"] == "media_player.k"
+    dk, da = by_msg["Door"]
+    assert "push_notify" not in da, "push_notify_enabled: false"
+    w, d, t = hub.targets["wall"], hub.targets["doors"], hub.targets["tablet"]
+    assert w["everyone"] and w["cards"] == ["wall"] and w["groups"] == ["wall"] and w["card"] == {"cycle_interval": 7}
+    assert d["devices"] == ["kitchen-tablet"] and not d["everyone"] and d["banners"]
+    assert t["groups"] == ["tablet", "doors"] and t["banners"] is False and hub.target_ids(t) == [lk, dk] or hub.target_ids(t) == [dk, lk]
+    assert hub.settings["notifications_retention"] == 7200
+    assert [e["message"] for e in hub.history] == ["newer", "old"] and hub.latched == ["k1", "k2"] and hub.triggers == {"k1": {"state": "on"}}
+    assert set(hub.legacy_profiles) == {"wall", "doors", "tablet"}
     _, hello = await _ws(hass, hass_ws_client, device_id="d", device_name="tab")
-    assert set(hello["banners"]) == {"wall", "wall-2"}
-    got: list[dict[str, Any]] = []
-    hub.add(Screen("u", "K", "d2", "x", got.append))
-    hub.set_profile("new", {"overlay_mode": True, "overlay_duration": 0})
-    assert hub.profiles["new"]["overlay_banner"] == "new" and hub.banners["new"] == {"duration": 0}
-    assert got[0]["type"] == "banners" and "new" in got[0]["banners"], "screens hear of the new banner"
-    hub.set_banner("mail", {"theme": "info"})
-    assert got[-1] == {"type": "banners", "banners": hub.banners}
+    assert hello["here"]["targets"] == ["wall"] and set(hello["banners"]) == {"wall", "wall-2"}
 
 
 async def test_banner_design_fields(hass: HomeAssistant, hass_ws_client) -> None:
@@ -797,10 +858,9 @@ async def test_alerts_checked_in_home_assistant(hass: HomeAssistant, hass_ws_cli
         {"mode": "include", "match": "all", "rules": [{"field": "device_class", "op": "in", "values": ["moisture"], "case_sensitive": True}]},
         {"mode": "include", "match": "all", "rules": [{"field": "state", "op": "in", "values": ["on", "wet"], "exact": True}]},
         {"mode": "exclude", "match": "any", "rules": [{"field": "entity_id", "op": "in", "values": ["binary_sensor.rain"]}]}]}
-    hub.set_profile("wall", {"alerts": [{"rule_set": "leak"}, {"rule_set": "n"}],
-                             "rule_sets": [leak, {"id": "n", "watch": "notifications", "groups": []}]})
+    _alerts(hub, [{"rule_set": "leak"}, {"rule_set": "n"}], [leak, {"id": "n", "watch": "notifications", "groups": []}])
     m = [x for x in got if x["type"] == "matches"][-1]
-    assert m["matches"] == {"wall": {"0": ["binary_sensor.basement_leak"], "1": []}}, "notifications: checked here too"
+    assert m["matches"] == {"a0": ["binary_sensor.basement_leak"], "a1": []}, "notifications: checked here too"
     n = len(got)
     hass.states.async_set("binary_sensor.kitchen_leak", "on", {"device_class": "moisture"})
     await hass.async_block_till_done()
@@ -812,15 +872,15 @@ async def test_alerts_checked_in_home_assistant(hass: HomeAssistant, hass_ws_cli
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1))
     await hass.async_block_till_done()
     m = [x for x in got[n:] if x["type"] == "matches"]
-    assert m and sorted(m[-1]["matches"]["wall"]["0"]) == ["binary_sensor.basement_leak", "binary_sensor.kitchen_leak"]
+    assert m and sorted(m[-1]["matches"]["a0"]) == ["binary_sensor.basement_leak", "binary_sensor.kitchen_leak"]
     # a screen opening later gets them in its hello; nothing new = nothing sent
     _, hello = await _ws(hass, hass_ws_client, device_id="d2", device_name="x")
-    assert sorted(hello["matches"]["wall"]["0"]) == ["binary_sensor.basement_leak", "binary_sensor.kitchen_leak"]
+    assert sorted(hello["matches"]["a0"]) == ["binary_sensor.basement_leak", "binary_sensor.kitchen_leak"]
     n = len(got)
     hub.matcher.check()
     assert not [x for x in got[n:] if x["type"] == "matches"], "no change: nothing sent"
-    hub.set_profile("wall", None)
-    assert [x for x in got if x["type"] == "matches"][-1]["matches"] == {} or [x for x in got if x["type"] == "matches"][-1].get("full")
+    hub.set_alerts([])
+    assert [x for x in got if x["type"] == "matches"][-1].get("full")
 
 
 
@@ -847,32 +907,32 @@ async def test_notifications_checked_in_home_assistant(hass: HomeAssistant) -> N
     calls: list[Any] = []
     hass.services.async_register("notify", "mobile_app_s23", lambda c: calls.append(c))
     hass.services.async_register("notify", "mobile_app_pixel", lambda c: calls.append(c))
-    hub.set_profile("wall", {"alerts": [{"rule_set": "all", "message": "{title}"}, {"rule_set": "s23"}], "rule_sets": [
+    _alerts(hub, [{"rule_set": "all", "message": "{title}"}, {"rule_set": "s23"}], [
         {"id": "all", "watch": "notifications", "groups": [{"mode": "exclude", "match": "any", "rules": [
             {"field": "notification_text", "op": "contains", "value": "clear_notification"}]}]},
-        {"id": "s23", "watch": "notifications", "notification_destination": ["notify.mobile_app_s23"], "groups": []}]})
+        {"id": "s23", "watch": "notifications", "notification_destination": ["notify.mobile_app_s23"], "groups": []}])
     ctx = Context()
     hass.bus.async_fire("automation_triggered", {"entity_id": "automation.garage"}, context=ctx)
     await hass.services.async_call("notify", "mobile_app_pixel", {"title": "Garage", "message": "Open"}, blocking=True, context=ctx)
     await hass.services.async_call("notify", "mobile_app_s23", {"title": "Garage", "message": "Open"}, blocking=True, context=ctx)
     await _tick(hass)
     m = [x for x in got if x["type"] == "matches"][-1]
-    ids = m["matches"]["wall"]["0"]
+    ids = m["matches"]["a0"]
     assert len(ids) == 1, "a group's copies are one notification"
     n = m["notifications"][ids[0]]["attributes"]
     assert n["title"] == "Garage" and n["sent_by"] == ["automation.garage"]
     assert sorted(n["sent_to"]) == ["notify.mobile_app_pixel", "notify.mobile_app_s23"]
-    assert m["matches"]["wall"]["1"] == ids, "to the S23 (one of the copies)"
+    assert m["matches"]["a1"] == ids, "to the S23 (one of the copies)"
     # a companion command isn't a notification; a dismissed one is gone for every screen
     await hass.services.async_call("notify", "mobile_app_s23", {"message": "clear_notification"}, blocking=True)
     hub.matcher.dismiss_notification(ids[0])
     await _tick(hass)
-    assert [x for x in got if x["type"] == "matches"][-1]["matches"]["wall"]["0"] == []
+    assert [x for x in got if x["type"] == "matches"][-1]["matches"]["a0"] == []
     # persistent notifications too
     hass.services.async_call  # noqa: B018
     await hass.services.async_call("persistent_notification", "create", {"message": "Backup failed", "notification_id": "bk"}, blocking=True)
     await _tick(hass)
-    assert [x for x in got if x["type"] == "matches"][-1]["matches"]["wall"]["0"] == ["notification.persistent_bk"]
+    assert [x for x in got if x["type"] == "matches"][-1]["matches"]["a0"] == ["notification.persistent_bk"]
 
 
 async def test_on_change_and_actions_in_home_assistant(hass: HomeAssistant, freezer) -> None:
@@ -886,23 +946,23 @@ async def test_on_change_and_actions_in_home_assistant(hass: HomeAssistant, free
     await hass.async_block_till_done()
     pushes: list[Any] = []
     hass.services.async_register("notify", "mobile_app_s23", lambda c: pushes.append(c))
-    hub.set_profile("wall", {"alerts": [
+    _alerts(hub, [
         {"entity": "binary_sensor.door", "state": "on", "message": "{name} is {state}", "push_notify": True,
          "push_notify_service": "notify.mobile_app_s23", "name": "Door"},
         {"entity": "sensor.mode", "on_change": True, "auto_dismiss_after": 30},
-        {"rule_set": "all"}], "rule_sets": [{"id": "all", "watch": "notifications", "groups": []}]})
-    assert hub.matcher.results["wall"]["0"] == [] and hub.matcher.results["wall"]["1"] == []
+        {"rule_set": "all"}], [{"id": "all", "watch": "notifications", "groups": []}])
+    assert hub.matcher.results["a0"] == [] and hub.matcher.results["a1"] == []
     hass.states.async_set("binary_sensor.door", "on", {"friendly_name": "Front Door"})
     hass.states.async_set("sensor.mode", "away")
     await _tick(hass)
-    assert hub.matcher.results["wall"]["0"] == ["binary_sensor.door"]
-    assert hub.matcher.results["wall"]["1"] == ["sensor.mode"], "on_change: active after a change"
+    assert hub.matcher.results["a0"] == ["binary_sensor.door"]
+    assert hub.matcher.results["a1"] == ["sensor.mode"], "on_change: active after a change"
     await hass.async_block_till_done()
     assert len(pushes) == 1 and pushes[0].data == {"message": "Front Door is on", "title": "Door"}
-    assert hub.matcher.results["wall"]["2"] == [], "our own push isn't a notification"
+    assert hub.matcher.results["a2"] == [], "our own push isn't a notification"
     freezer.tick(31)
     await _tick(hass, 31)
-    assert hub.matcher.results["wall"]["1"] == [], "on_change: gone after auto_dismiss_after"
+    assert hub.matcher.results["a1"] == [], "on_change: gone after auto_dismiss_after"
     # snoozed: no push the next time
     hass.states.async_set("binary_sensor.door", "off", {"friendly_name": "Front Door"})
     await _tick(hass)
@@ -925,43 +985,44 @@ async def test_templates_checked_in_home_assistant(hass: HomeAssistant) -> None:
     hass.states.async_set("input_text.want", "unlocked")
     hass.states.async_set("sensor.temp", "26")
     await hass.async_block_till_done()
-    hub.set_profile("t", {"alerts": [
+    _alerts(hub, [
         {"entity": "lock.front", "state": "{{ states('input_text.want') }}"},
         {"rule_set": {"groups": [{"mode": "include", "match": "all", "rules": [
             {"field": "state", "op": "gt", "value": "{{ 20 + 5 }}"}, {"field": "domain", "op": "eq", "value": "sensor"}]}]}},
-        {"entity": "lock.front", "state": "{{ broken("}]})
-    assert hub.matcher.results["t"] == {"0": ["lock.front"], "1": ["sensor.temp"], "2": []}
+        {"entity": "lock.front", "state": "{{ broken("}])
+    assert hub.matcher.results == {"a0": ["lock.front"], "a1": ["sensor.temp"], "a2": []}
 
 
 async def test_history_latches_snapshots_on_server(hass: HomeAssistant, hass_ws_client, freezer) -> None:
-    """Step 1: a profile's history, persistent latches and trigger snapshots are kept here, for every screen."""
+    """History (each entry with its alert's id), persistent latches and trigger snapshots are kept here, for every screen."""
     await _setup(hass)
     hub: Hub = hass.data[DOMAIN]
     hass.states.async_set("binary_sensor.leak", "off", {"device_class": "moisture", "friendly_name": "Basement Leak"})
     await hass.async_block_till_done()
     got: list[dict[str, Any]] = []
     hub.add(Screen("u", "K", "d", "tab", got.append))
-    hub.set_profile("home", {"history_keep": 2, "alerts": [{"rule_set": "m", "persistent": True, "message": "Leak: {name}", "theme": "water"}],
-                             "rule_sets": [{"id": "m", "groups": [{"mode": "include", "match": "all", "rules": [
-                                 {"field": "device_class", "op": "eq", "value": "moisture"}, {"field": "state", "op": "eq", "value": "on"}]}]}]})
+    hub.settings["history_keep"] = 2
+    _alerts(hub, [{"rule_set": "m", "persistent": True, "message": "Leak: {name}", "theme": "water"}],
+            [{"id": "m", "groups": [{"mode": "include", "match": "all", "rules": [
+                {"field": "device_class", "op": "eq", "value": "moisture"}, {"field": "state", "op": "eq", "value": "on"}]}]}])
     hass.states.async_set("binary_sensor.leak", "on", {"device_class": "moisture", "friendly_name": "Basement Leak"})
     await _tick(hass)
-    h = hub.history["home"]
-    assert len(h) == 1 and h[0]["message"] == "Leak: Basement Leak" and h[0]["entity"] == "binary_sensor.leak"
+    h = hub.history
+    assert len(h) == 1 and h[0]["message"] == "Leak: Basement Leak" and h[0]["entity"] == "binary_sensor.leak" and h[0]["alert"] == "a0"
     assert [x for x in got if x["type"] == "history"][-1]["add"][0]["message"] == "Leak: Basement Leak"
     key = 'binary_sensor.leak||||=||undefined'
-    assert hub.latched["home"] == [key] and hub.triggers["home"][key]["state"] == "on"
+    assert hub.latched == [key] and hub.triggers[key]["state"] == "on"
     # the sensor clears: the persistent alert stays (latched), until it's dismissed
     hass.states.async_set("binary_sensor.leak", "off", {"device_class": "moisture", "friendly_name": "Basement Leak"})
     await _tick(hass)
-    assert hub.matcher.results["home"]["0"] == ["binary_sensor.leak"], "latched"
+    assert hub.matcher.results["a0"] == ["binary_sensor.leak"], "latched"
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": f"{DOMAIN}/sync", "data": {"action": "persistent_dismiss", "key": key}})
     assert (await client.receive_json())["success"]
     await hass.async_block_till_done()
-    assert hub.matcher.results["home"]["0"] == [] and "home" not in hub.latched
-    assert {"type": "latched", "profile": "home", "keys": []} in got
-    # history keeps its limit; a screen opening later gets it all; Clear clears it everywhere
+    assert hub.matcher.results["a0"] == [] and hub.latched == []
+    assert {"type": "latched", "keys": []} in got
+    # history keeps its limit; a screen opening later gets it all; Clear clears a card's alerts' history everywhere
     for _ in range(2):
         hass.states.async_set("binary_sensor.leak", "on", {"device_class": "moisture"})
         await _tick(hass)
@@ -969,125 +1030,62 @@ async def test_history_latches_snapshots_on_server(hass: HomeAssistant, hass_ws_
         assert (await client.receive_json())["success"]
         hass.states.async_set("binary_sensor.leak", "off", {"device_class": "moisture"})
         await _tick(hass)
-    assert len(hub.history["home"]) == 2, "history_keep: 2"
+    assert len(hub.history) == 2, "history_keep: 2"
+    hub.history.append({"ts": 0, "message": "other", "alert": "zz"})
     _, hello = await _ws(hass, hass_ws_client, device_id="d2", device_name="x")
-    assert len(hello["history"]["home"]) == 2 and "latched" in hello and "triggers" in hello
-    await client.send_json_auto_id({"type": f"{DOMAIN}/history_clear", "profile": "home"})
+    assert len(hello["history"]) == 3 and "latched" in hello and "triggers" in hello
+    await client.send_json_auto_id({"type": f"{DOMAIN}/history_clear", "ids": ["a0"]})
     assert (await client.receive_json())["success"]
-    assert hub.history["home"] == [] and {"type": "history", "profile": "home", "all": []} in got
+    assert [e["alert"] for e in hub.history] == ["zz"] and {"type": "history", "all": hub.history} in got
 
 
 async def test_rule_set_and_theme_libraries(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
-    """Step 3: rule sets and themes are shared libraries. Profiles' own move in (a clash gets a new id and the
-    alerts follow); every profile and screen sees the whole library; the editor's edits are the library's."""
+    """Rule sets and themes are shared libraries. Profiles' own moved in (a clash gets a new id and the alerts
+    follow); every screen sees the whole library; the page saves it."""
     leak = {"id": "leak", "groups": [{"mode": "include", "match": "all", "rules": [{"field": "state", "op": "eq", "value": "on"}]}]}
     leak2 = {"id": "leak", "groups": [{"mode": "include", "match": "all", "rules": [{"field": "state", "op": "eq", "value": "wet"}]}]}
     hass_storage["easy_alerts.devices"] = {"version": 1, "minor_version": 1, "key": "easy_alerts.devices", "data": {
         "banners_moved": True, "profiles": {
             "home": {"alerts": [{"rule_set": "leak", "theme": "w"}], "rule_sets": [leak], "custom_themes": {"w": {"base": "water"}}},
-            "wall": {"alerts": [{"rule_set": "leak", "theme": "w"}], "rule_sets": [leak2], "custom_themes": {"w": {"base": "water"}},
-                     "theme_associations": {"w": {"items": []}}}}}}
+            "wall": {"alerts": [{"rule_set": "leak", "theme": "w"}], "rule_sets": [leak2], "custom_themes": {"w": {"base": "water"}}}}}}
     await _setup(hass)
     hub: Hub = hass.data[DOMAIN]
     assert {r["id"] for r in hub.rule_sets} == {"leak", "leak_wall"}, "the second one with the same id but other rules"
-    assert hub.profiles["wall"]["alerts"][0]["rule_set"] == "leak_wall" and "rule_sets" not in hub.profiles["wall"]
+    assert sorted(a["rule_set"] for a in hub.alerts.values()) == ["leak", "leak_wall"]
     assert hub.themes == {"w": {"base": "water"}}, "the same theme: one"
-    eff = hub.effective("home")
-    assert {r["id"] for r in eff["rule_sets"]} == {"leak", "leak_wall"} and eff["custom_themes"] == {"w": {"base": "water"}}
-    # the profile editor saves the library it shows: an edit is the library's; a deleted one goes if unused elsewhere
+    _, hello = await _ws(hass, hass_ws_client, device_id="d", device_name="tab")
+    assert {r["id"] for r in hello["library"]["rule_sets"]} == {"leak", "leak_wall"} and hello["library"]["themes"] == {"w": {"base": "water"}}
     client = await hass_ws_client(hass)
-    edited = {**leak, "groups": [{"mode": "include", "match": "all", "rules": [{"field": "state", "op": "eq", "value": "detected"}]}]}
-    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": "home", "old_name": "home",
-                                    "config": {"alerts": [{"rule_set": "leak"}], "rule_sets": [edited], "custom_themes": {}}})
-    assert (await client.receive_json())["success"]
-    assert next(r for r in hub.rule_sets if r["id"] == "leak") == edited
-    assert {r["id"] for r in hub.rule_sets} == {"leak", "leak_wall"}, "leak_wall: wall still uses it"
-    assert hub.themes == {"w": {"base": "water"}}, "w: wall still uses it"
-    # the library page
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
     st = (await client.receive_json())["result"]
-    assert st["uses"]["rule_sets"] == {"leak": ["home"], "leak_wall": ["wall"]} and st["uses"]["themes"] == {"w": ["wall"]}
-    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/library_save", "rule_sets": [edited, edited]})
+    assert len(st["uses"]["rule_sets"]["leak"]) == 1 and len(st["uses"]["themes"]["w"]) == 2
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/library_save", "rule_sets": [leak, leak]})
     assert (await client.receive_json())["error"]["code"] == "bad_ids"
-    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/library_save", "rule_sets": [edited], "themes": {}})
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/library_save", "rule_sets": [leak], "themes": {}})
     assert (await client.receive_json())["success"] and [r["id"] for r in hub.rule_sets] == ["leak"] and hub.themes == {}
 
 
-async def test_profile_includes(hass: HomeAssistant, hass_ws_client) -> None:
-    """A profile can include other profiles: their alerts after its own (the same alert once), its look or the first
-    included one's; checked as one profile; a push for an alert in several goes once; renames and deletes follow."""
+async def test_targets_add_up(hass: HomeAssistant, hass_ws_client) -> None:
+    """A screen gets the alerts of every target it matches, each once; its push goes once; a device renamed to a
+    target's device is told at once."""
     await _setup(hass)
     hub: Hub = hass.data[DOMAIN]
     hass.states.async_set("binary_sensor.leak", "off")
-    hass.states.async_set("binary_sensor.door", "off")
     await hass.async_block_till_done()
     pushes: list[Any] = []
     hass.services.async_register("notify", "mobile_app_s23", lambda c: pushes.append(c))
-    leak = {"entity": "binary_sensor.leak", "state": "on", "message": "Leak", "push_notify": True, "push_notify_service": "mobile_app_s23"}
-    door = {"entity": "binary_sensor.door", "state": "on", "message": "Door"}
-    client = await hass_ws_client(hass)
-
-    async def save(name: str, config: dict, old: str | None = None) -> dict:
-        await client.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": name, "old_name": old, "config": config})
-        return await client.receive_json()
-
-    assert (await save("safety", {"alerts": [leak], "cycle_interval": 7}))["success"]
-    assert (await save("doors", {"alerts": [door, leak]}))["success"]
-    assert (await save("tablet", {"alerts": [], "includes": ["safety", "doors", "nope"]}))["success"]
-    assert hub.profiles["tablet"]["includes"] == ["safety", "doors"], "unknown ones dropped"
-    eff = hub.effective("tablet")
-    assert [a["message"] for a in eff["alerts"]] == ["Leak", "Door"], "in order; the same alert once"
-    assert eff["cycle_interval"] == 7, "the first included one's look"
-    assert (await save("tablet", {"alerts": [], "includes": ["tablet"]}, old="tablet"))["error"]["code"] == "bad_includes"
-    # the editor gets a profile's own alerts; screens get it with its includes
-    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
-    assert (await client.receive_json())["result"]["profiles"]["tablet"]["alerts"] == []
-    _, hello = await _ws(hass, hass_ws_client, device_id="d", device_name="tab")
-    assert [a["message"] for a in hello["profiles"]["tablet"]["alerts"]] == ["Leak", "Door"]
-    # checked as one; the leak is in three profiles: one push
-    hass.states.async_set("binary_sensor.leak", "on")
-    await _tick(hass)
-    await hass.async_block_till_done()
-    assert hub.matcher.results["tablet"] == {"0": ["binary_sensor.leak"], "1": []}
-    assert len(pushes) == 1, "an alert in several profiles: its push goes once"
-    # renamed: the ones including it follow; deleted: dropped from them
-    assert (await save("safe", {"alerts": [leak]}, old="safety"))["success"]
-    assert hub.profiles["tablet"]["includes"] == ["safe", "doors"]
-    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_delete", "name": "doors"})
-    assert (await client.receive_json())["success"] and hub.profiles["tablet"]["includes"] == ["safe"]
-
-
-async def test_profile_show_on(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
-    """A profile's banners show on the screens its show_on names, with no card: every screen, chosen logins or
-    devices, or none (only in its cards). A profile from before takes it from its card's overlay_mode."""
-    hass_storage["easy_alerts.devices"] = {"version": 1, "minor_version": 1, "key": "easy_alerts.devices",
-        "data": {"profiles": {"old_on": {"alerts": [], "overlay_mode": True}, "old_off": {"alerts": []}}}}
-    await _setup(hass)
-    hub: Hub = hass.data[DOMAIN]
-    assert hub.profiles["old_on"]["show_on"] == {"screens": "all"}
-    assert hub.profiles["old_off"]["show_on"] == {"screens": "none"}
-    client = await hass_ws_client(hass)
-
-    async def save(name: str, config: dict) -> None:
-        await client.send_json_auto_id({"type": f"{DOMAIN}/admin/profile_save", "name": name,
-                                        "old_name": name if name in hub.profiles else None, "config": config})
-        assert (await client.receive_json())["success"]
-
-    await save("wall", {"alerts": [], "show_on": {"screens": "some", "devices": ["wall-tablet"], "users": []}})
-    await save("bad", {"alerts": [], "show_on": {"screens": "what"}})
-    assert hub.profiles["bad"]["show_on"] == {"screens": "all"}
-    assert hub.profiles["wall"]["show_on"] == {"screens": "some", "users": [], "devices": ["wall-tablet"]}
-    # an including profile doesn't take the first included one's show_on
-    await save("stack", {"alerts": [], "includes": ["old_on"], "show_on": {"screens": "none"}})
-    assert hub.effective("stack")["show_on"] == {"screens": "none"}
+    ids = _alerts(hub, [{"entity": "binary_sensor.leak", "state": "on", "message": "Leak", "push_notify": True,
+                         "push_notify_service": "mobile_app_s23", "groups": ["safety"]}], everyone=False)
+    hub.set_target("everyone", {"everyone": True, "groups": ["safety"]})
+    hub.set_target("tablet", {"devices": ["wall-tablet"], "alerts": ids})
     scr, hello = await _ws(hass, hass_ws_client, device_id="d1", device_name="Chrome Linux")
-    assert sorted(hello["shown_here"]) == ["bad", "old_on"]
-    # the device is named wall-tablet: it now shows "wall" too, told at once
+    assert hello["here"] == {"targets": ["everyone"], "banners": ids}
+    client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": f"{DOMAIN}/device_label", "device_id": "d1", "label": "wall-tablet"})
     assert (await client.receive_json())["success"]
     msg = (await scr.receive_json())["event"]
-    assert msg["type"] == "profiles" and sorted(msg["shown_here"]) == ["bad", "old_on", "wall"]
-    # "some" with nobody ticked: no screen
-    await save("wall", {"alerts": [], "show_on": {"screens": "some"}})
-    msg = (await scr.receive_json())["event"]
-    assert sorted(msg["shown_here"]) == ["bad", "old_on"]
+    assert msg["type"] == "library" and msg["here"] == {"targets": ["tablet", "everyone"], "banners": ids}, "once, though two targets have it"
+    hass.states.async_set("binary_sensor.leak", "on")
+    await _tick(hass)
+    await hass.async_block_till_done()
+    assert len(pushes) == 1, "one push for the alert, whatever the targets"

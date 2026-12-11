@@ -2,7 +2,7 @@
  * Easy Alert Card (Ltek): the card itself (the alert list on a dashboard)
  * Loaded by easy-alert-card.js where it's needed; it takes the shared code from there.
  */
-// Version: v2026.12.11.90
+// Version: v2026.12.11.91
 const { _ATC_SRV, _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
 
 // ---------------------------------------------------------------------------
@@ -167,14 +167,7 @@ class EasyAlertCard extends LitElement {
   // ---- Lovelace card static helpers ----------------------------------------
 
   static getStubConfig() {
-    return {
-      cycle_interval: 5,
-      cycle_animation: "fold",
-      show_when_clear: false,
-      clear_message: "",
-      clear_theme: "success",
-      alerts: [],
-    };
+    return {}; // shows its screen's targets (Easy Alerts & Popups page → Targets)
   }
 
   /**
@@ -206,41 +199,30 @@ class EasyAlertCard extends LitElement {
 
   setConfig(config) {
     if (!config) throw new Error("Easy Alert Card: invalid configuration");
-    // profile: <name>: the settings come from Easy Alerts & Popups (made on its page); the card's own are not used
-    // profile: <name>: the card shows that profile (made on the Easy Alerts & Popups page; one that includes other
-    // profiles brings their alerts too: Home Assistant puts them together)
-    const names = config.profile ? [String(config.profile).trim().toLowerCase()].filter(Boolean) : [];
-    this._profileNames = names;
-    this._profileName = names[0] || null;
-    if (this._profileName) {
+    // From Easy Alerts & Popups: this screen's targets (a card with no alerts: list of its own), or target: <card id>
+    // (an old card's profile: <name> is read as its card ID). Made on its page; the card only shows them. A card with
+    // an alerts: list (even an empty one, e.g. just a clock) keeps its own settings, as before.
+    const sh = globalThis.__easyAlertShared;
+    const fromSrv = !!sh?.feed && !!(config.target || config.profile || !Array.isArray(config.alerts));
+    if (fromSrv) {
       this._profileRaw = config;
-      const sh = globalThis.__easyAlertShared;
-      const found = names.map((n) => [n, sh?.profile?.(n)]).filter(([, p]) => p);
-      const sig = JSON.stringify(found);
-      // The profiles (first) arrived or changed: what's active now is the starting point, not something new (no
+      const f = sh.feed(config);
+      const sig = JSON.stringify([f.ids, f.config]);
+      // The alerts (first) arrived or changed: what's active now is the starting point, not something new (no
       // sound, announcement or push for alerts that were already on)
       if (sig !== this._profileSig) this._initialLoadDone = false;
       this._profileSig = sig;
-      this._profileMissing = !found.length;
-      const first = found[0]?.[1];
-      const alerts = [], themes = {};
-      for (const [n, p] of found) {
-        // Each alert's place in its profile: Easy Alerts & Popups checks it and sends the result by this. A rule set
-        // by id is resolved in its own profile (two profiles may use the same id for different rules).
-        (p.alerts || []).forEach((a, i) => {
-          if (!a || typeof a !== "object") return;
-          const rs = a.rule_set && typeof a.rule_set !== "object" ? (p.rule_sets || []).find((r) => r && String(r.id) === String(a.rule_set)) : null;
-          alerts.push({ ...a, ...(found.length > 1 && rs ? { rule_set: rs } : {}), _srv: { p: n, i } });
-        });
-        for (const [k, v] of Object.entries(p.custom_themes || {})) if (!(k in themes)) themes[k] = v;
-      }
-      const ruleSets = found.length > 1 ? [] : (first?.rule_sets || []);
-      // On this view: the profile's banners don't show (this card shows its alerts) unless hide_banners: false;
-      // popups do unless hide_popups: true. Critical ones always show.
-      const here = { __hereBanners: config.hide_banners !== false, __herePopups: config.hide_popups === true };
-      config = first ? { ...first, type: config.type, profile: this._profileName,
-        alerts, rule_sets: ruleSets, custom_themes: themes, ...here } : { type: config.type, profile: this._profileName, alerts: [], ...here };
-    } else this._profileMissing = false;
+      this._profileName = f.key || "here";
+      this._profileMissing = !!f.missing;
+      this._srvWhy = f.why || "";
+      this._srvIds = new Set(f.ids || []);
+      this._srvEmpty = !!f.empty;
+      // On this view: these alerts' banners don't show (this card shows them) unless hide_banners: false; popups do
+      // unless hide_popups: true. Critical ones always show.
+      config = { ...f.config, type: config.type, ...(config.target ? { target: config.target } : {}),
+        __hereBanners: config.hide_banners !== false, __herePopups: config.hide_popups === true,
+        __srv: this._profileName, __ids: f.ids || [] };
+    } else { this._profileName = null; this._profileMissing = false; this._srvIds = null; }
     this._configSig = _atcConfigSig(config);
     this._config = {
       cycle_interval: 5,
@@ -2072,11 +2054,11 @@ class EasyAlertCard extends LitElement {
   get _srvKept() { return !!(this._profileName && _ATC_SRV.actions); }
   _loadServerKept() {
     if (!this._srvKept) return;
-    const ps = this._profileNames?.length ? this._profileNames : [this._profileName];
-    const hist = ps.flatMap((p) => _ATC_SRV.h?.[p] || []).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const ids = this._srvIds || new Set();
+    const hist = (_ATC_SRV.h || []).filter((e) => !e.alert || ids.has(e.alert)); // entries from before ids: every card
     this._history = _atcPruneHistory(hist.map((e) => ({ icon: (THEME_META[e.theme] || {}).icon || "🔔", ...e })), this._config);
-    this._persistentLatched = new Set(ps.flatMap((p) => _ATC_SRV.l?.[p] || []));
-    this._triggerStates = new Map(ps.flatMap((p) => Object.entries(_ATC_SRV.t?.[p] || {})));
+    this._persistentLatched = new Set(_ATC_SRV.l || []);
+    this._triggerStates = new Map(Object.entries(_ATC_SRV.t || {}));
   }
 
   _loadHistory() {
@@ -2320,7 +2302,7 @@ class EasyAlertCard extends LitElement {
 
   /** Clear all history */
   _clearHistory() {
-    if (this._srvKept) for (const p of this._profileNames || [this._profileName]) globalThis.__easyAlertShared?.clearHistory?.(p);
+    if (this._srvKept) globalThis.__easyAlertShared?.clearHistory?.([...(this._srvIds || [])]);
     this._history = [];
     this._saveHistory();
     this.requestUpdate();
@@ -2976,7 +2958,8 @@ class EasyAlertCard extends LitElement {
     this._onProfiles ??= () => {
       if (!this._profileName || !this._profileRaw) return;
       const sh = globalThis.__easyAlertShared;
-      const sig = JSON.stringify((this._profileNames || []).map((n) => [n, sh?.profile?.(n)]).filter(([, p]) => p));
+      const f = sh?.feed?.(this._profileRaw);
+      const sig = f ? JSON.stringify([f.ids, f.config]) : "";
       if (sig !== this._profileSig || this._profileMissing) { this.setConfig(this._profileRaw); this.requestUpdate(); }
     };
     window.addEventListener("eac-profiles", this._onProfiles);
@@ -2991,7 +2974,7 @@ class EasyAlertCard extends LitElement {
     };
     this._awayPath = null;
     window.addEventListener("eac-matches", this._onMatches);
-    this._onSrvState ??= (e) => { if (!this._profileName || (e.detail?.profile && !(this._profileNames || []).includes(e.detail.profile))) return; this._loadServerKept(); this._lastSignature = null; if (this._hass) this._computeActiveAlerts(); this.requestUpdate(); };
+    this._onSrvState ??= () => { if (!this._profileName) return; this._loadServerKept(); this._lastSignature = null; if (this._hass) this._computeActiveAlerts(); this.requestUpdate(); };
     window.addEventListener("eac-srvstate", this._onSrvState);
     this._loadServerKept();
     if (!this._svResizeObs && typeof ResizeObserver === "function") {
@@ -5067,11 +5050,8 @@ class EasyAlertCard extends LitElement {
 
   render() {
     if (!this._config) return html``;
-    if (this._profileName && this._profileMissing) {
-      const sh = globalThis.__easyAlertShared;
-      const why = !sh?.profilesKnown?.() ? "waiting for Easy Alerts & Popups…"
-        : `no profile named “${(this._profileNames || [this._profileName]).join("”, “")}”${sh.profiles().length ? ` (profiles: ${sh.profiles().join(", ")})` : ""}. Make it on the Easy Alerts & Popups page → Profiles.`;
-      return html`<ha-card><div style="padding:16px;opacity:.75">Easy Alert Card: ${why}</div></ha-card>`;
+    if (this._profileName && (this._profileMissing || (this._srvEmpty && _isEditMode()))) {
+      return html`<ha-card><div style="padding:16px;opacity:.75">Easy Alert Card: ${this._srvWhy}</div></ha-card>`;
     }
 
     // No active alerts
@@ -10859,8 +10839,9 @@ class EasyAlertCard extends LitElement {
 }
 
 // ---------------------------------------------------------------------------
-// The card's editor on a dashboard: with a profile, just the profile picker (the settings are edited on the
-// Easy Alerts & Popups page); without one, the full editor, with a profile picker above it.
+// The card's editor on a dashboard: what the card shows comes from Easy Alerts & Popups (its screen's targets, or a
+// card ID's), so it only picks that and the two "on this view" settings. A card with its own alerts (from before)
+// gets the full editor.
 // ---------------------------------------------------------------------------
 class EasyAlertCardConfig extends HTMLElement {
   set hass(h) { this._hass = h; if (this._ed) this._ed.hass = h; }
@@ -10873,56 +10854,66 @@ class EasyAlertCardConfig extends HTMLElement {
   _fire(config) { this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true })); }
   setConfig(cfg) {
     this._cfg = cfg || {};
-    const sh = globalThis.__easyAlertShared, names = sh?.profiles?.() || [];
+    const sh = globalThis.__easyAlertShared;
     const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-    const cur = this._cfg.profile ? String(this._cfg.profile).trim().toLowerCase() : "";
+    const own = Array.isArray(this._cfg.alerts) && !this._cfg.target && !this._cfg.profile;
+    const cid = String(this._cfg.target || this._cfg.profile || "").trim().toLowerCase();
+    const base = () => {
+      const b = { type: this._cfg.type || "custom:easy-alert-card" };
+      for (const k of ["view_layout", "grid_options", "layout_options", "visibility", "hide_banners", "hide_popups"]) if (this._cfg[k] != null) b[k] = this._cfg[k];
+      return b;
+    };
     if (!this._bar) {
       this._bar = document.createElement("div");
-      this._bar.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:4px 0 12px;font-size:14px;";
+      this._bar.style.cssText = "display:flex;flex-direction:column;gap:10px;padding:4px 0 12px;font-size:14px;";
       this.prepend(this._bar);
       this._bar.addEventListener("change", (e) => {
-        if (e.target.dataset.f === "hide_banners" || e.target.dataset.f === "hide_popups") {
+        const f = e.target.dataset.f;
+        if (f === "hide_banners" || f === "hide_popups") {
           const c = { ...this._cfg };
-          if (e.target.dataset.f === "hide_banners") { if (e.target.checked) delete c.hide_banners; else c.hide_banners = false; }
+          if (f === "hide_banners") { if (e.target.checked) delete c.hide_banners; else c.hide_banners = false; }
           else if (e.target.checked) c.hide_popups = true; else delete c.hide_popups;
           this._fire(c);
-          return;
+        } else if (f === "mode") {
+          const v = e.target.value;
+          if (v === "own") { // a copy of what it shows now, to edit on this card
+            const c = sh?.feed?.(this._cfg)?.config || {};
+            this._fire({ ...base(), ...c, alerts: (c.alerts || []).map(({ _srv, id, groups, ...a }) => a), type: this._cfg.type || "custom:easy-alert-card" });
+          }
+          else if (v === "here") this._fire(base());
+          else this._fire({ ...base(), target: cid || "my-card" });
+        } else if (f === "target") {
+          const v = String(e.target.value || "").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-");
+          this._fire(v ? { ...base(), target: v } : base());
         }
-        if (e.target.dataset.f !== "profile") return;
-        const v = e.target.value;
-        const base = { type: this._cfg.type || "custom:easy-alert-card" };
-        for (const k of ["view_layout", "grid_options", "layout_options", "visibility", ...(v ? ["hide_banners", "hide_popups"] : [])]) if (this._cfg[k] != null) base[k] = this._cfg[k];
-        if (v) this._fire({ ...base, profile: v });
-        else this._fire({ ...(sh?.profile?.(cur) || {}), ...base }); // its own settings: a copy of the profile's
       });
     }
-    const opts = [...new Set([...names, ...(cur ? [cur] : [])])];
-    const known = sh?.profilesKnown?.();
-    this._bar.innerHTML = !known && !cur ? "" : `
-      <label style="font-weight:500">Profile</label>
-      <select data-f="profile" style="min-width:160px;padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color,#444);background:var(--card-background-color);color:var(--primary-text-color)">
-        <option value="">None: this card's own settings${cur ? " (copies the profile's)" : ""}</option>
-        ${opts.map((n) => `<option value="${esc(n)}" ${n === cur ? "selected" : ""}>${esc(n)}${names.includes(n) ? "" : " (not found)"}</option>`).join("")}
-      </select>
-      <a href="/easy-alerts?tab=profiles${cur ? `&profile=${encodeURIComponent(cur)}` : ""}" target="_top" style="color:var(--primary-color)">${cur ? "Edit this profile" : "Profiles"}</a>
-      ${cur ? `<div style="flex-basis:100%;display:flex;flex-direction:column;gap:6px;margin-top:4px">
+    const mode = own ? "own" : cid ? "card" : "here";
+    const fd = own ? null : sh?.feed?.(this._cfg);
+    const ids = sh?.cardIds?.() || [];
+    const shows = !sh?.libraryKnown?.() ? "Waiting for Easy Alerts & Popups…"
+      : fd?.names?.length ? `Shows the alerts of: ${fd.names.join(", ")} (${fd.ids.length} alert${fd.ids.length === 1 ? "" : "s"}).` : (fd?.why || "");
+    this._bar.innerHTML = `
+      <label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-weight:500">Shows</span>
+        <select data-f="mode" style="min-width:220px;padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color,#444);background:var(--card-background-color);color:var(--primary-text-color)">
+          <option value="here" ${mode === "here" ? "selected" : ""}>This screen's targets (default)</option>
+          <option value="card" ${mode === "card" ? "selected" : ""}>A card ID's targets only</option>
+          <option value="own" ${mode === "own" ? "selected" : ""}>Its own alerts (set on this card)</option>
+        </select>
+        <a href="/easy-alerts?tab=targets" target="_top" style="color:var(--primary-color)">Targets</a></label>
+      ${mode === "card" ? `<label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Card ID</span>
+        <input data-f="target" list="eac-card-ids" value="${esc(cid)}" placeholder="wall-left" style="padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color,#444);background:var(--card-background-color);color:var(--primary-text-color)">
+        <datalist id="eac-card-ids">${ids.map((i) => `<option value="${esc(i)}">`).join("")}</datalist></label>` : ""}
+      ${mode !== "own" ? `<div style="opacity:.75;font-size:13px;line-height:1.4">${esc(shows)} Which alerts, and how its card looks, are set on the Easy Alerts &amp; Popups page → Targets${mode === "card" ? ` (add the card ID “${esc(cid)}” to a target)` : ""}.</div>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-f="hide_banners" ${this._cfg.hide_banners !== false ? "checked" : ""}>
-          Don't show this profile's banners on this view (the card shows them)</label>
+          Don't show these alerts' banners on this view (the card shows them)</label>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-f="hide_popups" ${this._cfg.hide_popups === true ? "checked" : ""}>
           Don't show popups on this view</label>
-        <span style="opacity:.7;font-size:12.5px">Critical ones always show.</span></div>` : ""}`;
-    if (cur) {
-      if (this._ed) { this._ed.remove(); this._ed = null; }
-      if (!this._note) { this._note = document.createElement("div"); this._note.style.cssText = "opacity:.75;font-size:13px;line-height:1.4;"; this.appendChild(this._note); }
-      this._note.textContent = !known ? "Waiting for Easy Alerts & Popups…"
-        : names.includes(cur) ? "This card shows the profile. Change it on the Easy Alerts & Popups page (a profile can include other profiles there): every card using it follows."
-        : `No profile named “${cur}” yet: make it on the Easy Alerts & Popups page → Profiles.`;
-      return;
-    }
-    if (this._note) { this._note.remove(); this._note = null; }
+        <span style="opacity:.7;font-size:12.5px">Critical ones always show.</span>` : ""}`;
+    if (mode !== "own") { if (this._ed) { this._ed.remove(); this._ed = null; } return; }
     if (this._ed) { this._ed.setConfig(this._cfg); return; }
     customElements.get("easy-alert-card").loadEditor().then((ed) => {
-      if (!ed || this._ed || this._cfg.profile) return;
+      if (!ed || this._ed || !Array.isArray(this._cfg.alerts)) return;
       this._ed = ed;
       if (this._hass) ed.hass = this._hass;
       if (this._lovelace) ed.lovelace = this._lovelace;

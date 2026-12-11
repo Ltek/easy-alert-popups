@@ -16,7 +16,7 @@ from .const import DOMAIN, ISSUE_STALE_CARD, VERSION
 from .hub import Hub
 
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_\-]{0,40}$")
-_POPUP_KEYS = ("view", "card", "title", "message", "theme", "priority", "duration", "snooze", "close_all", "users",
+_POPUP_KEYS = ("view", "card", "title", "message", "theme", "priority", "duration", "snooze", "close_all", "users", "targets",
                "devices", "phones", "phone_image", "width", "height", "dismissible", "wake", "position", "hide_title",
                "margin", "modal", "section", "image", "icon", "tap")
 
@@ -24,7 +24,7 @@ _POPUP_KEYS = ("view", "card", "title", "message", "theme", "priority", "duratio
 @callback
 def async_register(hass: HomeAssistant) -> None:
     for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml, ws_activity_clear,
-                ws_profile_save, ws_profile_delete, ws_library_save, ws_device_ack, ws_banner_save, ws_banner_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore):
+                ws_alerts_save, ws_target_save, ws_target_delete, ws_library_save, ws_device_ack, ws_banner_save, ws_banner_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -47,8 +47,10 @@ def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         "card_source": "bundled" if fe.get("card_url") else "separate",
         "stale_card": dict(issue.translation_placeholders or {}) if issue else None,
         "popups": hub.named,
-        # for the profile editor: its own alerts (and includes), with the libraries; screens get them with includes
-        "profiles": {k: hub.effective(k, includes=False) for k in hub.profiles},
+        "alerts": [{**a, "id": k} for k, a in hub.alerts.items()],
+        "targets": {n: {**t, "ids": hub.target_ids(t)} for n, t in hub.targets.items()},
+        "groups": hub.groups(),
+        "history_settings": {k: hub.settings.get(k) for k in ("history_keep", "history_keep_mode", "notifications_retention")},
         "rule_sets": hub.rule_sets, "themes": hub.themes,
         "uses": {"rule_sets": {str(r["id"]): hub._uses("rule_set", str(r["id"])) for r in hub.rule_sets},  # noqa: SLF001
                  "themes": {k: hub._uses("theme", k) for k in hub.themes}},  # noqa: SLF001
@@ -184,59 +186,56 @@ def ws_activity_clear(hass: HomeAssistant, connection: websocket_api.ActiveConne
 _PROFILE_MAX = 1_000_000  # bytes of JSON: far more than any card's settings
 
 
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/alerts_save", vol.Required("alerts"): [dict]})
+@websocket_api.require_admin
+@callback
+def ws_alerts_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The whole alerts list, as edited on the Alerts tab (each keeps its id; new ones get one)."""
+    import json  # noqa: PLC0415
+
+    try:
+        size = len(json.dumps(msg["alerts"]))
+    except (TypeError, ValueError):
+        connection.send_error(msg["id"], "invalid", "The alerts can't be saved (not plain data).")
+        return
+    if size > _PROFILE_MAX:
+        connection.send_error(msg["id"], "too_big", "These alerts are too large to save.")
+        return
+    hub = _hub(hass)
+    hub.set_alerts(msg["alerts"])
+    connection.send_result(msg["id"], {"alerts": [{**a, "id": k} for k, a in hub.alerts.items()]})
+
+
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): f"{DOMAIN}/admin/profile_save",
+        vol.Required("type"): f"{DOMAIN}/admin/target_save",
         vol.Required("name"): str,
         vol.Optional("old_name"): vol.Any(str, None),
-        vol.Required("config"): dict,
+        vol.Required("target"): dict,
     }
 )
 @websocket_api.require_admin
 @callback
-def ws_profile_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Save a profile: an Easy Alert Card's settings, shown by every card with profile: <name>."""
-    import json  # noqa: PLC0415
-
+def ws_target_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Save a target: who, which alerts, banners or not, and its cards' settings."""
     hub = _hub(hass)
     name = msg["name"].strip().lower()
     old = (msg.get("old_name") or "").strip().lower() or None
     if not _NAME_RE.match(name):
-        connection.send_error(msg["id"], "bad_name", "Use lower case letters, numbers, _ or - (e.g. wall).")
+        connection.send_error(msg["id"], "bad_name", "Use lower case letters, numbers, _ or - (e.g. kitchen-tablet).")
         return
-    if name != old and name in hub.profiles:
-        connection.send_error(msg["id"], "name_taken", f'A profile named "{name}" exists.')
+    if name != old and name in hub.targets:
+        connection.send_error(msg["id"], "name_taken", f'A target named "{name}" exists.')
         return
-    try:
-        size = len(json.dumps(msg["config"]))
-    except (TypeError, ValueError):
-        connection.send_error(msg["id"], "invalid", "The settings can't be saved (not plain data).")
-        return
-    if size > _PROFILE_MAX:
-        connection.send_error(msg["id"], "too_big", "These settings are too large to save.")
-        return
-    inc = msg["config"].get("includes")
-    if inc is not None:
-        if not isinstance(inc, list) or name in [str(i) for i in inc]:
-            connection.send_error(msg["id"], "bad_includes", "A profile can't include itself.")
-            return
-        msg["config"]["includes"] = [str(i) for i in dict.fromkeys(inc) if str(i) in hub.profiles] or None
-        if not msg["config"]["includes"]:
-            msg["config"].pop("includes")
-    if old and old != name:
-        hub.profiles.pop(old, None)
-        for p in hub.profiles.values():  # renamed: profiles that included it follow
-            if old in (p.get("includes") or []):
-                p["includes"] = [name if i == old else i for i in p["includes"]]
-    hub.set_profile(name, msg["config"], clash="update")  # the editor shows the libraries: its edits are theirs
+    hub.set_target(name, msg["target"], old)
     connection.send_result(msg["id"], {"name": name})
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/profile_delete", vol.Required("name"): str})
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/target_delete", vol.Required("name"): str})
 @websocket_api.require_admin
 @callback
-def ws_profile_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    _hub(hass).set_profile(msg["name"], None)
+def ws_target_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    _hub(hass).set_target(msg["name"], None)
     connection.send_result(msg["id"])
 
 
@@ -248,7 +247,7 @@ async def ws_import_scan(hass: HomeAssistant, connection: websocket_api.ActiveCo
     """The dry run: every Easy Alert Card that has its own settings, and what it would become. Changes nothing."""
     from . import importer  # noqa: PLC0415
 
-    res = await importer.async_scan(hass, set(_hub(hass).profiles))
+    res = await importer.async_scan(hass, set(_hub(hass).targets))
     res["backups"] = await importer.async_backups(hass)
     connection.send_result(msg["id"], res)
 

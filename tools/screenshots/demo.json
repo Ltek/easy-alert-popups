@@ -89,89 +89,103 @@
   }
  },
  {
-  "type": "easy_alerts/admin/profile_save",
-  "name": "safety",
-  "config": {
-   "show_on": {
-    "screens": "none"
+  "type": "easy_alerts/admin/alerts_save",
+  "alerts": [
+   {
+    "entity": "input_boolean.kitchen_leak",
+    "state": "on",
+    "name": "Kitchen leak",
+    "message": "Water leak in the kitchen",
+    "priority": "critical",
+    "theme": "flood",
+    "banner": "leak-alarm",
+    "id": "kitchen_leak",
+    "groups": [
+     "safety"
+    ]
    },
-   "alerts": [
-    {
-     "entity": "input_boolean.kitchen_leak",
-     "state": "on",
-     "name": "Kitchen leak",
-     "message": "Water leak in the kitchen",
-     "priority": "critical",
-     "theme": "flood",
-     "banner": "leak-alarm"
-    }
-   ]
+   {
+    "entity": "input_boolean.front_door",
+    "state": "on",
+    "name": "Front door",
+    "message": "Front door is open",
+    "priority": "warning",
+    "theme": "door",
+    "banner": "door-open",
+    "id": "front_door",
+    "groups": [
+     "doors"
+    ]
+   },
+   {
+    "entity": "input_boolean.garage_door",
+    "state": "on",
+    "name": "Garage door",
+    "message": "Garage door is open",
+    "priority": "warning",
+    "theme": "door",
+    "banner": "door-open",
+    "id": "garage_door",
+    "groups": [
+     "doors"
+    ]
+   },
+   {
+    "entity": "input_boolean.washer",
+    "state": "on",
+    "name": "Washer",
+    "message": "Washer is running",
+    "priority": "info",
+    "theme": "info",
+    "banner": "washer",
+    "id": "washer",
+    "groups": [
+     "appliances"
+    ]
+   }
+  ]
+ },
+ {
+  "type": "easy_alerts/admin/target_save",
+  "name": "everyone",
+  "target": {
+   "everyone": true,
+   "groups": [
+    "safety"
+   ],
+   "banners": true
   }
  },
  {
-  "type": "easy_alerts/admin/profile_save",
-  "name": "doors",
-  "config": {
-   "show_on": {
-    "screens": "none"
-   },
-   "alerts": [
-    {
-     "entity": "input_boolean.front_door",
-     "state": "on",
-     "name": "Front door",
-     "message": "Front door is open",
-     "priority": "warning",
-     "theme": "door",
-     "banner": "door-open"
-    },
-    {
-     "entity": "input_boolean.garage_door",
-     "state": "on",
-     "name": "Garage door",
-     "message": "Garage door is open",
-     "priority": "warning",
-     "theme": "door",
-     "banner": "door-open"
-    }
-   ]
-  }
- },
- {
-  "type": "easy_alerts/admin/profile_save",
-  "name": "appliances",
-  "config": {
-   "show_on": {
-    "screens": "none"
-   },
-   "alerts": [
-    {
-     "entity": "input_boolean.washer",
-     "state": "on",
-     "name": "Washer",
-     "message": "Washer is running",
-     "priority": "info",
-     "theme": "info",
-     "banner": "washer"
-    }
-   ]
-  }
- },
- {
-  "type": "easy_alerts/admin/profile_save",
+  "type": "easy_alerts/admin/target_save",
   "name": "kitchen-tablet",
-  "config": {
-   "show_on": {
-    "screens": "all"
-   },
-   "includes": [
+  "target": {
+   "devices": [
+    "kitchen-tablet"
+   ],
+   "groups": [
     "safety",
     "doors",
     "appliances"
    ],
-   "alerts": [],
-   "show_when_clear": true,
-   "clear_message": "All clear"
+   "banners": true,
+   "card": {
+    "show_when_clear": true,
+    "clear_message": "All clear"
+   }
+  }
+ },
+ {
+  "type": "easy_alerts/admin/target_save",
+  "name": "hallway",
+  "target": {
+   "cards": [
+    "hallway"
+   ],
+   "groups": [
+    "doors"
+   ],
+   "banners": false
   }
  },
  {
@@ -250,8 +264,7 @@
      "path": "home",
      "cards": [
       {
-       "type": "custom:easy-alert-card",
-       "profile": "kitchen-tablet"
+       "type": "custom:easy-alert-card"
       },
       {
        "type": "entities",

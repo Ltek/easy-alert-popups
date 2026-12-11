@@ -1,10 +1,11 @@
-"""Import Easy Alert Cards from the dashboards into profiles (Phase 5 step 3).
+"""Import Easy Alert Cards from the dashboards into the alerts library and targets.
 
-Scan (a dry run, changes nothing) lists every ``custom:easy-alert-card`` without a ``profile`` on the dashboards
-kept by Home Assistant (YAML dashboards are listed but can't be changed), with a suggested profile name; cards with
-the same settings get the same name, so they share one profile. Apply backs up every dashboard it changes to
-``<config>/easy_alerts_backups/<time>/``, saves the profiles, and replaces each card's settings with
-``profile: <name>``, keeping where it sits on the dashboard. Restore puts a backup's dashboards back.
+Scan (a dry run, changes nothing) lists every ``custom:easy-alert-card`` with its own alerts on the dashboards kept
+by Home Assistant (YAML dashboards are listed but can't be changed), with a suggested name; cards with the same
+settings get the same name, so they share one target. Apply backs up every dashboard it changes to
+``<config>/easy_alerts_backups/<time>/``, puts each card's alerts into the library (a group with that name) and makes
+a target with that name whose card ID is the name, and replaces each card's settings with ``target: <name>``,
+keeping where it sits on the dashboard. Restore puts a backup's dashboards back.
 """
 
 from __future__ import annotations
@@ -100,7 +101,7 @@ async def async_scan(hass: HomeAssistant, taken: set[str]) -> dict[str, Any]:
         cards: list[tuple[list[Any], dict[str, Any]]] = []
         _walk(conf, [], cards)
         for path, card in cards:
-            if card.get("profile"):
+            if card.get("profile") or card.get("target") or not card.get("alerts"):
                 continue
             sig = _sig(card)
             if sig not in names:
@@ -124,7 +125,7 @@ async def async_scan(hass: HomeAssistant, taken: set[str]) -> dict[str, Any]:
 
 
 async def async_apply(hass: HomeAssistant, items: list[dict[str, Any]], hub: Any) -> dict[str, Any]:
-    """Import the chosen cards: backup, profiles, then each card becomes profile: <name>."""
+    """Import the chosen cards: backup, alerts and targets, then each card becomes target: <name>."""
     from .admin import _NAME_RE  # noqa: PLC0415
 
     dashes = _dashboards(hass)
@@ -146,14 +147,14 @@ async def async_apply(hass: HomeAssistant, items: list[dict[str, Any]], hub: Any
                 card = _at(conf, it["path"])
             except (KeyError, IndexError, TypeError):
                 card = None
-            if not isinstance(card, dict) or card.get("type") != CARD_TYPE or card.get("profile") or _sig(card) != it["sig"]:
+            if not isinstance(card, dict) or card.get("type") != CARD_TYPE or card.get("profile") or card.get("target") or _sig(card) != it["sig"]:
                 raise ValueError(f"A card on “{key}” changed since the scan ({it.get('where')}): scan again.")
             body = {k: copy.deepcopy(v) for k, v in card.items() if k not in LAYOUT_KEYS}
             name = it["name"]
             if name in profiles and _sig(profiles[name]) != _sig(body):
                 raise ValueError(f"Two different cards were given the same name “{name}”.")
-            if name in hub.profiles and _sig(hub.profiles[name]) != _sig(body):
-                raise ValueError(f"A different profile named “{name}” exists: choose another name.")
+            if name in hub.targets:
+                raise ValueError(f"A target named “{name}” exists: choose another name.")
             profiles[name] = body
         loaded[key] = (dash, conf)
     # Backups
@@ -168,8 +169,8 @@ async def async_apply(hass: HomeAssistant, items: list[dict[str, Any]], hub: Any
 
     await hass.async_add_executor_job(_write)
     for name, body in profiles.items():
-        if name not in hub.profiles:
-            hub.set_profile(name, body)
+        hub.import_profile(name, body)
+    hub._changed()  # noqa: SLF001
     for key, its in by_dash.items():
         dash, conf = loaded[key]
         new = copy.deepcopy(conf)
@@ -177,10 +178,10 @@ async def async_apply(hass: HomeAssistant, items: list[dict[str, Any]], hub: Any
             card = _at(new, it["path"])
             keep = {k: card[k] for k in LAYOUT_KEYS if k in card}
             card.clear()
-            card.update({**keep, "type": CARD_TYPE, "profile": it["name"]})
+            card.update({**keep, "type": CARD_TYPE, "target": it["name"]})
         await dash.async_save(new)
-    hub.log(kind="import", title=f"{len(items)} card(s) → {len(profiles)} profile(s)", backup=stamp)
-    return {"profiles": sorted(profiles), "cards": len(items), "backup": stamp,
+    hub.log(kind="import", title=f"{len(items)} card(s) → {len(profiles)} target(s)", backup=stamp)
+    return {"targets": sorted(profiles), "cards": len(items), "backup": stamp,
             "backup_path": os.path.join(BACKUP_DIR, stamp), "dashboards": sorted(loaded)}
 
 

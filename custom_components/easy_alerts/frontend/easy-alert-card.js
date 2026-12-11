@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.11.90
+// Version: v2026.12.11.91
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.11.90";
+const CARD_VERSION = "2026.12.11.91";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -1788,7 +1788,7 @@ function _atcUsesNotifications(config) {
 const _atcSrvMerged = new WeakMap(); // hass.states → { v, merged }
 function _atcHassFor(config, hass) {
   if (!hass || !_atcUsesNotifications(config)) return hass;
-  if (config?.profile && _ATC_SRV.n) { // a profile: Home Assistant's notifications (it tracks them for every login)
+  if (config?.__srv && _ATC_SRV.n) { // alerts from Easy Alerts & Popups: Home Assistant's notifications (it tracks them for every login)
     const hit = _atcSrvMerged.get(hass.states);
     if (hit && hit.v === _ATC_SRV.v) return hit.merged;
     const merged = Object.create(hass);
@@ -2081,27 +2081,28 @@ function _atcAlertMatches(hass, alert, ctx) {
 
 // ---------------------------------------------------------------------------
 // Alerts checked by Easy Alerts & Popups (Phase 5 step 4): a profile's alerts are matched in Home Assistant, which
-// sends {profile: {alert index: [entity ids] | null}} to every screen. An alert in a profile carries _srv: {p, i}.
+// sends {alert id: [entity ids] | null} to every screen. An alert from Easy Alerts & Popups carries _srv: {i: id}.
 // null (or nothing yet) = this screen checks the alert itself, as before.
 // ---------------------------------------------------------------------------
 // Also from Home Assistant: the notifications those alerts matched (n: id → entry, as _ATC_NOTIFY builds them; a
 // wall tablet's login can't see the events behind them), and actions: it sends the alerts' announcements and pushes.
+// h: the history (newest first, each entry with its alert's id), l: the persistent alerts latched (their keys),
+// t: what each active alert's entity was when it started.
 const _ATC_SRV = { m: null, n: null, v: 0, actions: false, h: null, l: null, t: null };
-/** History, persistent latches, trigger snapshots: kept by Easy Alerts & Popups per profile (hello, then changes). */
+/** History, persistent latches, trigger snapshots: kept by Easy Alerts & Popups (hello, then changes). */
 function _atcServerState(m) {
   if (m.type === "hello") {
-    _ATC_SRV.h = m.history && typeof m.history === "object" ? m.history : null;
-    _ATC_SRV.l = m.latched && typeof m.latched === "object" ? m.latched : null;
+    _ATC_SRV.h = Array.isArray(m.history) ? m.history : null;
+    _ATC_SRV.l = Array.isArray(m.latched) ? m.latched : null;
     _ATC_SRV.t = m.triggers && typeof m.triggers === "object" ? m.triggers : null;
-  } else if (m.type === "history" && m.profile) {
-    _ATC_SRV.h ||= {};
-    _ATC_SRV.h[m.profile] = m.all ? m.all : [...(m.add || []), ...(_ATC_SRV.h[m.profile] || [])].slice(0, 5000);
-  } else if (m.type === "latched" && m.profile) {
-    (_ATC_SRV.l ||= {})[m.profile] = m.keys || [];
-  } else if (m.type === "triggers" && m.profile) {
-    (_ATC_SRV.t ||= {})[m.profile] = m.triggers || {};
+  } else if (m.type === "history") {
+    _ATC_SRV.h = m.all ? m.all : [...(m.add || []), ...(_ATC_SRV.h || [])].slice(0, 5000);
+  } else if (m.type === "latched") {
+    _ATC_SRV.l = m.keys || [];
+  } else if (m.type === "triggers") {
+    _ATC_SRV.t = m.triggers || {};
   } else return;
-  try { window.dispatchEvent(new CustomEvent("eac-srvstate", { detail: { profile: m.profile } })); } catch (_) {}
+  try { window.dispatchEvent(new CustomEvent("eac-srvstate")); } catch (_) {}
 }
 function _atcServerSet(matches, full, gone, notifications) {
   if (full || !_ATC_SRV.m) _ATC_SRV.m = {};
@@ -2113,7 +2114,7 @@ function _atcServerSet(matches, full, gone, notifications) {
 /** [[entityId, stateObj]] from Home Assistant for this alert, or null to check it here. */
 function _atcServerMatches(hass, alert) {
   const s = alert?._srv;
-  const ids = s && _ATC_SRV.m ? _ATC_SRV.m[s.p]?.[String(s.i)] : null;
+  const ids = s && _ATC_SRV.m ? _ATC_SRV.m[String(s.i)] : null;
   if (!Array.isArray(ids)) return null;
   const st = hass?.states || {};
   return ids.filter((e) => st[e]).map((e) => [e, st[e]]);
@@ -2396,10 +2397,15 @@ globalThis.__easyAlertShared = Object.freeze({
   loadDesigns: () => _ATC_OVERLAY.loadDesigns(),
   designs: () => _ATC_OVERLAY.designs(),
   themes: () => Object.entries(THEME_META).map(([id, m]) => ({ id, ...m })),
-  // Profiles kept by Easy Alerts & Popups (a card with profile: <name> shows one)
-  profile: (name) => _ATC_OVERLAY.profile(name),
-  profiles: () => _ATC_OVERLAY.profiles(),
-  profilesKnown: () => _ATC_OVERLAY.profilesKnown(),
+  // The alerts and targets kept by Easy Alerts & Popups (a card shows its screen's targets, or target: <card id>)
+  feed: (cfg) => _ATC_OVERLAY.feed(cfg),
+  targets: () => _ATC_OVERLAY.targets(),
+  cardIds: () => _ATC_OVERLAY.cardIds(),
+  here: () => _ATC_OVERLAY.here(),
+  library: () => _ATC_OVERLAY.library(),
+  libraryKnown: () => _ATC_OVERLAY.libraryKnown(),
+  // A card's Clear history: its alerts' history, for every screen (kept by Easy Alerts & Popups)
+  clearHistory: (ids) => _ATC_OVERLAY.clearHistory(ids),
   banners: () => _ATC_OVERLAY.banners(),
   popups: () => _ATC_OVERLAY.popups(),
   banner: (n) => _ATC_OVERLAY.banner(n),
@@ -3767,8 +3773,9 @@ const _ATC_OVERLAY = (() => {
   // The integration's name: easy_alerts (Easy Alerts & Popups), easy_alert_popups before 2026.12.05. Each refused
   // subscribe tries the other name, so the card works with either version.
   let _eapPfx = "easy_alerts";
-  // Profiles from Easy Alerts & Popups (in its hello, and again whenever one changes). null until it has said.
-  let _eapProfiles = null;
+  // The alerts and targets from Easy Alerts & Popups (in its hello, and again whenever one changes). null until it
+  // has said.
+  let _eapLib = null;
   // The banner library (Easy Alerts & Popups page → Banners): an alert's banner: <name>, or the card's overlay_banner
   let _eapBanners = null;
   let _eapNamed = null; // the popups defined on the Easy Alerts & Popups page (what they show), for alerts' "Show as"
@@ -3839,54 +3846,67 @@ const _ATC_OVERLAY = (() => {
       : b.badge === false ? "" : b.badge ? _ovEsc(b.badge) : pc !== cat && tLang ? _badgeFor(a, pc, tLang) : badge;
     return { cfg: c, theme, icon: ic, badge: bd, cat: pc };
   }
-  // The profiles whose banners and popups this screen shows (Easy Alerts & Popups says which: the profile's "Show
-  // on"), on whatever view is open. Each is a watcher registration "srv:<name>" with no card behind it. An alert
-  // already in an earlier one (two profiles that include the same) is left out of the later ones.
-  let _shownHere = [];
-  function _srvRegsSync() {
-    const want = new Map(), seen = new Set();
-    for (const n of _shownHere) {
-      const p = _eapProfiles?.[n];
-      if (!p) continue;
-      const alerts = [], sigs = [];
-      (p.alerts || []).forEach((a, i) => {
-        if (!a || typeof a !== "object") return;
-        const sig = JSON.stringify(a);
-        if (seen.has(sig)) return;
-        seen.add(sig);
-        alerts.push({ ...a, _srv: { p: n, i } });
-        sigs.push(sig);
-      });
-      const config = { ...p, overlay_mode: true, profile: n };
-      want.set("srv:" + n, { alerts: _atcApplyThemeStyles(_atcAttachRuleSets(alerts, p.rule_sets), config), config, sigs, profile: n });
-    }
-    for (const id of [..._regs.keys()]) {
-      if (_regs.get(id)?.server && !want.has(id)) { _regs.delete(id); _prevS.delete(id); _bases.delete(id); _filterNotified.delete(id); _rotDone.delete(id); _ovClearChanges(id); }
-    }
-    const lang = (_getHass()?.language || "en").split("-")[0];
-    for (const [id, w] of want) {
-      const old = _regs.get(id);
-      const sig = (l) => (l || []).map((a, i) => i + ":" + _atcAlertKey(a)).join("|");
-      if (old && sig(old.alerts) !== sig(w.alerts)) { _bases.delete(id); _prevS.delete(id); _filterNotified.delete(id); _rotDone.delete(id); _ovClearChanges(id); }
-      _regs.set(id, { alerts: w.alerts, config: w.config, sigs: w.sigs, profile: w.profile, lang, element: null, server: true, disconnected: false });
-    }
-    if (want.size && !_watchInterval) _watchInterval = setInterval(_tick, 2000);
+  // What Easy Alerts & Popups says this screen gets: the targets it matches (most specific first) and the alerts it
+  // shows as banners and popups, on whatever view is open. Those are one watcher registration, "srv:here", with no
+  // card behind it (each alert once, however many targets reach it).
+  let _eapHere = { targets: [], banners: [] };
+  const _libAlert = (a) => ({ ...a, _srv: { i: a.id } });
+  function _libConfig(card, ids) {
+    const lib = _eapLib || {};
+    const by = new Map((lib.alerts || []).map((a) => [a.id, a]));
+    const alerts = ids.map((i) => by.get(i)).filter(Boolean).map(_libAlert);
+    return { ...(card || {}), alerts, rule_sets: lib.rule_sets || [], custom_themes: lib.themes || {} };
   }
-  // Cards with a profile on the page now (Lovelace detaches the cards of other views): id → {profile, banners, popups}.
-  // banners: this profile's banners aren't shown on this view (the card shows its alerts); popups: no popup here.
+  function _srvRegsSync() {
+    const id = "srv:here";
+    const ids = (_eapHere.banners || []).filter((i) => (_eapLib?.alerts || []).some((a) => a.id === i));
+    const old = _regs.get(id);
+    if (!ids.length) {
+      if (old) { _regs.delete(id); _prevS.delete(id); _bases.delete(id); _filterNotified.delete(id); _rotDone.delete(id); _ovClearChanges(id); }
+      return;
+    }
+    const first = _eapLib?.targets?.[_eapHere.targets?.[0]];
+    const config = { ..._libConfig(first?.card, ids), overlay_mode: true, __srv: "here" };
+    const alerts = _atcApplyThemeStyles(_atcAttachRuleSets(config.alerts, config.rule_sets), config);
+    const sig = (l) => (l || []).map((a) => (a._srv?.i || "") + ":" + _atcAlertKey(a)).join("|");
+    if (old && sig(old.alerts) !== sig(alerts)) { _bases.delete(id); _prevS.delete(id); _filterNotified.delete(id); _rotDone.delete(id); _ovClearChanges(id); }
+    const lang = (_getHass()?.language || "en").split("-")[0];
+    _regs.set(id, { alerts, config, lang, element: null, server: true, disconnected: false });
+    if (!_watchInterval) _watchInterval = setInterval(_tick, 2000);
+  }
+  /** What a card shows. target: <card id> (or an old card's profile: <name>): the targets that list that card ID;
+   *  neither: this screen's targets. Card settings from the first (most specific); alerts added up, each once. */
+  function _feed(cfg) {
+    if (!_eapLib) return { key: "", missing: true, why: "waiting for Easy Alerts & Popups…", ids: [], config: _libConfig({}, []) };
+    const T = _eapLib.targets || {};
+    const cid = String(cfg?.target || cfg?.profile || "").trim().toLowerCase();
+    let names;
+    if (cid) {
+      names = Object.keys(T).filter((n) => (T[n].cards || []).includes(cid)).sort();
+      if (!names.length && T[cid]) names = [cid]; // a target's own name works as its card ID too
+    } else names = (_eapHere.targets || []).filter((n) => T[n]);
+    const ids = [...new Set(names.flatMap((n) => T[n].ids || []))];
+    const why = names.length ? "" : cid
+      ? `no target lists the card ID “${cid}”. Add it to a target on the Easy Alerts & Popups page → Targets.`
+      : "no target is set up for this screen. Add one on the Easy Alerts & Popups page → Targets.";
+    return { key: cid ? "card:" + cid : "here", names, ids, missing: !names.length && !!cid, empty: !names.length, why,
+      config: _libConfig(T[names[0]]?.card, ids) };
+  }
+  // Cards showing Easy Alerts & Popups' alerts on the page now (Lovelace detaches the cards of other views):
+  // id → {ids, banners, popups}. banners: those alerts' banners aren't shown on this view (the card shows them);
+  // popups: no popup here.
   const _here = new Map();
-  /** An alert of a profile's banner (popup: a popup) isn't shown on this view: a card here shows it (or the card
-   *  asks for no popups). Critical ones always show (the card may be out of sight). */
+  /** An alert's banner (popup: a popup) isn't shown on this view: a card here shows it (or the card asks for no
+   *  popups). Critical ones always show (the card may be out of sight). */
   const _hereNow = (h) => h.el?.isConnected || h.el?._mounted || (h.away && h.path === window.location?.pathname);
   function _heldHere(reg, i, cat, popup) {
     if (cat === "critical" || !_here.size) return false;
-    const sig = reg.sigs?.[i];
+    const aid = reg.alerts?.[i]?._srv?.i;
     for (const [, h] of _here) {
       if (!_hereNow(h)) continue;
       if (popup ? !h.popups : !h.banners) continue;
       if (popup && h.popups) return true;
-      const p = _eapProfiles?.[h.profile];
-      if (sig && (p?.alerts || []).some((a) => JSON.stringify(a) === sig)) return true;
+      if (aid && h.ids?.has(aid)) return true;
     }
     return false;
   }
@@ -3896,9 +3916,9 @@ const _ATC_OVERLAY = (() => {
     for (const [, h] of _here) if (_hereNow(h) && h.popups) return true;
     return false;
   }
-  function _eapSetProfiles(p, here) {
-    _eapProfiles = p && typeof p === "object" ? p : {};
-    if (Array.isArray(here)) _shownHere = here.map(String);
+  function _eapSetLib(lib, here) {
+    _eapLib = lib && typeof lib === "object" ? { alerts: lib.alerts || [], targets: lib.targets || {}, rule_sets: lib.rule_sets || [], themes: lib.themes || {} } : null;
+    if (here && typeof here === "object") _eapHere = { targets: here.targets || [], banners: here.banners || [] };
     try { _srvRegsSync(); } catch (_) {}
     try { window.dispatchEvent(new CustomEvent("eac-profiles")); } catch (_) {}
   }
@@ -3915,7 +3935,7 @@ const _ATC_OVERLAY = (() => {
         _ATC_SRV.actions = !!m.actions;
         _atcServerState(m);
         _atcServerSet(m.matches || {}, true, null, m.notifications || {});
-        _eapSetProfiles(m.profiles, m.shown_here || []);
+        _eapSetLib(m.library || {}, m.here || {});
         if (m.ack) _ackCfg = { ..._ackCfg, ...m.ack };
         _eapBanners = m.banners && typeof m.banners === "object" ? m.banners : {};
         _eapNamed = m.named && typeof m.named === "object" ? m.named : {};
@@ -3924,7 +3944,7 @@ const _ATC_OVERLAY = (() => {
         return;
       }
       if (m?.type === "shapes") { _camRatiosMerge(m.shapes); return; }
-      if (m?.type === "profiles") { _eapSetProfiles(m.profiles, m.shown_here); return; }
+      if (m?.type === "library") { _eapSetLib(m.library || m, m.here); return; }
       if (m?.type === "ack_clear") { _ackDrop(String(m.popup_id)); return; }
       if (m?.type === "history" || m?.type === "latched" || m?.type === "triggers") { _atcServerState(m); return; }
       if (m?.type === "matches") { _atcServerSet(m.matches, m.full, m.gone, m.notifications); try { _tick(); } catch (_) {} return; }
@@ -4789,14 +4809,17 @@ const _ATC_OVERLAY = (() => {
     },
     integrationOn: () => _eapOn,
     dismissNotification: (eid) => _eapSend({ type: `${_eapPfx}/notification_dismiss`, entity_id: eid }),
-    clearHistory: (profile) => _eapSend({ type: `${_eapPfx}/history_clear`, profile }),
+    clearHistory: (ids) => _eapSend({ type: `${_eapPfx}/history_clear`, ...(ids ? { ids } : {}) }),
     bannerElement: (d, hass) => _bannerElement(d || {}, hass),
     bannerCss: () => { _ensureStyle(); return _style.textContent + (_ead ? _ead.DESIGN_CSS : ""); },
     loadDesigns: () => _eadLoad(),
     designs: () => (_ead ? _ead.designList() : []),
-    profile: (name) => { const p = _eapProfiles?.[String(name || "").trim().toLowerCase()]; return p ? JSON.parse(JSON.stringify(p)) : null; },
-    profiles: () => Object.keys(_eapProfiles || {}).sort(),
-    profilesKnown: () => _eapProfiles !== null,
+    feed: (cfg) => JSON.parse(JSON.stringify(_feed(cfg))),
+    targets: () => Object.keys(_eapLib?.targets || {}).sort(),
+    cardIds: () => [...new Set(Object.values(_eapLib?.targets || {}).flatMap((t) => t.cards || []))].sort(),
+    here: () => ({ ..._eapHere }),
+    library: () => (_eapLib ? JSON.parse(JSON.stringify(_eapLib)) : null),
+    libraryKnown: () => _eapLib !== null,
     popups: () => Object.keys(_eapNamed || {}).sort(),
     banners: () => Object.keys(_eapBanners || {}).sort(),
     banner: (n) => { const b = _eapBanners?.[String(n || "").trim().toLowerCase()]; return b ? { ...b } : null; },
@@ -4840,9 +4863,9 @@ const _ATC_OVERLAY = (() => {
     // Register / update a card's config so the watcher can track it cross-view
     register(id, alerts, config, lang, element, savedAt) {
       try {
-        if (config?.profile) { // a card showing a profile: Easy Alerts & Popups sends that profile's banners
-          if (element) for (const [k, h] of _here) if (h.away && h.path === window.location?.pathname && h.profile === String(config.profile)) _here.delete(k);
-          if (element) _here.set(id, { profile: String(config.profile), el: element, path: window.location?.pathname,
+        if (config?.__srv) { // a card showing Easy Alerts & Popups' alerts: their banners come from Home Assistant
+          if (element) for (const [k, h] of _here) if (h.away && h.path === window.location?.pathname && h.key === String(config.__srv)) _here.delete(k);
+          if (element) _here.set(id, { key: String(config.__srv), ids: new Set(config.__ids || []), el: element, path: window.location?.pathname,
             banners: config.__hereBanners !== false, popups: config.__herePopups === true });
           if (_regs.has(id)) { _regs.delete(id); _prevS.delete(id); _bases.delete(id); _filterNotified.delete(id); }
           return;
@@ -4893,7 +4916,7 @@ const _ATC_OVERLAY = (() => {
           try {
             const serialized = [];
             for (const [rid, rreg] of _regs) {
-              if (!rreg.config?.overlay_mode || rreg.server || rreg.config?.profile) continue;
+              if (!rreg.config?.overlay_mode || rreg.server || rreg.config?.profile || rreg.config?.__srv) continue;
               serialized.push({
                 id: rid,
                 alerts: rreg.alerts,
@@ -4950,7 +4973,7 @@ try {
     const _maxAgeMs = 30 * 24 * 3600 * 1000; // 30 days — drop stale configs
     if (Array.isArray(_saved)) {
       for (const r of _saved) {
-        if (!r || !r.id || !r.config?.overlay_mode || r.config?.profile) continue; // a profile's come from Home Assistant
+        if (!r || !r.id || !r.config?.overlay_mode || r.config?.profile || r.config?.__srv) continue; // these come from Home Assistant
         if (r.savedAt && Date.now() - r.savedAt > _maxAgeMs) continue;
         _ATC_OVERLAY.register(r.id, r.alerts || [], r.config || {}, r.lang || "en", null, r.savedAt);
       }

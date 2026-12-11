@@ -34,6 +34,7 @@ def _str_list(value: Any) -> list[str]:
 _TARGETS = {
     vol.Optional("users"): _str_list,
     vol.Optional("devices"): _str_list,
+    vol.Optional("targets"): _str_list,  # targets made on the Targets tab: their logins and devices
 }
 _SIZE = vol.Any(vol.Coerce(float), cv.string)
 
@@ -168,6 +169,24 @@ async def _notify_phones(hass: HomeAssistant, d: dict[str, Any], phones: list[st
     return sent
 
 
+_NOBODY = "\x00nobody"
+
+
+def _who(hub: Any, d: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """The logins and devices to send to: users / devices as given, plus the targets'. A target that is everyone
+    means every screen; targets that name nobody (and no users / devices) mean no screen."""
+    users, devices = list(d.get("users") or []), list(d.get("devices") or [])
+    if d.get("targets"):
+        tu, td, every = hub.target_who(d["targets"])
+        if every:
+            return [], []
+        users += [u for u in tu if u not in users]
+        devices += [x for x in td if x not in devices]
+        if not users and not devices:
+            return [_NOBODY], []
+    return users, devices
+
+
 @callback
 def async_register(hass: HomeAssistant) -> None:
     async def show(call: ServiceCall) -> ServiceResponse:
@@ -211,7 +230,7 @@ def async_register(hass: HomeAssistant) -> None:
         if d.get("acknowledge") and not popup:  # a banner that stays until acknowledged: kept for every screen
             message["acknowledge"] = True
             message["t"] = int(time.time() * 1000)
-            hub.ack_add(message, d.get("users", []), d.get("devices", []))
+            hub.ack_add(message, *_who(hub, d))
         else:
             message.pop("acknowledge", None)
         if popup and key and d.get("snooze", 30) > 0:
@@ -219,19 +238,19 @@ def async_register(hass: HomeAssistant) -> None:
         hub.popups[pid] = {"close_all": bool(d.get("close_all")), "view": d.get("view")}
         while len(hub.popups) > _POPUPS_KEPT:
             hub.popups.pop(next(iter(hub.popups)))
-        users, devices = d.get("users", []), d.get("devices", [])
+        users, devices = _who(hub, d)
         sent = hub.send(message, users, devices)
         res: dict[str, Any] = {"screens": sent, "id": pid}
         if d.get("phones"):
             res["phones"] = await _notify_phones(hass, {**d, "id": pid}, d["phones"])
         if not sent:
-            res["reason"] = hub.why_none(users, devices)
+            res["reason"] = "Its targets name no logins or devices." if users == [_NOBODY] else hub.why_none(users, devices)
         hub.log(kind="show", popup_id=pid, view=d.get("view"), title=d.get("title") or d.get("message"),
-                screens=sent, targets=[*users, *devices], phones=res.get("phones"), reason=res.get("reason"))
+                screens=sent, targets=[x for x in [*users, *devices] if x != _NOBODY], phones=res.get("phones"), reason=res.get("reason"))
         return res
 
     async def close(call: ServiceCall) -> ServiceResponse:
-        users, devices = call.data.get("users", []), call.data.get("devices", [])
+        users, devices = _who(_hub(hass), call.data)
         msg: dict[str, Any] = {"type": "close"}
         if call.data.get("id"):
             msg["popup_id"] = call.data["id"]
@@ -241,7 +260,7 @@ def async_register(hass: HomeAssistant) -> None:
         _hub(hass).log(kind="close", popup_id=call.data.get("id"), screens=sent, targets=[*users, *devices])
         res: dict[str, Any] = {"screens": sent}
         if not sent:
-            res["reason"] = _hub(hass).why_none(users, devices)
+            res["reason"] = "Its targets name no logins or devices." if users == [_NOBODY] else _hub(hass).why_none(users, devices)
         return res
 
     hass.services.async_register(DOMAIN, "show", show, schema=SHOW_SCHEMA, supports_response=SupportsResponse.OPTIONAL)

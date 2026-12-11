@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.11.27
+// Version: v2026.12.11.28
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -72,7 +72,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const first = !this._hass;
     this._hass = h;
     if (this._pv) try { this._pv.hass = h; } catch (_) {}
-    if (this._pe) for (const x of [this._pe.el, this._pe.pv]) try { if (x) x.hass = h; } catch (_) {}
+    for (const x of [this._te?.el, this._te?.pv, this._ae?.el]) try { if (x) x.hass = h; } catch (_) {}
     if (first) this._init();
   }
   get hass() { return this._hass; }
@@ -112,12 +112,12 @@ class EasyAlertPopupsPanel extends HTMLElement {
     this._inited = true;
     await this._reload();
     this._loadPickers();
-    // A link from a card's editor: ?tab=profiles&profile=<name>
+    // A link from a card's editor: ?tab=targets&target=<name> (an old ?tab=profiles link opens Targets)
     try {
       const q = new URLSearchParams(location.search);
-      if (q.get("tab")) { this._tab = q.get("tab"); this._render(); }
-      const pn = q.get("profile");
-      if (this._tab === "profiles" && pn) this._openProfile(pn, this._state?.profiles?.[pn] || null);
+      if (q.get("tab")) { this._tab = q.get("tab") === "profiles" ? "targets" : q.get("tab"); this._render(); }
+      const tn = q.get("target") || q.get("profile");
+      if (this._tab === "targets" && tn && this._state?.targets?.[tn]) this._openTarget(tn, this._state.targets[tn]);
     } catch (_) {}
     this._poll = setInterval(() => { if (this._tab === "activity" || this._tab === "devices") this._reload(); }, 8000);
   }
@@ -158,6 +158,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const h = this._hass;
     if (field === "view") return this._dash;
     if (field === "users") return this._users;
+    if (field === "targets") return Object.entries(this._state?.targets || {}).map(([n, t]) => ({ value: n, label: n, hint: this._who(t) }));
     // A named device is targeted by its name; an unnamed one by its id (several can call themselves "Chrome Linux")
     if (field === "devices") return (this._state?.devices || []).map((d) => ({
       value: d.label || d.id, label: d.label || `${d.name || "Unnamed device"} (${d.user || "?"})`,
@@ -168,7 +169,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       .map((s) => ({ value: s.entity_id, label: s.attributes.friendly_name || s.entity_id, hint: s.entity_id }));
     return [];
   }
-  static MULTI = new Set(["users", "devices", "phones"]);
+  static MULTI = new Set(["users", "devices", "phones", "targets"]);
 
   /** A devices: target as people read it: its name, else what it calls itself and its login. */
   _devName(v) {
@@ -194,9 +195,10 @@ class EasyAlertPopupsPanel extends HTMLElement {
   _renderNow() {
     if (!this._main) return;
     const foot = `<div class="foot"><a class="star" href="https://github.com/Ltek/easy-alert-popups" target="_blank" rel="noopener">⭐ Star on GitHub</a>
-      <a class="issue" href="https://github.com/Ltek/easy-alert-popups/issues" target="_blank" rel="noopener">🐛 Report an issue</a></div>`;
+      <a class="issue" href="https://github.com/Ltek/easy-alert-popups/issues" target="_blank" rel="noopener">🐛 Report an issue</a>
+      ${this._state?.version ? `<span class="ver">v${esc(this._state.version)}</span>` : ""}</div>`;
     const st = this._state;
-    const tabs = [["popups", "Popups"], ["banners", "Banners"], ["profiles", "Profiles"], ["rulesets", "Rule Sets"], ["themes", "Themes"], ["devices", "Devices"], ["activity", "Activity"], ["settings", "Settings"]];
+    const tabs = [["popups", "Popups"], ["banners", "Banners"], ["alerts", "Alerts"], ["targets", "Targets"], ["rulesets", "Rule Sets"], ["themes", "Themes"], ["devices", "Devices"], ["activity", "Activity"], ["settings", "Settings"]];
     this._main.innerHTML = `
       <div class="top">
         <div class="lead">${this._narrow ? `<button class="icon menu" data-act="menu" title="Menu">${ICON.menu}</button>` : ""}
@@ -208,7 +210,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
         : this._tab === "popups" ? (this._edit ? this._renderEditor() : this._renderPopups())
         : this._tab === "banners" ? (this._be ? this._renderBannerEditor() : this._renderBanners())
         : this._tab === "rulesets" || this._tab === "themes" ? this._renderLibrary(this._tab)
-        : this._tab === "profiles" ? (this._pe ? this._renderProfileEditor() : this._imp ? this._renderImport() : this._renderProfiles())
+        : this._tab === "alerts" ? this._renderAlerts()
+        : this._tab === "targets" ? (this._te ? this._renderTargetEditor() : this._imp ? this._renderImport() : this._renderTargets())
         : this._tab === "devices" ? this._renderDevices()
         : this._tab === "activity" ? this._renderActivity() : this._renderSettings()}${foot}</div>`;
     if (this._edit) this._renderPreview();
@@ -217,10 +220,15 @@ class EasyAlertPopupsPanel extends HTMLElement {
       const ed = this._root.getElementById("le-ed");
       if (ed) ed.replaceChildren(this._le.el || Object.assign(document.createElement("div"), { className: "muted pad", textContent: this._le.err || "Loading the editor…" }));
     } else if (this._tab === "rulesets" || this._tab === "themes") this._openLibrary(this._tab);
-    if (this._pe && this._tab === "profiles") { // the editor and preview elements live on across redraws
-      const ed = this._root.getElementById("pe-ed"), pv = this._root.getElementById("pe-pv");
-      if (ed) ed.replaceChildren(this._pe.el || Object.assign(document.createElement("div"), { className: "muted pad", textContent: this._pe.err || "Loading the editor…" }));
-      if (pv && this._pe.pv) pv.replaceChildren(this._pe.pv);
+    if (this._tab === "alerts") { // the editor lives on across redraws
+      if (!this._ae) this._openAlerts();
+      const ed = this._root.getElementById("ae-ed");
+      if (ed) ed.replaceChildren(this._ae?.el || Object.assign(document.createElement("div"), { className: "muted pad", textContent: this._ae?.err || "Loading the editor…" }));
+    }
+    if (this._te && this._tab === "targets") { // the editor and preview elements live on across redraws
+      const ed = this._root.getElementById("te-ed"), pv = this._root.getElementById("te-pv");
+      if (ed) ed.replaceChildren(this._te.el || Object.assign(document.createElement("div"), { className: "muted pad", textContent: this._te.err || "Loading the editor…" }));
+      if (pv && this._te.pv) pv.replaceChildren(this._te.pv);
     }
   }
 
@@ -286,7 +294,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       <h3>User Custom Styles</h3>
       <div class="row-head">
         <div class="muted">Your banners: sent from any automation with <code>banner: &lt;name&gt;</code> and a <code>message</code>,
-          or picked by an alert in a profile. Anything an alert or action sets itself (words, icon, priority) wins.</div>
+          or picked by an alert (its Show as). Anything an alert or action sets itself (words, icon, priority) wins.</div>
         <button class="btn primary" data-act="ban-new">${ICON.plus} New banner</button>
       </div>
       ${lib.length ? `<div class="bgrid">${lib.map(([name, b]) => `
@@ -436,7 +444,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     } catch (err) { this._toast(err?.message || String(err), true); }
   }
 
-  // ── Rule Sets / Themes: the libraries every profile shares, edited with the card's own editors ──────────────────
+  // ── Rule Sets / Themes: the libraries every alert shares, edited with the card's own editors ──────────────────
   _renderLibrary(kind) {
     const st = this._state, le = this._le?.kind === kind ? this._le : null;
     const uses = st.uses?.[kind === "rulesets" ? "rule_sets" : "themes"] || {};
@@ -445,8 +453,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
     return `
       <div class="toolbar">
         <div class="muted grow">${kind === "rulesets"
-          ? "Rule sets: which entities (or notifications) an alert covers. Every profile can use any of them; a change here changes it for all."
-          : "Your themes (copies of the built-in ones with your own look). Every profile can use any of them."}</div>
+          ? "Rule sets: which entities (or notifications) an alert covers. Every alert can use any of them; a change here changes it for all."
+          : "Your themes (copies of the built-in ones with your own look). Every alert can use any of them."}</div>
         <button class="btn ${saved ? "saved" : "accent"}" data-act="lib-save" id="lsavebtn" ${le ? "" : "disabled"}>${saved ? "Saved" : "Save"}</button>
       </div>
       ${items.length ? `<div class="libuse">${items.map(([id, n]) => `<span class="chip">${esc(n)} <span class="muted">${(uses[id] || []).length ? "· " + esc(uses[id].join(", ")) : "· not used"}</span></span>`).join("")}</div>` : ""}
@@ -486,48 +494,218 @@ class EasyAlertPopupsPanel extends HTMLElement {
     if (!le) return;
     const msg = { type: `${DOMAIN}/admin/library_save` };
     if (le.kind === "rulesets") msg.rule_sets = le.config.rule_sets || []; else msg.themes = le.config.custom_themes || {};
-    try { await this._ws(msg); le.dirty = false; await this._reload(); this._toast("Saved: every profile using them follows."); }
+    try { await this._ws(msg); le.dirty = false; await this._reload(); this._toast("Saved: every alert using them follows."); }
     catch (err) { this._toast(err?.message || String(err), true); }
   }
 
-  // ── Profiles: an Easy Alert Card's alerts and look, kept here; a card shows one with profile: <name> ─────
-  _renderProfiles() {
-    const pr = Object.entries(this._state.profiles || {}).sort(([a], [b]) => a.localeCompare(b));
-    const desc = (c) => {
-      const n = (c.alerts || []).length, parts = [`${n} alert${n === 1 ? "" : "s"}`];
-      if ((c.includes || []).length) parts.push(`includes ${c.includes.join(", ")}`);
-      const so = c.show_on || {};
-      parts.push(so.screens === "none" ? "banners: only in its cards" : so.screens === "some"
-        ? `banners on ${[...(so.users || []), ...(so.devices || []).map((d) => this._devName(d))].join(", ") || "no screen yet"}` : "banners on every screen");
-      if ((c.rule_sets || []).length) parts.push(`${c.rule_sets.length} rule set${c.rule_sets.length === 1 ? "" : "s"}`);
-      if (c.theme) parts.push(`theme ${c.theme}`);
-      return parts.join(" · ");
-    };
+  // ── Alerts: the one alerts library, edited with the card's own editor ──────────────────────────────────────
+  _renderAlerts() {
+    const st = this._state, ae = this._ae, saved = ae && !ae.dirty;
+    const used = {};
+    for (const [n, t] of Object.entries(st.targets || {})) for (const id of t.ids || []) (used[id] ||= []).push(n);
+    const unused = (st.alerts || []).filter((a) => !used[a.id]);
     return `
-      <div class="row-head">
-        <div class="muted">A profile is an Easy Alert Card's alerts, rule sets and look, kept here. Put the card on any
-          dashboard with <code>profile: &lt;name&gt;</code> and nothing else: every card using a profile follows its changes.</div>
-        <button class="btn" data-act="imp-scan" title="See what an import would do; nothing changes until you apply it">Import from dashboards</button>
-        <button class="btn primary" data-act="prof-new">${ICON.plus} New profile</button>
+      <div class="toolbar">
+        <div class="muted grow">Every alert: what to watch, what it says, and how it shows (Show as). <b>Groups</b> label them, so a
+          target can take many at once. Who sees them is set on the <a href="#" data-act="tab" data-v="targets">Targets</a> tab.</div>
+        <button class="btn ${saved ? "saved" : "accent"}" data-act="alerts-save" id="asavebtn" ${ae ? "" : "disabled"}>${saved ? "Saved" : "Save"}</button>
       </div>
-      ${pr.length ? `<div class="list">${pr.map(([name, c]) => `
-        <div class="item">
-          <div class="grow"><div class="name">${esc(name)}</div><div class="muted">${esc(desc(c))}</div></div>
-          <button class="btn" data-act="prof-edit" data-v="${esc(name)}">Edit</button>
-        </div>`).join("")}</div>`
-        : `<div class="empty">No profiles yet. <button class="btn primary" data-act="prof-new">${ICON.plus} New profile</button></div>`}`;
+      ${(st.groups || []).length ? `<div class="libuse">${st.groups.map((g) => `<span class="chip">${esc(g)} <span class="muted">· ${(st.alerts || []).filter((a) => (a.groups || []).includes(g)).length}</span></span>`).join("")}</div>` : ""}
+      ${unused.length ? `<div class="hint warn">Not in any target yet, so no screen shows them: ${unused.map((a) => esc(a.name || a.id)).join(", ")}.</div>` : ""}
+      <section class="grp grp-ed"><div id="ae-ed"></div></section>`;
   }
 
-  // ── Import: the dashboards' Easy Alert Cards into profiles (a dry run first) ──
+  async _openAlerts() {
+    if (this._ae) return;
+    const st = this._state;
+    const conf = { type: "custom:easy-alert-card", alerts: JSON.parse(JSON.stringify(st.alerts || [])),
+      rule_sets: JSON.parse(JSON.stringify(st.rule_sets || [])), custom_themes: JSON.parse(JSON.stringify(st.themes || {})) };
+    const ae = this._ae = { config: conf, dirty: false, el: null, err: "" };
+    try {
+      const el = await this._cardEditor();
+      if (this._ae !== ae) return;
+      el.hass = this._hass; el.profileMode = true; el.libraryMode = "alerts"; el._groupNames = st.groups || [];
+      el.setConfig(conf);
+      el.addEventListener("config-changed", (ev) => {
+        ev.stopPropagation();
+        const c = ev.detail?.config;
+        if (!c || this._ae !== ae) return;
+        ae.config = c; ae.dirty = true;
+        try { el.setConfig(c); } catch (_) {}
+        const b = this._root.getElementById("asavebtn"); if (b) { b.disabled = false; b.textContent = "Save"; b.classList.remove("saved"); b.classList.add("accent"); }
+      });
+      ae.el = el;
+    } catch (err) { ae.err = err?.message || String(err); }
+    this._render();
+  }
+
+  async _saveAlerts() {
+    const ae = this._ae;
+    if (!ae) return;
+    try {
+      // the library's rule sets and themes can be edited from an alert too: they're saved with it
+      await this._ws({ type: `${DOMAIN}/admin/library_save`, rule_sets: ae.config.rule_sets || [], themes: ae.config.custom_themes || {} });
+      const r = await this._ws({ type: `${DOMAIN}/admin/alerts_save`, alerts: ae.config.alerts || [] });
+      ae.dirty = false; ae.config = { ...ae.config, alerts: r.alerts }; try { ae.el?.setConfig(ae.config); } catch (_) {}
+      await this._reload(); this._toast("Saved: every screen and card showing them follows.");
+    } catch (err) { this._toast(err?.message || String(err), true); }
+  }
+
+  async _cardEditor() {
+    for (let i = 0; i < 40 && !globalThis.__easyAlertCardLoad; i++) await new Promise((r) => setTimeout(r, 250));
+    if (!globalThis.__easyAlertCardLoad) throw new Error("Easy Alert Card isn't loaded on this page: reload the page.");
+    await globalThis.__easyAlertCardLoad();
+    const el = await customElements.get("easy-alert-card").loadEditor();
+    if (!el) throw new Error("The card's editor didn't load.");
+    return el;
+  }
+
+  // ── Targets: who sees which alerts, and how their cards look ──────────────────────────────────────────────
+  _who(t) {
+    const w = [];
+    if (t.everyone) w.push("everyone");
+    w.push(...(t.users || []), ...(t.devices || []).map((d) => this._devName(d)), ...(t.cards || []).map((c) => `card ${c}`));
+    return w.join(", ") || "nobody yet";
+  }
+  _renderTargets() {
+    const tg = Object.entries(this._state.targets || {}).sort(([a], [b]) => a.localeCompare(b));
+    return `
+      <div class="row-head">
+        <div class="muted">A target says who sees which alerts: everyone, some logins, some devices, or cards with a card ID.
+          A screen gets the alerts of every target it matches (each alert once); a card shows its screen's alerts, or
+          <code>target: &lt;card id&gt;</code> for a card of its own.</div>
+        <button class="btn" data-act="imp-scan" title="See what an import would do; nothing changes until you apply it">Import from dashboards</button>
+        <button class="btn primary" data-act="tgt-new">${ICON.plus} New target</button>
+      </div>
+      ${tg.length ? `<div class="list">${tg.map(([name, t]) => `
+        <div class="item">
+          <div class="grow"><div class="name">${esc(name)}</div>
+            <div class="muted">${esc(this._who(t))} · ${(t.ids || []).length} alert${(t.ids || []).length === 1 ? "" : "s"}${(t.groups || []).length ? ` (groups ${esc(t.groups.join(", "))})` : ""}${t.banners === false ? " · only in cards" : " · banners and popups too"}</div></div>
+          <button class="btn" data-act="tgt-edit" data-v="${esc(name)}">Edit</button>
+        </div>`).join("")}</div>`
+        : `<div class="empty">No targets yet, so no screen shows any alert. <button class="btn primary" data-act="tgt-new">${ICON.plus} New target</button></div>`}`;
+  }
+
+  _renderTargetEditor() {
+    const e = this._te, t = e.t, saved = !e.dirty && e.old_name, st = this._state;
+    const box = (kind, v, l, on, extra = "", off = false) => `<label class="check ${off ? "muted" : ""}"><input type="checkbox" data-tw="${kind}" data-v="${esc(v)}" ${on ? "checked" : ""} ${off ? "disabled" : ""}> ${esc(l)}${extra}</label>`;
+    const users = (this._users || []).map((u) => u.value);
+    const devs = (st.devices || []).map((d) => ({ v: d.label || d.id, l: d.label || `${d.name || "Unnamed device"} (${d.user || "?"}, ${d.open ? "open now" : ago(d.last_seen)})`, named: !!d.label }));
+    const named = devs.filter((d) => d.named), unnamed = devs.filter((d) => !d.named);
+    const alerts = st.alerts || [];
+    const inGroups = new Set(alerts.filter((a) => (a.groups || []).some((g) => (t.groups || []).includes(g))).map((a) => a.id));
+    const count = new Set([...inGroups, ...(t.alerts || [])]).size;
+    return `
+      <div class="editor ${this._narrow ? "narrow" : ""}">
+        <div class="form">
+          <div class="toolbar">
+            <button class="btn" data-act="tgt-back">${ICON.back} Targets</button>
+            <div class="grow"></div>
+            <button class="btn ${saved ? "saved" : "accent"}" data-act="tgt-save" id="tsavebtn">${saved ? "Saved" : "Save"}</button>
+            ${e.old_name ? `<button class="btn" data-act="tgt-dup">Duplicate</button>
+              <button class="btn icon-btn del" data-act="tgt-del" title="Delete this target">${ICON.trash}</button>` : ""}
+          </div>
+          <section class="grp">
+            <h4>Target</h4>
+            <div class="frow"><label>Name</label><div class="fctl"><input data-tf="name" value="${esc(e.name)}" placeholder="kitchen-tablet"></div></div>
+            <div class="hint">Automations can send to it too: <code>targets: [${esc(e.name || "kitchen-tablet")}]</code>.</div>
+          </section>
+          <section class="grp">
+            <h4>Who</h4>
+            <div class="incl">${box("everyone", "1", "Everyone (every screen)", t.everyone)}</div>
+            <div class="frow"><label>Logins</label><div class="fctl incl">${users.length ? users.map((u) => box("users", u, u, (t.users || []).includes(u))).join("") : `<span class="muted">None found</span>`}</div></div>
+            <div class="frow"><label>Devices</label><div class="fctl incl">${named.length ? named.map((d) => box("devices", d.v, d.l, (t.devices || []).includes(d.v))).join("") : `<span class="muted">No named devices yet (Devices tab)</span>`}
+              ${unnamed.length ? `<details ${unnamed.some((d) => (t.devices || []).includes(d.v)) ? "open" : ""}><summary class="muted">Unnamed devices (${unnamed.length})</summary>
+                ${unnamed.map((d) => box("devices", d.v, d.l, (t.devices || []).includes(d.v))).join("")}</details>` : ""}</div></div>
+            <div class="frow"><label>Card IDs</label><div class="fctl"><input data-tf="cards" value="${esc((t.cards || []).join(", "))}" placeholder="wall-left, hallway"></div></div>
+            <div class="hint">A card with <code>target: wall-left</code> shows only the targets that list <code>wall-left</code>, whatever screen it's on.</div>
+            <div class="incl" style="margin-top:8px">${box("banners", "1", "Also show them as banners and popups on these screens (each alert's Show as)", t.banners !== false)}</div>
+            <div class="hint">Off: they only show in cards. On a view with a card showing them, the card shows them instead (a setting on the card); critical ones still show.</div>
+          </section>
+          <section class="grp">
+            <h4>Alerts <span class="muted">· ${count}</span></h4>
+            <div class="frow"><label>Groups</label><div class="fctl incl">${(st.groups || []).length ? st.groups.map((g) => box("groups", g, g, (t.groups || []).includes(g), ` <span class="muted">· ${alerts.filter((a) => (a.groups || []).includes(g)).length}</span>`)).join("") : `<span class="muted">No groups yet: give alerts groups on the Alerts tab</span>`}</div></div>
+            <div class="frow"><label>Single alerts</label><div class="fctl incl">${alerts.length ? alerts.map((a) => box("alerts", a.id, a.name || a.message || a.id, (t.alerts || []).includes(a.id) || inGroups.has(a.id),
+              inGroups.has(a.id) ? ` <span class="muted">(in a group)</span>` : "", inGroups.has(a.id))).join("") : `<span class="muted">No alerts yet (Alerts tab)</span>`}</div></div>
+          </section>
+          <section class="grp">
+            <h4>Its cards</h4>
+            <div class="hint">How a card showing this target looks: the most specific target's (card ID, then device, then login, then everyone) applies.</div>
+            <div id="te-ed"></div>
+          </section>
+        </div>
+        <div class="side">
+          <div class="pv-head">Preview</div>
+          <div class="pv-frame"><div id="te-pv"></div></div>
+          <div class="hint">A card showing this target, as it looks now.</div>
+        </div>
+      </div>`;
+  }
+
+  async _openTarget(name, t) {
+    const tt = JSON.parse(JSON.stringify(t || { everyone: false, users: [], devices: [], cards: [], groups: [], alerts: [], banners: true, card: {} }));
+    const conf = { type: "custom:easy-alert-card", ...(tt.card || {}), alerts: [] };
+    const te = this._te = { old_name: t ? name : null, name: name || "", t: tt, config: conf, dirty: !t, el: null, pv: null, err: "" };
+    this._render();
+    try {
+      const el = await this._cardEditor();
+      if (this._te !== te) return;
+      el.hass = this._hass; el.profileMode = true; el.targetMode = true;
+      el.setConfig(conf);
+      el.addEventListener("config-changed", (ev) => {
+        ev.stopPropagation();
+        const c = ev.detail?.config;
+        if (!c || this._te !== te) return;
+        te.config = c; te.dirty = true;
+        try { el.setConfig(c); } catch (_) {}
+        this._targetSaveState(); this._targetPreview();
+      });
+      te.el = el;
+      te.pv = document.createElement("easy-alert-card");
+      this._targetPreview();
+    } catch (err) { te.err = err?.message || String(err); }
+    this._render();
+  }
+
+  _targetPreview() {
+    const te = this._te;
+    if (!te?.pv) return;
+    const st = this._state, t = te.t;
+    const ids = new Set([...(st.alerts || []).filter((a) => (a.groups || []).some((g) => (t.groups || []).includes(g))).map((a) => a.id), ...(t.alerts || [])]);
+    const alerts = (st.alerts || []).filter((a) => ids.has(a.id)).map(({ id, groups, ...a }) => a);
+    try { te.pv.setConfig({ ...te.config, type: "custom:easy-alert-card", alerts, rule_sets: st.rule_sets || [], custom_themes: st.themes || {}, overlay_mode: false }); te.pv.hass = this._hass; } catch (_) {}
+  }
+
+  _targetSaveState() {
+    const b = this._root.getElementById("tsavebtn");
+    if (!b || !this._te) return;
+    const saved = !this._te.dirty && this._te.old_name;
+    b.textContent = saved ? "Saved" : "Save";
+    b.classList.toggle("saved", !!saved); b.classList.toggle("accent", !saved);
+  }
+
+  async _targetSave() {
+    const te = this._te;
+    const card = { ...te.config }; delete card.type; delete card.alerts; delete card.rule_sets; delete card.custom_themes;
+    try {
+      const r = await this._ws({ type: `${DOMAIN}/admin/target_save`, name: te.name, old_name: te.old_name, target: { ...te.t, card } });
+      te.old_name = r.name; te.name = r.name; te.dirty = false;
+      await this._reload();
+      this._toast(`Saved “${r.name}”. Its screens and cards show it now.`);
+      return true;
+    } catch (err) { this._toast(err?.message || String(err), true); return false; }
+  }
+
+  // ── Import: the dashboards' Easy Alert Cards into alerts and targets (a dry run first) ──
   _renderImport() {
     const im = this._imp;
     if (im.loading) return `<div class="muted">Looking through the dashboards…</div>`;
     if (im.done) {
       const d = im.done;
       return `
-        <div class="toolbar"><button class="btn" data-act="imp-close">${ICON.back} Profiles</button></div>
+        <div class="toolbar"><button class="btn" data-act="imp-close">${ICON.back} Targets</button></div>
         <h3>Imported</h3>
-        <div>${d.cards} card(s) now use ${d.profiles.length} profile(s): <b>${d.profiles.map(esc).join(", ")}</b>, on ${d.dashboards.map(esc).join(", ")}.</div>
+        <div>${d.cards} card(s) now show ${d.targets.length} target(s): <b>${d.targets.map(esc).join(", ")}</b>, on ${d.dashboards.map(esc).join(", ")}. Their alerts are on the Alerts tab, each in a group with the target's name.</div>
         <div class="muted">The dashboards as they were are saved in <code>${esc(d.backup_path)}</code> in your configuration folder.
           Reload your screens (a wall tablet too) to see the change.</div>
         <div style="margin-top:12px"><button class="btn" data-act="imp-restore" data-v="${esc(d.backup)}">Undo: put the dashboards back</button></div>`;
@@ -541,24 +719,24 @@ class EasyAlertPopupsPanel extends HTMLElement {
           <div class="name">${esc(c.dashboard_title)} <span class="muted">› ${esc(c.where)}</span></div>
           <div class="muted">${c.alerts} alert(s)${c.rule_sets ? ` · ${c.rule_sets} rule set(s)` : ""}${c.overlay ? ` · ${c.overlay}` : ""}${c.can_change ? "" : " · a YAML dashboard: change it by hand"}</div>
         </div>
-        <label class="impname muted">Profile <input data-impname="${i}" value="${esc(im.names[i])}" ${c.can_change ? "" : "disabled"}></label>
+        <label class="impname muted">Target <input data-impname="${i}" value="${esc(im.names[i])}" ${c.can_change ? "" : "disabled"}></label>
       </div>`;
     const picked = cards.filter((c, i) => c.can_change && im.pick[i]);
     const nProf = new Set(picked.map((c) => im.names[cards.indexOf(c)])).size;
     return `
       <div class="toolbar">
-        <button class="btn" data-act="imp-close">${ICON.back} Profiles</button>
+        <button class="btn" data-act="imp-close">${ICON.back} Targets</button>
         <div class="grow"></div>
         <button class="btn accent" data-act="imp-apply" ${picked.length ? "" : "disabled"}>Import ${picked.length} card(s)</button>
       </div>
       <h3>Import from dashboards</h3>
-      <div class="muted">A dry run: nothing has changed yet. Each card below has its own settings. Importing saves them as a
-        profile and leaves the card with just <code>profile: &lt;name&gt;</code>, in the same place on its dashboard. Cards with
-        the same settings get the same name, so they share one profile. Every dashboard that changes is backed up first, and
-        you can put it back afterwards.</div>
+      <div class="muted">A dry run: nothing has changed yet. Each card below has its own alerts. Importing puts them on the
+        Alerts tab (in a group with the target's name), makes a target with that name, and leaves the card with just
+        <code>target: &lt;name&gt;</code>, in the same place on its dashboard. Cards with the same settings get the same name,
+        so they share one target. Every dashboard that changes is backed up first, and you can put it back afterwards.</div>
       ${cards.length ? `<div class="list" style="margin-top:12px">${cards.map(row).join("")}</div>
-        <div class="muted" style="margin-top:8px">${picked.length} card(s) chosen → ${nProf} profile(s).${cards.length - can.length ? ` ${cards.length - can.length} on YAML dashboards can't be changed here.` : ""}</div>`
-        : `<div class="empty">No Easy Alert Card with its own settings on your dashboards.</div>`}
+        <div class="muted" style="margin-top:8px">${picked.length} card(s) chosen → ${nProf} target(s).${cards.length - can.length ? ` ${cards.length - can.length} on YAML dashboards can't be changed here.` : ""}</div>`
+        : `<div class="empty">No Easy Alert Card with its own alerts on your dashboards.</div>`}
       ${(im.backups || []).length ? `<h3>Earlier imports</h3><div class="list">${im.backups.map((b) => `<div class="item"><div class="grow">${esc(b.id.replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/, "$1-$2-$3 $4:$5"))}<div class="muted">${esc(b.dashboards.join(", "))}</div></div>
         <button class="btn small" data-act="imp-restore" data-v="${esc(b.id)}">Put these dashboards back</button></div>`).join("")}</div>` : ""}`;
   }
@@ -577,154 +755,15 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const items = cards.map((c, i) => ({ c, i })).filter(({ c, i }) => c.can_change && im.pick[i])
       .map(({ c, i }) => ({ dashboard: c.dashboard, path: c.path, sig: c.sig, name: im.names[i], where: c.where }));
     const names = [...new Set(items.map((x) => x.name))];
-    if (!confirm(`Import ${items.length} card(s) into ${names.length} profile(s) (${names.join(", ")})? The dashboards are backed up first.`)) return;
+    if (!confirm(`Import ${items.length} card(s) into ${names.length} target(s) (${names.join(", ")})? The dashboards are backed up first.`)) return;
     try { const r = await this._ws({ type: `${DOMAIN}/admin/import_apply`, items }); this._imp = { done: r }; await this._reload(); }
     catch (err) { this._toast(err?.message || String(err), true); }
     this._render();
   }
-
-  _renderProfileEditor() {
-    const e = this._pe, saved = !e.dirty && e.old_name;
-    return `
-      <div class="editor ${this._narrow ? "narrow" : ""}">
-        <div class="form">
-          <div class="toolbar">
-            <button class="btn" data-act="prof-back">${ICON.back} Profiles</button>
-            <div class="grow"></div>
-            <button class="btn ${saved ? "saved" : "accent"}" data-act="prof-save" id="psavebtn">${saved ? "Saved" : "Save"}</button>
-            ${e.old_name ? `<button class="btn" data-act="prof-dup">Duplicate</button>
-              <button class="btn icon-btn del" data-act="prof-del" title="Delete this profile">${ICON.trash}</button>` : ""}
-          </div>
-          <section class="grp">
-            <h4>Profile</h4>
-            <div class="frow"><label>Name</label><div class="fctl"><input data-pf="name" value="${esc(e.name)}" placeholder="wall"></div></div>
-            <div class="hint">On a dashboard:</div>
-            <pre class="code" id="pcode">type: custom:easy-alert-card
-profile: ${esc(e.name || "wall")}</pre>
-          </section>
-          <section class="grp">
-            <h4>Includes</h4>
-            <div class="hint">Other profiles whose alerts this one shows too, after its own, in this order. Change one of
-              them and every profile including it follows; an alert in more than one shows (and pushes) once.</div>
-            ${this._includesHtml()}
-          </section>
-          <section class="grp">
-            <h4>Shows on</h4>
-            <div class="hint">Where this profile's banners and popups appear, on any view: no card needed. A view with
-              this profile's card shows its alerts in the card instead (a setting on the card); critical ones still show.</div>
-            ${this._showOnHtml()}
-          </section>
-          <section class="grp"><h4>Alerts and look</h4><div id="pe-ed"></div></section>
-        </div>
-        <div class="side">
-          <div class="pv-head">Preview</div>
-          <div class="pv-frame"><div id="pe-pv"></div></div>
-          <div class="hint">The card as it looks now. Banners and popups aren't shown here: use the editor's test buttons.</div>
-        </div>
-      </div>`;
-  }
-
-  _showOnHtml() {
-    const so = this._pe.show_on || { screens: "all" }, mode = so.screens || "all";
-    const opt = (v, l) => `<option value="${v}" ${mode === v ? "selected" : ""}>${l}</option>`;
-    let out = `<div class="frow"><label>Screens</label><div class="fctl"><select data-pso="screens">
-      ${opt("all", "Every open screen")}${opt("some", "Only these logins and devices")}${opt("none", "None: only in this profile's cards")}</select></div></div>`;
-    if (mode === "some") {
-      const users = (this._users || []).map((u) => u.value);
-      const all = (this._state.devices || []).map((d) => ({ v: d.label || d.id, l: d.label || `${d.name || "Unnamed device"} (${d.user || "?"}, ${d.open ? "open now" : ago(d.last_seen)})`, named: !!d.label }));
-      // Named devices first; unnamed ones (every browser that opened HA) folded away, unless one is ticked
-      const devs = all.filter((d) => d.named), unnamed = all.filter((d) => !d.named);
-      const box = (kind, v, l, on) => `<label class="check"><input type="checkbox" data-pso="${kind}" data-v="${esc(v)}" ${on ? "checked" : ""}> ${esc(l)}</label>`;
-      const su = so.users || [], sd = so.devices || [];
-      out += `<div class="frow"><label>Logins</label><div class="fctl incl">${users.length ? users.map((u) => box("users", u, u, su.includes(u))).join("") : `<span class="muted">None found</span>`}</div></div>
-        <div class="frow"><label>Devices</label><div class="fctl incl">${devs.length ? devs.map((d) => box("devices", d.v, d.l, sd.includes(d.v))).join("") : `<span class="muted">No named devices yet</span>`}
-          ${unnamed.length ? `<details ${unnamed.some((d) => sd.includes(d.v)) ? "open" : ""}><summary class="muted">Unnamed devices (${unnamed.length})</summary>
-            ${unnamed.map((d) => box("devices", d.v, d.l, sd.includes(d.v))).join("")}</details>` : ""}</div></div>
-        ${!su.length && !sd.length ? `<div class="hint warn">Tick at least one login or device: until then it shows on no screen.</div>` : ""}
-        <div class="hint">Name devices on the Devices tab.</div>`;
-    }
-    return out;
-  }
-
-  _includesHtml() {
-    const e = this._pe, inc = e.includes || [];
-    const others = Object.keys(this._state.profiles || {}).filter((n) => n !== e.old_name && n !== e.name).sort();
-    const all = [...inc.filter((n) => others.includes(n)), ...others.filter((n) => !inc.includes(n))];
-    if (!all.length) return `<div class="muted">No other profiles yet.</div>`;
-    return `<div class="incl">${all.map((n) => { const i = inc.indexOf(n); return `
-      <label class="check"><input type="checkbox" data-inc="${esc(n)}" ${i >= 0 ? "checked" : ""}> ${esc(n)}
-        ${i >= 0 && inc.length > 1 ? `<span class="incmv"><button class="btn small" data-act="inc-mv" data-v="${esc(n)}" data-d="-1" ${i === 0 ? "disabled" : ""}>▲</button>
-          <button class="btn small" data-act="inc-mv" data-v="${esc(n)}" data-d="1" ${i === inc.length - 1 ? "disabled" : ""}>▼</button></span>` : ""}</label>`; }).join("")}</div>`;
-  }
-
-  async _openProfile(name, cfg) {
-    const conf = { type: "custom:easy-alert-card", ...(cfg || { alerts: [] }) };
-    delete conf.profile;
-    const includes = Array.isArray(conf.includes) ? conf.includes.map(String) : [];
-    delete conf.includes;
-    const show_on = conf.show_on && typeof conf.show_on === "object" ? { ...conf.show_on } : { screens: cfg ? (conf.overlay_mode ? "all" : "none") : "all" };
-    delete conf.show_on;
-    this._pe = { old_name: cfg ? name : null, name: name || "", config: conf, includes, show_on, dirty: !cfg, el: null, pv: null, err: "" };
-    const pe = this._pe;
-    this._render();
-    try {
-      for (let i = 0; i < 40 && !globalThis.__easyAlertCardLoad; i++) await new Promise((r) => setTimeout(r, 250));
-      if (!globalThis.__easyAlertCardLoad) throw new Error("Easy Alert Card isn't loaded on this page: reload the page.");
-      await globalThis.__easyAlertCardLoad();
-      const Card = customElements.get("easy-alert-card");
-      const el = Card && await Card.loadEditor();
-      if (!el) throw new Error("The card's editor didn't load.");
-      if (this._pe !== pe) return;
-      el.hass = this._hass;
-      el.profileMode = true; // a profile: alerts choose a banner style or popup; no card-only popup or banner settings
-      el.setConfig(pe.config);
-      el.addEventListener("config-changed", (ev) => {
-        ev.stopPropagation();
-        const c = ev.detail?.config;
-        if (!c || this._pe !== pe) return;
-        pe.config = c; pe.dirty = true;
-        try { el.setConfig(c); } catch (_) {}
-        this._profileSaveState(); this._profilePreview();
-      });
-      pe.el = el;
-      pe.pv = document.createElement("easy-alert-card");
-      this._profilePreview();
-    } catch (err) { pe.err = err?.message || String(err); }
-    this._render();
-  }
-
-  _profilePreview() {
-    const pe = this._pe;
-    if (!pe?.pv) return;
-    try { pe.pv.setConfig({ ...pe.config, type: "custom:easy-alert-card", overlay_mode: false }); pe.pv.hass = this._hass; } catch (_) {}
-  }
-
-  _profileSaveState() {
-    const b = this._root.getElementById("psavebtn");
-    if (!b || !this._pe) return;
-    const saved = !this._pe.dirty && this._pe.old_name;
-    b.textContent = saved ? "Saved" : "Save";
-    b.classList.toggle("saved", !!saved); b.classList.toggle("accent", !saved);
-  }
-
-  async _profileSave() {
-    const pe = this._pe;
-    const config = { ...pe.config }; delete config.type; delete config.profile;
-    config.includes = pe.includes || [];
-    config.show_on = pe.show_on || { screens: "all" };
-    try {
-      const r = await this._ws({ type: `${DOMAIN}/admin/profile_save`, name: pe.name, old_name: pe.old_name, config });
-      pe.old_name = r.name; pe.name = r.name; pe.dirty = false;
-      await this._reload();
-      this._toast(`Saved “${r.name}”. Every card with profile: ${r.name} shows it now.`);
-      return true;
-    } catch (err) { this._toast(err?.message || String(err), true); return false; }
-  }
-
   _renderPopups() {
     const pops = Object.entries(this._state.popups || {}).sort(([a], [b]) => a.localeCompare(b));
     const what = (p) => p.view ? (this._dash.find((o) => o.value === p.view)?.label || p.view) : p.card ? "Cards" : `Banner: ${p.message || ""}`;
-    const who = (p) => [...(p.users || []), ...(p.devices || []).map((d) => this._devName(d))].join(", ") || "every open screen";
+    const who = (p) => [...(p.targets || []).map((t) => `target ${t}`), ...(p.users || []), ...(p.devices || []).map((d) => this._devName(d))].join(", ") || "every open screen";
     return `
       <div class="row-head">
         <div class="muted">Popups you define here are sent from any automation with <code>popup: &lt;name&gt;</code>.
@@ -798,6 +837,7 @@ profile: ${esc(e.name || "wall")}</pre>
 
           <section class="grp">
             <h4>Who gets it</h4>
+            ${row("Targets", this._combo("targets", "Search targets…"), "Their logins and devices (a target that is everyone: every screen). Alerts that show this popup use their targets instead.")}
             ${row("Logins", this._combo("users", "Search users…"))}
             ${row("Devices", this._combo("devices", "Search devices…"), "No logins and no devices = every open screen. Name devices on the Devices tab.")}
             ${mode !== "banner" ? row("Phones", this._combo("phones", "Search phones…"), "Also a lock-screen notification with a camera snapshot; tapping it opens the view.") : ""}
@@ -947,9 +987,9 @@ data:
       </div>
       <button class="btn primary" data-act="save-ack">Save</button>
       <h3>Easy Alert Card</h3>
-      <div>Version <b>${esc(st.card_version)}</b> ${st.card_source === "bundled" ? "(the copy included here)" : "(a separately installed copy, same or newer)"}.</div>
+      <div>${st.card_source === "bundled" ? "The copy included in this integration is in use." : "A separately installed copy (the same or newer) is in use."}</div>
       ${st.stale_card ? `<div class="msg err">A separately installed Easy Alert Card (${esc(st.stale_card.theirs)}) is older, so the included one is used. Remove it in HACS, or update it. <a href="/config/repairs" target="_top">Repairs</a></div>` : ""}
-      <div class="muted">Easy Alerts & Popups ${esc(st.version)}.</div>`;
+`;
   }
 
   // ── Preview ───────────────────────────────────────────────────────────────
@@ -1072,9 +1112,9 @@ data:
     const act = b.dataset.act, v = b.dataset.v;
     if (act === "menu") { this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })); return; }
     if (act === "tab") {
-      if ((this._pe?.dirty || this._be?.dirty) && !confirm("Leave without saving?")) return;
+      if ((this._te?.dirty || this._be?.dirty || this._ae?.dirty) && !confirm("Leave without saving?")) return;
       if (this._le?.dirty && !confirm("Leave without saving?")) return;
-      this._tab = v; this._edit = null; this._pe = null; this._be = null; this._imp = null; this._le = null; this._render(); if (v !== "popups") this._reload(); return;
+      this._tab = v; this._edit = null; this._te = null; this._ae = null; this._be = null; this._imp = null; this._le = null; this._render(); if (v !== "popups") this._reload(); return;
     }
     if (act === "ban-new") { this._openBanner("", null); return; }
     if (act === "ban-from") { this._openBanner("", { theme: v }); this._be.name = this._freeName(v.replace(/_/g, "-")); this._render(); return; }
@@ -1101,12 +1141,8 @@ data:
     }
     if (act === "ban-copy") { try { await navigator.clipboard.writeText(this._bannerYaml()); this._toast("Copied."); } catch (_) { this._toast("Couldn't copy: select the text instead.", true); } return; }
     if (act === "lib-save") { await this._saveLibrary(); return; }
-    if (act === "inc-mv" && this._pe) {
-      const l = this._pe.includes, i = l.indexOf(v), j = i + Number(b.dataset.d);
-      if (i >= 0 && j >= 0 && j < l.length) { [l[i], l[j]] = [l[j], l[i]]; this._pe.dirty = true; this._render(); }
-      return;
-    }
-    if (act === "prof-new") { this._openProfile("", null); return; }
+    if (act === "alerts-save") { await this._saveAlerts(); this._render(); return; }
+    if (act === "tgt-new") { this._openTarget("", null); return; }
     if (act === "imp-scan") { this._importScan(); return; }
     if (act === "imp-close") { this._imp = null; this._render(); return; }
     if (act === "imp-apply") { this._importApply(); return; }
@@ -1116,14 +1152,14 @@ data:
       catch (err) { this._toast(err?.message || String(err), true); }
       return;
     }
-    if (act === "prof-edit") { this._openProfile(v, this._state.profiles?.[v]); return; }
-    if (act === "prof-back") { if (this._pe?.dirty && !confirm("Leave without saving?")) return; this._pe = null; this._render(); return; }
-    if (act === "prof-save") { await this._profileSave(); this._render(); return; }
-    if (act === "prof-dup") { const pe = this._pe; await this._openProfile("", null); this._pe.name = `${pe.name}_copy`; this._pe.config = JSON.parse(JSON.stringify(pe.config)); try { this._pe.el?.setConfig(this._pe.config); } catch (_) {} this._profilePreview(); this._render(); return; }
-    if (act === "prof-del") {
-      if (!confirm(`Delete the profile “${this._pe.old_name}”? Cards using it show a notice instead.`)) return;
-      await this._ws({ type: `${DOMAIN}/admin/profile_delete`, name: this._pe.old_name });
-      this._pe = null; await this._reload(); this._toast("Deleted."); return;
+    if (act === "tgt-edit") { this._openTarget(v, this._state.targets?.[v]); return; }
+    if (act === "tgt-back") { if (this._te?.dirty && !confirm("Leave without saving?")) return; this._te = null; this._render(); return; }
+    if (act === "tgt-save") { await this._targetSave(); this._render(); return; }
+    if (act === "tgt-dup") { const te = this._te; await this._openTarget("", { ...te.t, card: { ...te.config } }); this._te.name = `${te.name}-copy`; this._te.old_name = null; this._te.dirty = true; this._render(); return; }
+    if (act === "tgt-del") {
+      if (!confirm(`Delete the target “${this._te.old_name}”? Its screens and cards no longer show its alerts.`)) return;
+      await this._ws({ type: `${DOMAIN}/admin/target_delete`, name: this._te.old_name });
+      this._te = null; await this._reload(); this._toast("Deleted."); return;
     }
     if (act === "msg-x") { this._msg = null; this._render(); return; }
     if (act === "reload") { this._reload(); return; }
@@ -1181,10 +1217,10 @@ data:
       this._be.dirty = true; this._bannerRefresh(); return;
     }
     if (t.dataset.impname != null && this._imp?.names) { this._imp.names[Number(t.dataset.impname)] = t.value.trim().toLowerCase(); return; }
-    if (t.dataset.pf === "name" && this._pe) {
-      this._pe.name = t.value.trim().toLowerCase(); this._pe.dirty = true; this._profileSaveState();
-      const c = this._root.getElementById("pcode"); if (c) c.textContent = `type: custom:easy-alert-card\nprofile: ${this._pe.name || "wall"}`;
-      return;
+    if (t.dataset.tf && this._te) {
+      if (t.dataset.tf === "name") this._te.name = t.value.trim().toLowerCase();
+      else this._te.t.cards = [...new Set(t.value.split(",").map((x) => x.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-")).filter(Boolean))];
+      this._te.dirty = true; this._targetSaveState(); return;
     }
     if (t.dataset.q) { this._q[t.dataset.q] = t.value; this._open = t.dataset.q; this._renderCombo(t.dataset.q); return; }
     if (!this._edit) return;
@@ -1220,21 +1256,11 @@ data:
 
   async _onChange(ev) {
     const t = ev.target;
-    if (t.dataset.pso && this._pe) {
-      const so = this._pe.show_on ||= { screens: "all" };
-      if (t.dataset.pso === "screens") so.screens = t.value;
-      else {
-        const l = (so[t.dataset.pso] || []).filter((x) => x !== t.dataset.v);
-        if (t.checked) l.push(t.dataset.v);
-        so[t.dataset.pso] = l;
-      }
-      this._pe.dirty = true; this._render(); return;
-    }
-    if (t.dataset.inc != null && this._pe) {
-      const l = this._pe.includes ||= [];
-      if (t.checked && !l.includes(t.dataset.inc)) l.push(t.dataset.inc);
-      if (!t.checked) this._pe.includes = l.filter((n) => n !== t.dataset.inc);
-      this._pe.dirty = true; this._render(); return;
+    if (t.dataset.tw && this._te) {
+      const k = t.dataset.tw, tt = this._te.t;
+      if (k === "everyone" || k === "banners") tt[k] = t.checked;
+      else { const l = (tt[k] || []).filter((x) => x !== t.dataset.v); if (t.checked) l.push(t.dataset.v); tt[k] = l; }
+      this._te.dirty = true; this._render(); this._targetPreview(); return;
     }
     if (t.dataset.devack) {
       const k = t.dataset.devack, val = t.value === "" ? null : (k === "ack_cycle" ? Number(t.value) : t.value);
@@ -1403,6 +1429,7 @@ const STYLE = `
   .foot { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: var(--ltek-sp-4); align-items: center; margin-top: 28px;
     padding-top: var(--ltek-sp-5); border-top: 1px solid var(--eap-c-line); }
   .foot a { text-decoration: none; }
+  .foot .ver { margin-left: auto; font-size: var(--ltek-fs-small); color: var(--eap-c-label); }
   .foot .star { background: linear-gradient(90deg,#f7a92b,#f4731a); color: #fff; font-weight: var(--ltek-fw-bold); border-radius: 20px;
     padding: 6px 14px; box-shadow: 0 2px 6px rgba(244,115,26,.35); font-size: var(--ltek-fs-label); }
   .foot .issue { border: 1px solid var(--ltek-c-accent); color: var(--ltek-c-accent); border-radius: 14px; padding: 3px 10px; font-size: var(--ltek-fs-body); }
