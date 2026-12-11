@@ -24,7 +24,6 @@ from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 
 from . import engine
-from .design_meta import DESIGN_PRIORITY
 from .notify_tracker import NotifyTracker
 
 _LOGGER = logging.getLogger(__name__)
@@ -251,7 +250,7 @@ class Matcher:
 
     # ── Announcements and pushes ──────────────────────────────────────────────────────────────────────────
     def _fire_actions(self, w: engine.World, new: dict[str, list[str] | None]) -> None:
-        conf = self.hub.settings.get("voice") or {}  # defaults for every alert (each alert's own win)
+        conf: dict = {}
         for aid, ids in new.items():
             if not ids:
                 continue
@@ -262,7 +261,7 @@ class Matcher:
             for eid in ids:
                 if eid in (old or []):
                     continue
-                one = {**a, "entity": eid}
+                one = {**a, "entity": eid, "_id": aid}
                 if self._muted(one, w):
                     continue
                 try:
@@ -314,12 +313,14 @@ class Matcher:
         p = a.get("priority")
         if isinstance(p, str) and p.strip().lower() in _PRIO:
             return p.strip().lower()
-        look = self._look(a)
-        return _THEME_CAT.get(look) or DESIGN_PRIORITY.get(look) or "warning"
+        if a.get("style") or not a.get("theme"):  # a style is only a look: no priority of its own
+            return "info"
+        return _THEME_CAT.get(str(a["theme"])) or "warning"
 
     def _send(self, conf: dict, a: dict, w: engine.World) -> None:
-        ctx = self.notify.own_context()  # our own: never counted as a notification
-        if a.get("tts") and conf.get("tts_enabled") is not False:
+        """An alert's announcement and push, to the speakers and phones of its targets (each once)."""
+        speakers, phones = self.hub.outputs(a.get("_id") or "")
+        if a.get("tts") and speakers:
             if a.get("tts_message"):
                 msg = self._resolve(a, a["tts_message"], w)
             else:
@@ -328,34 +329,31 @@ class Matcher:
                 es = w.states.get(a["entity"])
                 name = (getattr(es, "attributes", {}) or {}).get("friendly_name") or a["entity"]
                 msg = (d.get(self._cat(a)) or d["_default"]).replace("{name}", str(name))
-            svc = a.get("tts_notify_service") or conf.get("tts_notify_service")
-            if msg and svc:
+            for spk in speakers if msg else []:
                 ctx = self.notify.own_context(msg)
-                kind = a.get("tts_notify_type") or conf.get("tts_notify_type") or "tts"
-                self.hass.async_create_task(self.hass.services.async_call(
-                    "notify", str(svc).removeprefix("notify."), {"message": msg, "data": {"type": kind}}, context=ctx))
-            elif msg:
-                player = a.get("tts_entity") or conf.get("tts_entity")
-                eng = a.get("tts_engine") or conf.get("tts_engine") or next(
-                    (s.entity_id for s in self.hass.states.async_all("tts")), None)
-                if player and eng:
-                    data = {"entity_id": eng, "media_player_entity_id": player, "message": msg}
-                    if a.get("tts_language") or conf.get("tts_language"):
-                        data["language"] = a.get("tts_language") or conf["tts_language"]
+                if spk.get("notify_service"):
+                    self.hass.async_create_task(self.hass.services.async_call(
+                        "notify", str(spk["notify_service"]).removeprefix("notify."),
+                        {"message": msg, "data": {"type": spk.get("notify_type") or "tts"}}, context=ctx))
+                    continue
+                eng = spk.get("engine") or next((s.entity_id for s in self.hass.states.async_all("tts")), None)
+                if spk.get("entity") and eng:
+                    data = {"entity_id": eng, "media_player_entity_id": spk["entity"], "message": msg}
+                    if spk.get("language"):
+                        data["language"] = spk["language"]
                     self.hass.async_create_task(self.hass.services.async_call("tts", "speak", data, context=ctx))
-        if a.get("push_notify") and conf.get("push_notify_enabled") is not False and a.get("push_notify_service"):
+        if a.get("push_notify") and phones:
             title = self._resolve(a, a["push_notify_title"], w) if a.get("push_notify_title") else (a.get("badge_label") or a.get("name"))
             msg = self._resolve(a, a.get("push_notify_message") or a.get("message") or "", w)
             if msg:
-                ctx = self.notify.own_context(msg)
                 data: dict[str, Any] = {"message": msg}
                 if title:
                     data["title"] = title
                 if isinstance(a.get("push_notify_data"), dict):
                     data["data"] = _walk(a["push_notify_data"], lambda s: self._resolve(a, s, w) if "{" in s else s)
-                self.hass.async_create_task(self.hass.services.async_call(
-                    "notify", str(a["push_notify_service"]).removeprefix("notify."), data, context=ctx))
-
+                for ph in phones:
+                    ctx = self.notify.own_context(msg)
+                    self.hass.async_create_task(self.hass.services.async_call("notify", ph, data, context=ctx))
 
 class _Entry:
     """A notification entry (notify_tracker) as the engine reads states: entity_id, state, attributes, last_changed."""

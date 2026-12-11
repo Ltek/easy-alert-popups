@@ -2,8 +2,8 @@
  * Easy Alert Card (Ltek): the card itself (the alert list on a dashboard)
  * Loaded by easy-alert-card.js where it's needed; it takes the shared code from there.
  */
-// Version: v2026.12.11.92
-const { _ATC_SRV, _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
+// Version: v2026.12.11.93
+const { _atcPlaySound, _ATC_SRV, _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
 
 // ---------------------------------------------------------------------------
 // AtcCardProxy — renders any native HA card config inside an alert slide.
@@ -2244,61 +2244,7 @@ class EasyAlertCard extends LitElement {
     return walk(data);
   }
 
-  _playAlertSound(alert) {
-    if (!alert.sound) return;
-
-    // Custom URL per-alert
-    const url = alert.sound_url;
-    if (url) {
-      try { new Audio(url).play(); } catch (_) {}
-      return;
-    }
-
-    // Generated tones via Web Audio API — no external files needed
-    try {
-      const AudioCtx = window.AudioContext || /** @type {any} */(window).webkitAudioContext;
-      const ctx = new AudioCtx();
-      // iOS/Safari suspends AudioContext until a user gesture; resume() unlocks it
-      // when the context was previously warmed by a prior interaction.
-      if (ctx.state === "suspended") ctx.resume();
-      const cat = _atcCat(alert);
-      const now = ctx.currentTime;
-
-      const tone = (freq, start, dur, vol = 0.3) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.type = "sine";
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(vol, start);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
-        osc.start(start);
-        osc.stop(start + dur);
-      };
-
-      switch (cat) {
-        case "critical":
-          // Two sharp high beeps
-          tone(960, now,        0.15, 0.45);
-          tone(960, now + 0.22, 0.15, 0.45);
-          break;
-        case "warning":
-          // Single medium beep
-          tone(700, now, 0.35, 0.30);
-          break;
-        case "ok":
-          // Two rising tones — positive chime
-          tone(440, now,        0.15, 0.20);
-          tone(660, now + 0.18, 0.28, 0.20);
-          break;
-        default: // info, timer, style
-          // Single soft beep
-          tone(520, now, 0.30, 0.20);
-          break;
-      }
-    } catch (_) {}
-  }
+  _playAlertSound(alert) { _atcPlaySound(alert); }
 
   /** Clear all history */
   _clearHistory() {

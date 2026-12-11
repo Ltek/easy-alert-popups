@@ -317,7 +317,7 @@ def _save_style(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
     hub = _hub(hass)
     name = msg["name"].strip().lower()
     old = (msg.get("old_name") or "").strip().lower() or None
-    st = {k: v for k, v in st.items() if k in STYLE_KEYS and k != "theme" and v not in (None, "", [], {})}
+    st = {k: v for k, v in st.items() if k in STYLE_KEYS and k not in ("theme", "priority") and v not in (None, "", [], {})}
     st.setdefault("look", "info")
     if not _NAME_RE.match(name):
         connection.send_error(msg["id"], "bad_name", "Use lower case letters, numbers, _ or - (e.g. washer-done).")

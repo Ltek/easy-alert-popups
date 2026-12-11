@@ -123,7 +123,7 @@ What Easy Alert Card adds to AlertTicker Card 1.3.17, briefly — full details i
 | **Numeric conditions** | Trigger on `>`, `<`, `>=`, `<=`, `!=` for sensor values |
 | **on_change** | Trigger on any state change regardless of condition — with optional auto-dismiss |
 | **time_range** | Restrict any alert to a specific time window (e.g. 22:00–07:00, midnight crossing supported) |
-| **visible_to** | Restrict alert visibility to specific HA users (`admin`, `non_admin`, or by display name) |
+| **visible_to** | Removed (2026.12.11.30): who sees an alert is set on the Targets tab |
 | **secondary_entity** | Live entity value shown below the message |
 | **Jinja2 templates** | Full HA template syntax in messages — rendered server-side with live updates |
 | **Jinja2 in `state`** | Trigger threshold driven by a helper entity via `{{ states(...) }}` template |
@@ -505,7 +505,11 @@ Show an alert only within a specific time window. Supports midnight crossing:
 
 The card re-evaluates at each minute boundary so alerts appear and disappear on time without any entity state change. Leave both fields empty for always-active.
 
-### visible_to — per-alert user filter
+### visible_to — per-alert user filter (removed)
+
+> **Removed in 2026.12.11.30.** Who sees an alert is set only on Easy Alerts & Popups' Targets tab (logins, devices,
+> card IDs). Cards that still have `visible_to` show those alerts to every login; import the card (Targets → Import
+> from dashboards) and give it a target.
 
 Restrict an alert to specific Home Assistant users without separate cards or conditional wrappers:
 

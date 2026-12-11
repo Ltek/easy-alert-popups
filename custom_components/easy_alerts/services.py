@@ -204,7 +204,7 @@ def async_register(hass: HomeAssistant) -> None:
                 d = {**SHOW_SCHEMA(hub.style_banner(key)), **d}
             elif (bk := find(hub.banners, name)) is not None:  # a banner from before styles
                 d = {**SHOW_SCHEMA(dict(hub.banners[bk])), **d}
-            elif name.strip().lower() in THEME_CATEGORY or name.strip().lower() in DESIGN_PRIORITY:  # a preset
+            elif (n := name.strip().lower()) in THEME_CATEGORY or n in DESIGN_PRIORITY or n.removeprefix("d:") in DESIGN_PRIORITY:  # a preset
                 d.setdefault("theme", name.strip().lower())
             else:
                 names = ", ".join(sorted(hub.styles)) or "none yet"
@@ -250,8 +250,11 @@ def async_register(hass: HomeAssistant) -> None:
         users, devices = _who(hub, d)
         sent = hub.send(message, users, devices)
         res: dict[str, Any] = {"screens": sent, "id": pid}
-        if d.get("phones"):
-            res["phones"] = await _notify_phones(hass, {**d, "id": pid}, d["phones"])
+        phones = list(d.get("phones") or [])
+        for tn in d.get("targets") or []:  # the targets' phones too
+            phones += [p for p in (hub.targets.get(str(tn)) or {}).get("phones") or [] if p not in phones]
+        if phones:
+            res["phones"] = await _notify_phones(hass, {**d, "id": pid}, phones)
         if not sent:
             res["reason"] = "Its targets name no logins or devices." if users == [_NOBODY] else hub.why_none(users, devices)
         hub.log(kind="show", popup_id=pid, view=d.get("view"), title=d.get("title") or d.get("message"),

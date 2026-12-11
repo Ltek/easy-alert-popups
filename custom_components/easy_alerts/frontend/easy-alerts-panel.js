@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.11.29
+// Version: v2026.12.11.30
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -278,58 +278,48 @@ class EasyAlertPopupsPanel extends HTMLElement {
   _renderBanners() {
     const lib = Object.entries(this._state.styles || {}).sort(([a], [b]) => a.localeCompare(b));
     const uses = this._state.uses?.styles || {};
-    const pre = this._presets(), fam = {};
-    for (const p of pre) (fam[p.family] ||= []).push(p);
-    const order = ["Classic", "Soft", "Security", "Power and devices", "Appliances", "Levels"];
+    const pre = this._presets();
+    const kind = this._bkind === "Classic" ? "Classic" : "Modern";
+    const fam = {};
+    for (const p of pre.filter((x) => x.kind === kind)) (fam[p.family] ||= []).push(p);
+    const order = kind === "Modern" ? ["Info", "Security", "Power and devices", "Appliances", "Levels"] : ["Critical", "Warning", "Information", "Success", "Style", "Timer"];
     const fams = [...order.filter((f) => fam[f]), ...Object.keys(fam).filter((f) => !order.includes(f))];
-    const cur = fams.includes(this._bfam) ? this._bfam : (fams.find((f) => f === "Security") || fams[0]);
-    const groups = {};
-    for (const p of fam.Classic || []) (groups[p.category] ||= []).push(p);
-    const corder = ["critical", "warning", "info", "ok", "style", "timer"];
-    const clabel = { critical: "Critical", warning: "Warning", info: "Information", ok: "Success", style: "Style", timer: "Timer" };
+    const cur = fams.includes(this._bfam) ? this._bfam : (fams.find((f) => f === (kind === "Modern" ? "Security" : "Critical")) || fams[0]);
     const pick = (p) => `
       <button class="bpick" data-act="sty-preset" data-v="${esc(p.id)}" title="Copy this style to your styles, then edit it">
-        ${this._styleSlot({ look: p.id }, p.family === "Classic" ? p.name : (this._designs().find((d) => d.id === p.id)?.message || p.name))}
-        <div class="bcap"><span>${esc(p.name)}${p.family === "Classic" && p.design ? ` <span class="muted">· ${esc(this._presetName(p.design))} banner</span>` : ""}</span><span class="bcopy">${ICON.plus} Copy to my styles</span></div>
+        ${this._styleSlot({ look: p.id }, p.kind === "Classic" ? p.name : (this._designs().find((d) => d.id === p.design)?.message || p.name))}
+        <div class="bcap"><span>${esc(p.name)}</span><span class="bcopy">${ICON.plus} Copy to my styles</span></div>
       </button>`;
-    const presets = cur === "Classic"
-      ? `<div class="muted">The classic looks. Those with a matching animated design use it for their banners.</div>` +
-        corder.filter((c) => groups[c]).map((c) => `<h4 class="bgroup">${clabel[c] || c}</h4><div class="bgrid small">${groups[c].map(pick).join("")}</div>`).join("")
-      : pre.length ? `<div class="bgrid small">${(fam[cur] || []).map(pick).join("")}</div>` : `<div class="muted">Loading…</div>`;
+    const presets = pre.length ? `<div class="bgrid small">${(fam[cur] || []).map(pick).join("")}</div>` : `<div class="muted">Loading…</div>`;
     return `
       <h3>My styles</h3>
       <div class="row-head">
-        <div class="muted">A style is an alert's whole look, in Easy Alert Card and as a banner, and how its banner behaves
-          (place, size, timing, until acknowledged). Each alert picks one (Alerts tab); automations use
-          <code>style: &lt;name&gt;</code>. A preset can be used as it is, by its id.</div>
+        <div class="muted">A style is an alert's look, in Easy Alert Card and as a banner, and how its banner behaves
+          (place, size, timing, until acknowledged). It sets no priority: that's the alert's. Each alert picks one (Alerts
+          tab); automations use <code>style: &lt;name&gt;</code>. A preset can be used as it is, by its id.</div>
         <button class="btn primary" data-act="ban-new">${ICON.plus} New style</button>
       </div>
       ${lib.length ? `<div class="bgrid">${lib.map(([name, st]) => `
         <div class="bcard">
           ${this._styleSlot(st, st.message || st.name || name)}
-          <div class="bfoot"><div class="grow"><div class="name">${esc(name)}</div><div class="muted">${esc([this._presetName(st.look || "info"), st.design && st.design !== st.look ? this._presetName(st.design) + " banner" : "", st.position, st.priority, st.acknowledge ? "until acknowledged" : "", (uses[name] || []).length ? `${uses[name].length} alert${uses[name].length === 1 ? "" : "s"}` : "not used"].filter(Boolean).join(" · "))}</div></div>
+          <div class="bfoot"><div class="grow"><div class="name">${esc(name)}</div><div class="muted">${esc([this._presetName(st.look || "info"), st.design && st.design !== st.look ? this._presetName(st.design) + " banner" : "", st.position, st.acknowledge ? "until acknowledged" : "", (uses[name] || []).length ? `${uses[name].length} alert${uses[name].length === 1 ? "" : "s"}` : "not used"].filter(Boolean).join(" · "))}</div></div>
             <button class="btn small" data-act="ban-here" data-v="${esc(name)}" title="Show it on this screen only">Show Preview</button>
             <button class="btn small" data-act="ban-edit" data-v="${esc(name)}">Edit</button></div>
         </div>`).join("")}</div>`
         : `<div class="empty">No styles of your own yet. Copy a preset below, or <button class="btn primary" data-act="ban-new">${ICON.plus} New style</button></div>`}
       <h3>Preset styles</h3>
-      <div class="muted">Ready-made, and locked: use one as it is, or copy it to your styles and change the copy. Animated ones
-        move for the first 2 seconds (each of your styles can change that); point at one to play it again.</div>
-      <div class="ftabs">${fams.map((f) => `<button class="ftab ${f === cur ? "on" : ""}" data-act="ban-fam" data-v="${esc(f)}">${esc(f)} (${(fam[f] || []).length})</button>`).join("")}</div>
+      <div class="muted">Ready-made, and locked: use one as it is, or copy it to your styles and change the copy. Modern ones are
+        animated: they move for the first 2 seconds (each of your styles can change that); point at one to play it again.</div>
+      <div class="ftabs">${["Modern", "Classic"].map((k) => `<button class="ftab ${k === kind ? "on" : ""}" data-act="ban-kind" data-v="${k}">${k} (${pre.filter((x) => x.kind === k).length})</button>`).join("")}</div>
+      <div class="ftabs">${fams.map((f) => `<button class="ftab sub ${f === cur ? "on" : ""}" data-act="ban-fam" data-v="${esc(f)}">${esc(f)} (${(fam[f] || []).length})</button>`).join("")}</div>
       ${presets}`;
-  }
-
-  /** The priority a style starts with: its look's own (a leak is critical, a washer information). */
-  _naturalPriority(st) {
-    const p = this._presets().find((x) => x.id === st.look);
-    return p && ["critical", "warning", "info", "low"].includes(p.category) ? p.category : "info";
   }
 
   _openBanner(name, b) {
     const bb = JSON.parse(JSON.stringify(b || { look: "soft" }));
     if (!bb.look) bb.look = bb.design || bb.theme || "info";
     delete bb.theme;
-    if (!bb.priority) bb.priority = this._naturalPriority(bb); // always a real priority, starting from the style's own
+    delete bb.priority; // a style is only a look
     this._be = { old_name: b && name ? name : null, name: name || "", b: bb, dirty: !(b && name) };
     this._render();
   }
@@ -341,11 +331,11 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const input = (k, ph = "", type = "text") => `<input data-bf="${k}" type="${type}" value="${esc(b[k] ?? "")}" placeholder="${esc(ph)}">`;
     const sel = (k, opts, first) => `<select data-bf="${k}"><option value="">${esc(first)}</option>${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(b[k] ?? "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     const grouped = (k, cur, list, first) => `<select data-bf="${k}">${first ? `<option value="">${esc(first)}</option>` : ""}${
-      Object.entries(list.reduce((g, p) => ((g[p.family] ||= []).push(p), g), {})).map(([fam, ps]) =>
+      Object.entries(list.reduce((g, p) => ((g[`${p.kind} · ${p.family}`] ||= []).push(p), g), {})).map(([fam, ps]) =>
         `<optgroup label="${esc(fam)}">${ps.map((p) => `<option value="${esc(p.id)}" ${cur === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>`).join("")}</select>`;
-    const isDesign = !!this._designs().find((d) => d.id === (b.design || b.look)) || !!pre.find((p) => p.id === b.look && p.family !== "Classic");
+    const isDesign = !!this._designs().find((d) => d.id === (b.design || b.look)) || !!pre.find((p) => p.id === b.look && p.kind === "Modern");
     const lookP = pre.find((p) => p.id === b.look);
-    const designs = pre.filter((p) => p.family !== "Classic");
+    const designs = pre.filter((p) => p.kind === "Modern");
     const pos = [["top-left", "Top left"], ["top", "Top"], ["top-right", "Top right"], ["center", "Centre"], ["bottom-left", "Bottom left"], ["bottom", "Bottom"], ["bottom-right", "Bottom right"]];
     return `
       <div class="editor ${this._narrow ? "narrow" : ""}">
@@ -368,14 +358,14 @@ class EasyAlertPopupsPanel extends HTMLElement {
           <section class="grp">
             <h4>Look</h4>
             ${row("Look", grouped("look", b.look, pre, ""), "A classic look or an animated design: the alert's look in Easy Alert Card and as a banner.")}
-            ${lookP?.family === "Classic" ? row("Banner design", grouped("design", b.design || "", designs, lookP.design ? `Its own (${this._presetName(lookP.design)})` : "None (the classic gradient)"), "The animated design its banners use.") : ""}
+            ${lookP?.kind === "Classic" ? row("Banner design", grouped("design", b.design || "", designs, "None (the classic banner)"), "An animated design for its banners, if you want one. The card keeps the classic look.") : ""}
             ${isDesign && (b.design || b.look) !== "soft" ? row("Animate", sel("animate", [["always", "Always"], ["off", "Off (still)"]], "The first 2 seconds (default)"))
               + row("Flow", sel("flow", [["right_to_left", "Right to left"]], "Left to right (default)"), "For designs whose colour flows across the banner.") : ""}
             ${row("Icon", input("icon", lookP?.icon || "mdi:bell"), "An icon (mdi:…), an emoji, or a picture's address. Empty: the look's own. An alert's own icon wins.")}
             ${row("Colour", `<input data-bf="color" type="text" value="${esc(b.color ?? "")}" placeholder="#ff9800">`, "The accent colour in the card. Empty: the look's own.")}
             ${row("Icon colour", input("icon_color", "#ffffff"))}
             ${row("Text colour", input("message_color", "#ffffff"))}
-            ${row("Badge", input("badge", "Information"), "The small word above the message. Empty: from the priority.")}
+            ${b.badge === false ? "" : row("Badge", input("badge", "Information"), "The small word above the message. Empty: from the alert's priority.")}
             ${row("Image", input("image", "/local/poster.jpg"), "A banner's picture under the message: an address, or an entity (a camera, a media player's poster).")}
             ${row("Size", sel("scale", [["1.5", "1.5×"], ["2", "2×"], ["3", "3×"]], "1× (normal)"), "A banner's size: larger for a TV or a wall panel.")}
           </section>
@@ -384,8 +374,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
             ${row("Position", sel("position", pos, "Top (default)"))}
             ${row("Edge margin", `${input("margin", "0", "number")}<span class="unit">px</span>`)}
             ${row("Width", `${input("width", "520")}<span class="unit">px</span>`, "At most this wide. A narrow banner in a corner looks like a toast.")}
-            ${row("Priority", `<select data-bf="priority">${PRIORITIES.map((x) => `<option value="${x}" ${(b.priority || "info") === x ? "selected" : ""}>${x === "info" ? "Information" : x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select>`,
-              "Sets the badge and which banner gives way; a critical one shows over an open popup at once. An alert's own priority wins.")}
+            <label class="check"><input type="checkbox" data-bf="hide_badge" ${b.badge === false ? "checked" : ""}> Hide the badge (the small word above the message)</label>
             ${row("Closes after", `${input("duration", "8", "number")}<span class="unit">s</span>`, "0 = until closed")}
             <label class="check"><input type="checkbox" data-bf="acknowledge" ${b.acknowledge ? "checked" : ""}> Stays until acknowledged (an Acknowledge button; acknowledged on one screen, gone from all; several wait in turn, critical first)</label>
             ${b.acknowledge ? "" : `<label class="check"><input type="checkbox" data-bf="dismissible" ${b.dismissible !== false ? "checked" : ""}> Can be closed (✕)</label>`}
@@ -584,7 +573,11 @@ class EasyAlertPopupsPanel extends HTMLElement {
     try {
       // the library's rule sets and themes can be edited from an alert too: they're saved with it
       await this._ws({ type: `${DOMAIN}/admin/library_save`, rule_sets: ae.config.rule_sets || [], themes: ae.config.custom_themes || {} });
-      const r = await this._ws({ type: `${DOMAIN}/admin/alerts_save`, alerts: ae.config.alerts || [] });
+      const alerts = (ae.config.alerts || []).map((a) => {
+        if (!a || a.style || !a.theme) return a;
+        const { theme, ...rest } = a; return { ...rest, style: theme }; // an alert's look is its style
+      });
+      const r = await this._ws({ type: `${DOMAIN}/admin/alerts_save`, alerts });
       ae.dirty = false; ae.config = { ...ae.config, alerts: r.alerts }; try { ae.el?.setConfig(ae.config); } catch (_) {}
       await this._reload(); this._toast("Saved: every screen and card showing them follows.");
     } catch (err) { this._toast(err?.message || String(err), true); }
@@ -619,7 +612,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       ${tg.length ? `<div class="list">${tg.map(([name, t]) => `
         <div class="item">
           <div class="grow"><div class="name">${esc(name)}</div>
-            <div class="muted">${esc(this._who(t))} · ${(t.ids || []).length} alert${(t.ids || []).length === 1 ? "" : "s"}${(t.groups || []).length ? ` (groups ${esc(t.groups.join(", "))})` : ""}${t.banners === false ? " · only in cards" : " · banners and popups too"}</div></div>
+            <div class="muted">${esc(this._who(t))} · ${(t.ids || []).length} alert${(t.ids || []).length === 1 ? "" : "s"}${(t.groups || []).length ? ` (groups ${esc(t.groups.join(", "))})` : ""}${t.banners === false ? " · only in cards" : " · banners and popups too"}${(t.phones || []).length ? ` · ${t.phones.length} phone${t.phones.length === 1 ? "" : "s"}` : ""}${(t.speakers || []).length ? ` · ${t.speakers.length} speaker${t.speakers.length === 1 ? "" : "s"}` : ""}</div></div>
           <button class="btn" data-act="tgt-edit" data-v="${esc(name)}">Edit</button>
         </div>`).join("")}</div>`
         : `<div class="empty">No targets yet, so no screen shows any alert. <button class="btn primary" data-act="tgt-new">${ICON.plus} New target</button></div>`}`;
@@ -668,6 +661,12 @@ class EasyAlertPopupsPanel extends HTMLElement {
               inGroups.has(a.id) ? ` <span class="muted">(in a group)</span>` : "", inGroups.has(a.id))).join("") : `<span class="muted">No alerts yet (Alerts tab)</span>`}</div></div>
           </section>
           <section class="grp">
+            <h4>Speakers and phones</h4>
+            <div class="hint">Where its alerts speak and push, when an alert has Speak or Push on (Alerts tab). An alert in
+              several targets goes to each speaker and phone once. Leave empty for none.</div>
+            ${this._outputsHtml(t)}
+          </section>
+          <section class="grp">
             <h4>Its cards</h4>
             <div class="hint">How a card showing this target looks: the most specific target's (card ID, then device, then login, then everyone) applies.</div>
             <div id="te-ed"></div>
@@ -681,8 +680,27 @@ class EasyAlertPopupsPanel extends HTMLElement {
       </div>`;
   }
 
+  _outputsHtml(t) {
+    const h = this._hass;
+    const notify = Object.keys(h?.services?.notify || {}).sort();
+    const phones = notify.filter((x) => x.startsWith("mobile_app_"));
+    const others = notify.filter((x) => !x.startsWith("mobile_app_") && !["notify", "persistent_notification", "send_message"].includes(x));
+    const players = Object.values(h?.states || {}).filter((x) => x.entity_id.startsWith("media_player.")).map((x) => [x.entity_id, x.attributes.friendly_name || x.entity_id]).sort((a, b) => a[1].localeCompare(b[1]));
+    const engines = Object.values(h?.states || {}).filter((x) => x.entity_id.startsWith("tts.")).map((x) => [x.entity_id, x.attributes.friendly_name || x.entity_id]);
+    const spk = t.speakers || [];
+    const eng = spk.find((x) => x.entity)?.engine || "", ntype = spk.find((x) => x.notify_service)?.notify_type || "";
+    const box = (kind, v, l, on) => `<label class="check"><input type="checkbox" data-to="${kind}" data-v="${esc(v)}" ${on ? "checked" : ""}> ${esc(l)}</label>`;
+    return `
+      <div class="frow"><label>Phones</label><div class="fctl incl">${phones.length ? phones.map((x) => box("phones", x, x.replace(/^mobile_app_/, ""), (t.phones || []).includes(x))).join("") : `<span class="muted">No phones (Companion app) found</span>`}</div></div>
+      <div class="frow"><label>Speakers</label><div class="fctl incl">${players.length ? players.map(([v, l]) => box("players", v, l, spk.some((x) => x.entity === v))).join("") : `<span class="muted">No media players</span>`}</div></div>
+      ${spk.some((x) => x.entity) ? `<div class="frow"><label>Voice</label><div class="fctl"><select data-to="engine"><option value="">The first text-to-speech engine</option>${engines.map(([v, l]) => `<option value="${esc(v)}" ${eng === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div></div>` : ""}
+      ${others.length ? `<div class="frow"><label>Notify services</label><div class="fctl incl">${others.map((x) => box("notify", x, `notify.${x}`, spk.some((y) => y.notify_service === x))).join("")}</div></div>
+      <div class="hint">For speakers that take a notify service (Alexa Media Player…).</div>` : ""}
+      ${spk.some((x) => x.notify_service) ? `<div class="frow"><label>Announce as</label><div class="fctl"><select data-to="ntype"><option value="">tts</option><option value="announce" ${ntype === "announce" ? "selected" : ""}>announce</option></select></div></div>` : ""}`;
+  }
+
   async _openTarget(name, t) {
-    const tt = JSON.parse(JSON.stringify(t || { everyone: false, users: [], devices: [], cards: [], groups: [], alerts: [], banners: true, card: {} }));
+    const tt = JSON.parse(JSON.stringify(t || { everyone: false, users: [], devices: [], cards: [], groups: [], alerts: [], banners: true, phones: [], speakers: [], card: {} }));
     const conf = { type: "custom:easy-alert-card", ...(tt.card || {}), alerts: [] };
     const te = this._te = { old_name: t ? name : null, name: name || "", t: tt, config: conf, dirty: !t, el: null, pv: null, err: "" };
     this._render();
@@ -879,7 +897,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
             ${row("Targets", this._combo("targets", "Search targets…"), "Their logins and devices (a target that is everyone: every screen). Alerts that show this popup use their targets instead.")}
             ${row("Logins", this._combo("users", "Search users…"))}
             ${row("Devices", this._combo("devices", "Search devices…"), "No logins and no devices = every open screen. Name devices on the Devices tab.")}
-            ${mode !== "banner" ? row("Phones", this._combo("phones", "Search phones…"), "Also a lock-screen notification with a camera snapshot; tapping it opens the view.") : ""}
+            ${mode !== "banner" ? row("Phones", this._combo("phones", "Search phones…"), "Also a lock-screen notification with a camera snapshot; tapping it opens the view. Its targets' phones get it too.") : ""}
             ${mode !== "banner" && (p.phones || []).length ? row("Phones' picture", this._combo("phone_image", "Default: the first camera in it")) : ""}
           </section>
 
@@ -1157,11 +1175,12 @@ data:
     }
     if (act === "ban-new") { this._openBanner("", null); return; }
     if (act === "sty-preset") {
-      const d = this._designs().find((x) => x.id === v) || {};
+      const d = this._designs().find((x) => x.id === v.replace(/^d:/, "")) || {};
       this._openBanner("", { look: v, ...(d.message ? { message: d.message } : {}), ...(d.secondary ? { title: d.secondary } : {}) });
-      this._be.name = this._freeName(v.replace(/_/g, "-")); this._render(); return;
+      this._be.name = this._freeName(v.replace(/^d:/, "").replace(/_/g, "-")); this._render(); return;
     }
     if (act === "ban-fam") { this._bfam = v; this._render(); return; }
+    if (act === "ban-kind") { this._bkind = v; this._bfam = null; this._render(); return; }
     if (act === "ban-edit") { this._openBanner(v, this._state.styles?.[v]); return; }
     if (act === "ban-back") { if (this._be?.dirty && !confirm("Leave without saving?")) return; this._be = null; this._render(); return; }
     if (act === "ban-save") { await this._bannerSave(); this._render(); return; }
@@ -1295,6 +1314,16 @@ data:
 
   async _onChange(ev) {
     const t = ev.target;
+    if (t.dataset.to && this._te) {
+      const tt = this._te.t, k = t.dataset.to, v = t.dataset.v;
+      tt.speakers ||= []; tt.phones ||= [];
+      if (k === "phones") tt.phones = t.checked ? [...new Set([...tt.phones, v])] : tt.phones.filter((x) => x !== v);
+      else if (k === "players") tt.speakers = t.checked ? [...tt.speakers, { entity: v, ...(tt.speakers.find((x) => x.entity)?.engine ? { engine: tt.speakers.find((x) => x.entity).engine } : {}) }] : tt.speakers.filter((x) => x.entity !== v);
+      else if (k === "notify") tt.speakers = t.checked ? [...tt.speakers, { notify_service: v, ...(tt.speakers.find((x) => x.notify_service)?.notify_type ? { notify_type: tt.speakers.find((x) => x.notify_service).notify_type } : {}) }] : tt.speakers.filter((x) => x.notify_service !== v);
+      else if (k === "engine") tt.speakers = tt.speakers.map((x) => x.entity ? { entity: x.entity, ...(t.value ? { engine: t.value } : {}) } : x);
+      else if (k === "ntype") tt.speakers = tt.speakers.map((x) => x.notify_service ? { notify_service: x.notify_service, ...(t.value ? { notify_type: t.value } : {}) } : x);
+      this._te.dirty = true; this._render(); return;
+    }
     if (t.dataset.tw && this._te) {
       const k = t.dataset.tw, tt = this._te.t;
       if (k === "everyone" || k === "banners") tt[k] = t.checked;
@@ -1309,6 +1338,7 @@ data:
     }
     if (t.dataset.bf && this._be && (t.type === "checkbox" || t.tagName === "SELECT")) {
       const k = t.dataset.bf;
+      if (k === "hide_badge") { if (t.checked) this._be.b.badge = false; else delete this._be.b.badge; this._be.dirty = true; this._render(); return; }
       if (t.type === "checkbox") this._be.b[k] = t.checked; else this._be.b[k] = t.value || undefined;
       this._be.dirty = true;
       if (k === "design" || k === "look" || k === "acknowledge") { this._render(); return; }
@@ -1500,6 +1530,7 @@ const STYLE = `
   .bcopy svg { width: 14px; height: 14px; }
   .bpick:hover .bcopy, .bpick:focus .bcopy { opacity: 1; }
   .ftabs { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--ltek-sp-4) 0 var(--ltek-sp-4); }
+  .ftabs + .ftabs { margin-top: 6px; } .ftab.sub { font-size: var(--ltek-fs-small); padding: 4px 12px; }
   .ftab { font: inherit; font-size: var(--ltek-fs-label); padding: 6px 14px; border-radius: 999px; cursor: pointer; color: inherit;
     background: transparent; border: 1px solid var(--eap-c-line); }
   .ftab.on { background: var(--ltek-c-accent); border-color: var(--ltek-c-accent); color: var(--ltek-c-on-accent); }

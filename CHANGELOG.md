@@ -1,5 +1,16 @@
 # Changelog
 
+## v2026.12.11.30
+
+- **Speakers and phones are a target's.** On the Targets tab, each target has its phones (Companion app) and speakers (media players with a voice, or notify services such as Alexa). An alert keeps only whether it speaks or pushes, and the words; when it starts, Home Assistant sends it to the speakers and phones of every target it is in, each once. To push only some alerts to a phone, make a target with those alerts and the phone and no one in Who. Automations sending to `targets:` reach their phones too. Moved over by themselves: each alert's speaker and phone went to the targets that hold it; the Activity tab lists every alert that now reaches a phone or speaker it didn't before.
+- **User Visibility is gone** (alerts and cards): who sees an alert is only its targets. An alert limited to some logins got a target with those logins (admins only / non-admins only: the logins that were admins / not at the update), and left its other targets. A card with its own alerts ignores the setting from now on.
+- **A style is only a look:** it sets no priority. An alert's priority is its own, Information when it has none; a style's priority moved onto the alerts using it.
+- Styles tab: presets as **Modern** (the animated designs) or **Classic**, then one family at a time. A classic look keeps its classic banner unless the style picks a design (since .29 some drew a design: that was confusing). **Soft** is now called **Info**. A style can **hide the badge**.
+- **Summary slides work for banners:** an alert with "Show many matches as one summary" now shows one banner with its summary ("3 lights on") instead of one banner each; before, only cards and the banner rotation did.
+- **Sounds** play on the screens that show the alert as a banner, not only where a card shows it.
+- Alerts tab: no more "theme" in its words; no "Show in overlay" button (Show as does it); "Alert Grouping" is now **Summary slide**; Alert Presets and older alerts get their look as a style when saved.
+- Card editor: the Secondary value alignment dropdown works on Home Assistant 2026.12 (it no longer includes `mwc-list-item`); the User Visibility dropdown, which used it too, is gone.
+
 ## v2026.12.11.29
 
 - **Styles replace themes and banner styles.** A style is an alert's whole look, the same in Easy Alert Card and as a banner, plus how its banner behaves (place, width, size, how long it stays, until acknowledged, tap). Its look is one of the 64 classic looks or one of the 79 animated designs; a classic look with a matching design uses it for its banners (flood, leak, water, door, lock, motion, intruder, alarm, temperature, smoke, music, update, light, power, radar, wind), and a style can pick another. A design shown in a card is a simple version: its icon and colour.

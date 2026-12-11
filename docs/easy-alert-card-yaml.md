@@ -131,7 +131,7 @@ alerts:
 | `on_change` | `boolean` | `false` | Trigger on any state change — ignores `operator`/`state` |
 | `auto_dismiss_after` | `number` | ❌ | Auto-hide after N seconds. For `on_change`: starts on trigger. For condition alerts: starts when condition first becomes true. |
 | `time_range` | `object` | ❌ | `{from: "HH:MM", to: "HH:MM"}` — restrict to a time window (midnight crossing supported) |
-| `visible_to` | `string\|list` | ❌ | `admin`, `non_admin`, a display-name string, or a list of names |
+| `visible_to` | — | — | Removed (2026.12.11.30): use Targets |
 | `message` | `string` | ✅ | Text shown when active — supports `{name}`, `{entity}`, `{state}`, `{timer}`, `{device}` |
 | `secondary_text` | `string` | ❌ | Static second line below the message — supports `{state}`, `{name}`, `{entity}` |
 | `theme` | `string` | ❌ | Built-in theme or a [custom theme](#custom-themes--alert-preset-associations) id (default: `emergency`) |
@@ -591,7 +591,11 @@ confirmation:
   theme: intruder
 ```
 
-### visible_to — per-alert user filter
+### visible_to — per-alert user filter (removed)
+
+> **Removed in 2026.12.11.30.** Who sees an alert is set only on Easy Alerts & Popups' Targets tab (logins, devices,
+> card IDs). Cards that still have `visible_to` show those alerts to every login; import the card (Targets → Import
+> from dashboards) and give it a target.
 
 [← README: visible_to — per-alert user filter](easy-alert-card.md#visible_to--per-alert-user-filter)
 

@@ -647,7 +647,7 @@ def slug(name: str) -> str:
 
 
 def card_data() -> dict:
-    designs = {"soft": {"n": "Soft (no animation)", "f": "Soft", "r": "soft", "p": "info"}}
+    designs = {"soft": {"n": "Info (no animation)", "f": "Info", "r": "soft", "p": "info"}}
     for fam, name, icon, rgb, r, msg, sec, extra in D:
         d = {"n": name, "f": fam, "i": f"mdi:{icon}", "c": rgb, "r": r, "m": msg, "s": sec, "p": prio_for(fam, r, extra)}
         if extra and extra[0] == "level":

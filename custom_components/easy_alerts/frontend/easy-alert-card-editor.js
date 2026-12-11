@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.11.92
+// Version: v2026.12.11.93
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.11.92";
+const CARD_VERSION = "2026.12.11.93";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -6465,6 +6465,26 @@ async function _atcScanNotifySources(hass, onProgress) {
   onProgress?.();
 }
 
+// The Alerts tab of Easy Alerts & Popups: a style is the look (no priority), targets say who and where
+const ET_LIB = {
+  priority_auto: "Default ({x})",
+  priority_help: "Sets the badge, the sound and the spoken words, how long a notification can still show, and which banner or popup gives way: a higher one isn't replaced by a lower one. The style sets only the look.",
+  badge_label_help: "Leave empty for the priority's word. A style can hide the badge.",
+  alert_icon_help: "Leave empty to use the style's icon. Enter an emoji or pick an icon; 'Use HA icon' shows the entity's own.",
+  icon_color_help: "CSS color: e.g. #ff0000, red. Leave empty for the style's.",
+  accent_color_help: "Overrides the border and badge color. Leave empty for the style's.",
+  icon_size_help: "CSS value: e.g. 1.2em, 24px. Leave empty for the style's.",
+  card_override_help: "Shows any HA card (tile, entity, button…) instead of the style, in a card. Use 'this.entity_id' for the alert's entity.",
+  templates_sub: "Ready-made alerts for common devices (batteries, doors, leaks…)",
+  alert_tts_help: "Speak this alert when it starts, on its targets' speakers (Targets tab). Home Assistant sends it, once.",
+  alert_push_notify_help: "Push this alert to its targets' phones (Targets tab) when it starts. Home Assistant sends it, once.",
+  group_section: "Summary slide",
+  group: "Show many matches as one summary",
+  group_section_help: "When this alert matches several entities, show one summary (e.g. \"5 batteries low\") instead of one slide or banner each, once at least the minimum are on. Tap the summary in a card to see the list.",
+  group_min: "Minimum for the summary",
+  group_min_help: "How many must be on before the summary shows instead of one each (default 3).",
+};
+
 class EasyAlertCardEditor extends LitElement {
   static get properties() {
     return {
@@ -6622,7 +6642,6 @@ class EasyAlertCardEditor extends LitElement {
       case "tts": return !!alert.tts;
       case "push": return !!(alert.push_notify || alert.notify_push);
       case "camera": return any(["camera_entity", "camera_live", "camera_in_card"]);
-      case "visibility": return any(["visible_to"]);
       case "automation": return any(["active_state_entity"]);
       case "card_override": return any(["card"]);
       default: return false;
@@ -6804,6 +6823,7 @@ class EasyAlertCardEditor extends LitElement {
   // Translation helper
   // -------------------------------------------------------------------------
   _t(key) {
+    if (this.libraryMode === "alerts" && ET_LIB[key]) return ET_LIB[key];
     return (ET[this._lang] && ET[this._lang][key]) || ET.en[key] || key;
   }
 
@@ -8911,7 +8931,7 @@ class EasyAlertCardEditor extends LitElement {
         </div>
         <div class="alert-actions">
           <span class="alert-icon-badge eac-theme-icon" title="${this._t("alert_theme")}">${icon}</span>
-          ${this._overlayButton(alert, index)}
+          ${this.libraryMode === "alerts" ? "" : this._overlayButton(alert, index)}
           ${this._iconButton(alert.enabled === false ? "mdi:eye-off-outline" : "mdi:eye-outline",
             this._t(alert.enabled === false ? "alert_enable" : "alert_disable"),
             () => this._updateAlert(index, { enabled: alert.enabled === false ? undefined : false }), false,
@@ -9092,7 +9112,7 @@ class EasyAlertCardEditor extends LitElement {
                       <select class="native-select" @change="${(e) => this._updateAlert(index, { priority: e.target.value || undefined })}">
                         ${(() => {
                           const p = typeof alert.priority === "string" ? alert.priority.toLowerCase() : "";
-                          const auto = _tmeta(alert.theme || this._pickDefaultTheme(alert.entity)).category || "info";
+                          const auto = this.libraryMode === "alerts" ? "info" : (_tmeta(alert.theme || this._pickDefaultTheme(alert.entity)).category || "info");
                           const autoName = this._t({ critical: "priority_critical", warning: "priority_warning", info: "priority_info", ok: "priority_low" }[auto] || "priority_info");
                           return html`
                             <option value="" ?selected="${!["critical", "warning", "info", "low"].includes(p)}">${this._t("priority_auto").replace("{x}", autoName)}</option>
@@ -9471,22 +9491,13 @@ class EasyAlertCardEditor extends LitElement {
                   <div class="helper-text">${this._t("secondary_text_help")}</div>
                 </div>
                 <div class="form-row">
-                  <ha-select
+                  <ha-selector
+                    .hass="${this._hass}"
+                    .selector="${{ select: { mode: "dropdown", options: ["below", "right"].map((v) => ({ value: v, label: this._t("secondary_value_align_" + v) })) } }}"
+                    .value="${alert.secondary_value_align || "below"}"
                     .label="${this._t("secondary_value_align")}"
-                    .value="${alert.secondary_value_align || 'below'}"
-                    fixedMenuPosition naturalMenuWidth
-                    @closed="${(e) => e.stopPropagation()}"
-                  >
-                    ${["below","right"].map(opt => html`
-                      <mwc-list-item value="${opt}" ?selected="${(alert.secondary_value_align || 'below') === opt}"
-                        @request-selected="${(e) => {
-                          if (e.detail.source !== "interaction") return;
-                          const v = e.target.getAttribute("value");
-                          this._updateAlert(index, { secondary_value_align: v === 'below' ? undefined : v });
-                        }}"
-                      >${this._t("secondary_value_align_" + opt)}</mwc-list-item>
-                    `)}
-                  </ha-select>
+                    @value-changed="${(e) => this._updateAlert(index, { secondary_value_align: e.detail.value === "below" ? undefined : e.detail.value })}"
+                  ></ha-selector>
                 </div>
                 ` : ""}
 
@@ -9525,12 +9536,12 @@ class EasyAlertCardEditor extends LitElement {
                     ></ha-checkbox>
                   </div>
                   <div class="helper-text">${this._t("alert_tts_help")}</div>
-                  ${alert.tts ? html`
+                  ${alert.tts && this.libraryMode !== "alerts" ? html`
                     <div class="helper-text" style="color:var(--warning-color,#f4a835);margin-top:4px">${this._t("client_side_warning")}</div>
                   ` : ""}
                 </div>
                 ${alert.tts ? html`
-                  <div class="form-row">
+                  ${this.libraryMode === "alerts" ? "" : html`<div class="form-row">
                     <ha-entity-picker
                       .hass="${this._hass}"
                       .value="${alert.tts_entity || ''}"
@@ -9575,7 +9586,7 @@ class EasyAlertCardEditor extends LitElement {
                       </select>
                     </div>
                   </div>
-                  ` : ''}
+                  ` : ''}`}
                   <div class="form-row">
                     <ha-input
                       .label="${this._t("alert_tts_message")}"
@@ -9597,7 +9608,7 @@ class EasyAlertCardEditor extends LitElement {
                     ></ha-checkbox>
                   </div>
                   <div class="helper-text">${this._t("alert_push_notify_help")}</div>
-                  ${alert.push_notify ? html`
+                  ${alert.push_notify && this.libraryMode !== "alerts" ? html`
                     <div class="helper-text" style="color:var(--warning-color,#f4a835);margin-top:4px">${this._t("client_side_warning")}</div>
                   ` : ""}
                 </div>
@@ -9618,7 +9629,7 @@ class EasyAlertCardEditor extends LitElement {
                     ></ha-input>
                     <div class="helper-text">${this._t("alert_push_notify_message_help")}</div>
                   </div>
-                  <div class="form-row">
+                  ${this.libraryMode === "alerts" ? "" : html`<div class="form-row">
                     <div class="native-select-wrap">
                       <label class="native-select-label">${this._t('alert_push_notify_service')}</label>
                       <select class="native-select"
@@ -9630,7 +9641,7 @@ class EasyAlertCardEditor extends LitElement {
                         `)}
                       </select>
                     </div>
-                  </div>
+                  </div>`}
                   <div class="form-row">
                     <div class="helper-text" style="margin-bottom:6px">${this._t("alert_push_notify_data_help")}</div>
                     <ha-yaml-editor
@@ -9684,76 +9695,7 @@ class EasyAlertCardEditor extends LitElement {
                 ` : ""}
                 ` : ""}
 
-                <!-- User visibility filter -->
-                ${(() => {
-                  const vt = alert.visible_to;
-                  const isCustom = vt && vt !== "admin" && vt !== "non_admin";
-                  const selectVal = !vt ? "all" : isCustom ? "custom" : vt;
-                  // Trigger user list fetch when custom is active
-                  if (selectVal === "custom" && this._haUsers === null) this._fetchHaUsers();
-                  const selectedNames = isCustom
-                    ? (Array.isArray(vt) ? vt : (vt ? [vt] : []))
-                    : [];
-                  return html`
-                    <div class="section-divider" data-sec="visibility">${this._t("visible_to_section")}</div>
-                    <div class="form-row">
-                      <ha-select
-                        .label="${this._t("visible_to_label")}"
-                        .value="${selectVal}"
-                        fixedMenuPosition naturalMenuWidth
-                        @closed="${(e) => e.stopPropagation()}"
-                      >
-                        ${["all","admin","non_admin","custom"].map(opt => html`
-                          <mwc-list-item value="${opt}" ?selected="${selectVal === opt}"
-                            @request-selected="${(e) => {
-                              if (e.detail.source !== "interaction") return;
-                              const v = e.target.getAttribute("value");
-                              if (v === "custom" && this._haUsers === null) this._fetchHaUsers();
-                              const newVal = v === "all" ? null : v === "custom" ? [] : v;
-                              this._updateAlert(index, { visible_to: newVal });
-                            }}"
-                          >${this._t("visible_to_" + opt)}</mwc-list-item>
-                        `)}
-                      </ha-select>
-                      <div class="helper-text">${this._t("visible_to_help")}</div>
-                    </div>
-                    ${selectVal === "custom" ? html`
-                      <div class="form-row">
-                        ${this._haUsers === null ? html`
-                          <div class="helper-text">⏳ ${this._t("visible_to_loading")}</div>
-                        ` : this._haUsers.length === 0 ? html`
-                          <ha-input
-                            .label="${this._t("visible_to_users_label")}"
-                            .value="${selectedNames.join(", ")}"
-                            @change="${(e) => {
-                              const parts = e.target.value.split(",").map(s => s.trim()).filter(Boolean);
-                              this._updateAlert(index, { visible_to: parts.length === 1 ? parts[0] : parts.length > 1 ? parts : undefined });
-                            }}"
-                          ></ha-input>
-                        ` : html`
-                          <div class="visible-to-user-list">
-                            ${this._haUsers.map(u => {
-                              const checked = selectedNames.includes(u.name);
-                              return html`
-                                <div class="eac-ff">
-                                  <ha-checkbox
-                                    ?checked="${checked}"
-                                    @change="${(e) => {
-                                      const names = [...selectedNames];
-                                      if (e.target.checked) { if (!names.includes(u.name)) names.push(u.name); }
-                                      else { const i = names.indexOf(u.name); if (i !== -1) names.splice(i, 1); }
-                                      this._updateAlert(index, { visible_to: names.length === 0 ? undefined : names.length === 1 ? names[0] : names });
-                                    }}"
-                                  ></ha-checkbox>
-                                <span class="eac-ff-label">${u.name}${u.is_admin ? " ★" : ""}</span></div>
-                              `;
-                            })}
-                          </div>
-                        `}
-                      </div>
-                    ` : ""}
-                  `;
-                })()}
+                <!-- (User Visibility removed 2026.12.11.30: who sees an alert is set on the Targets tab) -->
 
                 <!-- Tap action / Hold action / Snooze action -->
                 <div class="section-divider" data-sec="actions">👆 ${this._t("tap_actions_section")}</div>

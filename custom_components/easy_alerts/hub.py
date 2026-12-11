@@ -34,6 +34,9 @@ LOOK_KEYS = {"overlay_position": "position", "overlay_edge_offset": "margin", "o
              "overlay_scale": "scale", "overlay_duration": "duration", "overlay_dismissible": "dismissible"}
 
 
+# What a library alert no longer has: who sees it, and where it speaks and pushes, are its targets'
+ALERT_NOT_KEPT = {"id", "visible_to", "push_notify_service", "tts_entity", "tts_engine", "tts_notify_service",
+                  "tts_notify_type", "tts_language"}
 # A style's banner settings (an action's fields)
 STYLE_BANNER_KEYS = ("message", "title", "icon", "badge", "image", "priority", "duration", "position", "margin", "width",
                      "scale", "dismissible", "tap", "animate", "flow", "acknowledge")
@@ -154,8 +157,12 @@ class Hub:
         # Custom themes and banner styles become styles (one look per alert, in the card and as a banner), once
         if not data.get("styles_moved"):
             self._to_styles()
-        self.styles_on = True
         self.activity = deque((a for a in data.get("activity") or [] if isinstance(a, dict)), maxlen=ACTIVITY_KEPT)
+        self.styles_on = True
+        # 2026.12.11.30: who sees an alert, and where it speaks and pushes, are its targets'; a style is only a look
+        if not data.get("v30"):
+            users = [u for u in await self.hass.auth.async_get_users() if not u.system_generated and u.is_active]
+            self._migrate_v30(users)
         sy = data.get("sync") or {}
         self.sync = {"snooze": {k: v for k, v in (sy.get("snooze") or {}).items() if float(v) > now * 1000},
                      "dismiss": dict(sy.get("dismiss") or {}),
@@ -169,7 +176,7 @@ class Hub:
                 lambda: {"devices": self.devices, "shapes": self.shapes, "snoozed": self.snoozed, "named": self.named,
                          "sync": self.sync, "settings": self.settings, "activity": list(self.activity),
                          "alerts": self.alerts, "targets": self.targets, "legacy_profiles": self.legacy_profiles,
-                         "styles": self.styles, "styles_moved": True,
+                         "styles": self.styles, "styles_moved": True, "v30": True,
                          "banners": self.banners, "banners_moved": True,
                          "acks": self.acks, "rule_sets": self.rule_sets, "themes": self.themes,
                          "history": self.history, "latched": self.latched,
@@ -513,12 +520,97 @@ class Hub:
         if changed or json.dumps(st, sort_keys=True) != before:
             self._save(1)
 
+    def _migrate_v30(self, users: list[Any]) -> None:
+        """Once: (1) a style's priority moves onto the alerts that use it (a preset's: critical and warning looks
+        too), styles keep none; (2) User Visibility → targets (specific logins, or the admins / the others as they
+        are now), the alert leaving its other groups and targets; (3) each alert's speaker and phone → the targets
+        that hold it. What changes is logged on the Activity tab."""
+        from .matcher import THEME_CATEGORY  # noqa: PLC0415
+
+        notes: list[str] = []
+        was = json.dumps([self.alerts, self.styles, self.targets], sort_keys=True, default=str)
+        for aid, a in self.alerts.items():  # (1)
+            if a.get("priority") or not a.get("style"):
+                continue
+            st = self.styles.get(a["style"])
+            look = (st or {}).get("look") or a["style"]
+            p = (st or {}).get("priority") or THEME_CATEGORY.get(look) or DESIGN_PRIORITY.get(look)
+            if p in ("critical", "warning", "low") or (p == "info" and st and st.get("priority")):
+                a["priority"] = p
+        for st in self.styles.values():
+            st.pop("priority", None)
+            # alarm and motion are a classic look and a design: until now their banners drew the design; they keep it
+            if st.get("look") in THEME_CATEGORY and st["look"] in DESIGN_PRIORITY and not st.get("design"):
+                st["design"] = st["look"]
+        for aid, a in list(self.alerts.items()):  # (2)
+            vt = a.pop("visible_to", None)
+            if vt in (None, "", "all", []):
+                continue
+            if vt == "admin":
+                who, name = [u.name for u in users if u.is_admin], "admins"
+            elif vt == "non_admin":
+                who, name = [u.name for u in users if not u.is_admin], "non-admins"
+            else:
+                who = [str(n) for n in (vt if isinstance(vt, list) else [vt]) if str(n).strip()]
+                name = "only-" + re.sub(r"[^a-z0-9]+", "-", "-".join(who).lower()).strip("-")[:36]
+            t = self.targets.setdefault(name[:40] or "only", self._clean_target({"users": who, "banners": True}))
+            if aid not in t["alerts"]:
+                t["alerts"].append(aid)
+            a.pop("groups", None)
+            for n, other in self.targets.items():
+                if other is not t:
+                    other["alerts"] = [x for x in other.get("alerts") or [] if x != aid]
+            notes.append(f"“{a.get('name') or aid}”: User Visibility → target “{name}” ({', '.join(who) or 'nobody'})")
+        before = {n: (set(map(json.dumps, t.get("speakers") or [])), set(t.get("phones") or [])) for n, t in self.targets.items()}
+        own: dict[str, tuple[str | None, str | None]] = {}
+        for aid, a in self.alerts.items():  # (3)
+            spk = {k: a.pop(f"tts_{k}") for k in ("entity", "engine", "notify_service", "notify_type", "language") if a.get(f"tts_{k}")}
+            for k in ("tts_entity", "tts_engine", "tts_notify_service", "tts_notify_type", "tts_language"):
+                a.pop(k, None)
+            phone = a.pop("push_notify_service", None)
+            phone = str(phone).removeprefix("notify.") if phone else None
+            sj = json.dumps(spk, sort_keys=True) if spk and (spk.get("entity") or spk.get("notify_service")) else None
+            own[aid] = (sj, phone)
+            holders = [t for t in self.targets.values() if aid in self.target_ids(t)]
+            if (sj or phone) and not holders:
+                notes.append(f"“{a.get('name') or aid}” is in no target: its speaker / phone was dropped")
+            for t in holders:
+                if sj and a.get("tts") and sj not in [json.dumps(x, sort_keys=True) for x in t.setdefault("speakers", [])]:
+                    t["speakers"].append(json.loads(sj))
+                if phone and a.get("push_notify") and phone not in t.setdefault("phones", []):
+                    t["phones"].append(phone)
+        for n, t in self.targets.items():  # the widenings: an alert now reaching a speaker / phone it didn't
+            for aid in self.target_ids(t):
+                a, (sj, phone) = self.alerts[aid], own.get(aid, (None, None))
+                extra = [p for p in t.get("phones") or [] if a.get("push_notify") and p != phone and p not in before.get(n, (set(), set()))[1]]
+                extra += [x.get("entity") or x.get("notify_service") for x in t.get("speakers") or []
+                          if a.get("tts") and json.dumps(x, sort_keys=True) != sj]
+                if extra:
+                    notes.append(f"“{a.get('name') or aid}” now also goes to {', '.join(map(str, extra))} (target “{n}”)")
+        for line in notes:
+            self.log(kind="migration", title=line)
+        if notes or json.dumps([self.alerts, self.styles, self.targets], sort_keys=True, default=str) != was:
+            self._save(1)
+
+    def outputs(self, aid: str) -> tuple[list[dict[str, Any]], list[str]]:
+        """Where an alert speaks and pushes: the speakers and phones of every target it is in, each once."""
+        spk: list[dict[str, Any]] = []
+        phones: list[str] = []
+        for t in self.targets.values():
+            if aid not in self.target_ids(t):
+                continue
+            for x in t.get("speakers") or []:
+                if x not in spk:
+                    spk.append(x)
+            phones += [p for p in t.get("phones") or [] if p not in phones]
+        return spk, phones
+
     def style_banner(self, name: str) -> dict[str, Any] | None:
         """A user style as an action's banner settings (screens draw its look), or None."""
         s = self.styles.get(name)
         if s is None:
             return None
-        out = {k: v for k, v in s.items() if k in STYLE_BANNER_KEYS}
+        out = {k: v for k, v in s.items() if k in STYLE_BANNER_KEYS and k != "priority"}
         out["theme"] = s.get("look") or "info"
         if s.get("design"):
             out["design"] = s["design"]
@@ -591,6 +683,8 @@ class Hub:
                 for k in VOICE_KEYS:
                     if conf.get(k) and not a.get(k):
                         a[k] = conf[k]
+            if self.styles_on:
+                a.pop("visible_to", None)  # who sees it is its target's
             if conf.get("tts_enabled") is False:
                 a.pop("tts", None)
             if conf.get("push_notify_enabled") is False:
@@ -611,6 +705,19 @@ class Hub:
             "card": {k: v for k, v in conf.items() if k not in CARD_NOT_KEPT}})
         if self.styles_on:  # after styles came in: what this brought becomes styles too
             self._to_styles(set(self.themes) - themes0, set(self.banners) - banners0, set(self.alerts) - alerts0)
+            t = self.targets[tname]  # ... and its alerts' speakers and phones its target's
+            for aid in set(self.alerts) - alerts0:
+                a = self.alerts[aid]
+                spk = {k: a.pop(f"tts_{k}") for k in ("entity", "engine", "notify_service", "notify_type", "language") if a.get(f"tts_{k}")}
+                phone = a.pop("push_notify_service", None)
+                if a.get("tts") and (spk.get("entity") or spk.get("notify_service")) and spk not in t["speakers"]:
+                    t["speakers"].append(spk)
+                if a.get("push_notify") and phone and str(phone).removeprefix("notify.") not in t["phones"]:
+                    t["phones"].append(str(phone).removeprefix("notify."))
+                if a.get("style") in self.styles and not a.get("priority") and self.styles[a["style"]].get("priority"):
+                    a["priority"] = self.styles[a["style"]]["priority"]
+            for st in self.styles.values():
+                st.pop("priority", None)
         return tname
 
     def _clean_target(self, t: dict[str, Any]) -> dict[str, Any]:
@@ -619,6 +726,9 @@ class Hub:
         return {"everyone": bool(t.get("everyone")), "users": lst(t.get("users")), "devices": lst(t.get("devices")),
                 "cards": lst(t.get("cards"), True), "groups": lst(t.get("groups")),
                 "alerts": [a for a in lst(t.get("alerts")) if a in self.alerts], "banners": t.get("banners") is not False,
+                "phones": [p.removeprefix("notify.") for p in lst(t.get("phones"))],
+                "speakers": [{k: str(v) for k, v in x.items() if k in ("entity", "engine", "notify_service", "notify_type", "language") and v}
+                             for x in t.get("speakers") or [] if isinstance(x, dict) and (x.get("entity") or x.get("notify_service"))],
                 "card": {k: v for k, v in (t.get("card") or {}).items() if k not in CARD_NOT_KEPT} if isinstance(t.get("card"), dict) else {}}
 
     def target_ids(self, t: dict[str, Any]) -> list[str]:
@@ -698,7 +808,7 @@ class Hub:
             if not isinstance(a, dict):
                 continue
             aid = str(a.get("id") or "")
-            body = {k: v for k, v in a.items() if k != "id"}
+            body = {k: v for k, v in a.items() if k not in ALERT_NOT_KEPT}
             if body.get("groups") is not None:
                 body["groups"] = list(dict.fromkeys(str(g).strip() for g in body.get("groups") or [] if str(g).strip())) or None
                 if not body["groups"]:

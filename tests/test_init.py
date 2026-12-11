@@ -762,7 +762,8 @@ async def test_profiles_become_alerts_and_targets(hass: HomeAssistant, hass_ws_c
     by_msg = {a["message"]: (k, a) for k, a in hub.alerts.items()}
     lk, la = by_msg["Leak"]
     assert la["groups"] == ["wall", "doors"], "the same alert in two profiles: one alert, both groups"
-    assert la["style"] == "wall-2" and la["tts_entity"] == "media_player.k", "its banner look: a style"
+    assert la["style"] == "wall-2" and "tts_entity" not in la, "its banner look: a style; its speaker: its target's"
+    assert hub.targets["wall"]["speakers"] == [{"entity": "media_player.k"}]
     dk, da = by_msg["Door"]
     assert "push_notify" not in da, "push_notify_enabled: false"
     w, d, t = hub.targets["wall"], hub.targets["doors"], hub.targets["tablet"]
@@ -787,7 +788,7 @@ async def test_banner_design_fields(hass: HomeAssistant, hass_ws_client) -> None
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/banner_save", "name": "tank", "banner": {
         "design": "water-tank", "animate": "always", "flow": "right_to_left", "priority": "warning"}})
     assert (await client.receive_json())["success"]
-    assert hub.styles["tank"] == {"look": "water-tank", "animate": "always", "flow": "right_to_left", "priority": "warning"}
+    assert hub.styles["tank"] == {"look": "water-tank", "animate": "always", "flow": "right_to_left"}, "a style sets no priority"
     await hass.services.async_call(DOMAIN, "show", {"banner": "tank", "message": "Rain tank low", "value": 18}, blocking=True)
     m = got[-1]
     assert (m["theme"], m["animate"], m["flow"], m["value"]) == ("water-tank", "always", "right_to_left", 18), "the look: screens draw its design"
@@ -955,6 +956,7 @@ async def test_on_change_and_actions_in_home_assistant(hass: HomeAssistant, free
          "push_notify_service": "notify.mobile_app_s23", "name": "Door"},
         {"entity": "sensor.mode", "on_change": True, "auto_dismiss_after": 30},
         {"rule_set": "all"}], [{"id": "all", "watch": "notifications", "groups": []}])
+    hub.set_target("all", {**hub.targets["all"], "phones": ["notify.mobile_app_s23"]})  # where it pushes: its target's
     assert hub.matcher.results["a0"] == [] and hub.matcher.results["a1"] == []
     hass.states.async_set("binary_sensor.door", "on", {"friendly_name": "Front Door"})
     hass.states.async_set("sensor.mode", "away")
@@ -1081,8 +1083,9 @@ async def test_targets_add_up(hass: HomeAssistant, hass_ws_client) -> None:
     hass.services.async_register("notify", "mobile_app_s23", lambda c: pushes.append(c))
     ids = _alerts(hub, [{"entity": "binary_sensor.leak", "state": "on", "message": "Leak", "push_notify": True,
                          "push_notify_service": "mobile_app_s23", "groups": ["safety"]}], everyone=False)
-    hub.set_target("everyone", {"everyone": True, "groups": ["safety"]})
-    hub.set_target("tablet", {"devices": ["wall-tablet"], "alerts": ids})
+    hub.set_target("everyone", {"everyone": True, "groups": ["safety"], "phones": ["mobile_app_s23"]})
+    hub.set_target("tablet", {"devices": ["wall-tablet"], "alerts": ids, "phones": ["notify.mobile_app_s23"]})
+    assert hub.alerts[ids[0]].get("push_notify_service") is None, "a library alert has no phone of its own"
     scr, hello = await _ws(hass, hass_ws_client, device_id="d1", device_name="Chrome Linux")
     assert hello["here"] == {"targets": ["everyone"], "banners": ids}
     client = await hass_ws_client(hass)
@@ -1133,3 +1136,31 @@ async def test_styles(hass: HomeAssistant, hass_ws_client, hass_storage) -> None
     await hass.services.async_call(DOMAIN, "show", {"style": "corner-2", "message": "Hi"}, blocking=True)
     assert (got[-1]["theme"], got[-1]["position"]) == ("doorbell", "top-left")
     assert (await ws(type=f"{DOMAIN}/admin/style_delete", name="corner-2"))["success"] and "corner-2" not in hub.styles
+
+
+async def test_v30_who_and_where_are_targets(hass: HomeAssistant, hass_storage, hass_admin_user, hass_read_only_user) -> None:
+    """Once: a style's priority moves onto its alerts (styles keep none); User Visibility → targets; each alert's
+    speaker and phone → its targets'; what widens is logged."""
+    hass_storage["easy_alerts.devices"] = {"version": 1, "minor_version": 1, "key": "easy_alerts.devices", "data": {
+        "banners_moved": True, "styles_moved": True,
+        "styles": {"big": {"look": "fire", "priority": "critical"}},
+        "alerts": {
+            "a": {"entity": "x.a", "style": "big"}, "b": {"entity": "x.b", "style": "flood"}, "c": {"entity": "x.c", "style": "info"},
+            "d": {"entity": "x.d", "visible_to": "admin", "groups": ["g"]}, "e": {"entity": "x.e", "visible_to": ["Kim", "Lee"]},
+            "f": {"entity": "x.f", "groups": ["g"], "push_notify": True, "push_notify_service": "notify.mobile_app_s23",
+                  "tts": True, "tts_entity": "media_player.k"},
+            "h": {"entity": "x.h", "groups": ["g"], "push_notify": True, "push_notify_service": "mobile_app_pixel"}},
+        "targets": {"all": {"everyone": True, "groups": ["g"], "alerts": ["e"]}}}}
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    assert [hub.alerts[k].get("priority") for k in "abc"] == ["critical", "critical", None], "the style's; a preset's look"
+    assert hub.styles["big"] == {"look": "fire"}
+    assert "visible_to" not in hub.alerts["d"] and "groups" not in hub.alerts["d"]
+    assert hub.targets["admins"]["users"] == [hass_admin_user.name] and hub.targets["admins"]["alerts"] == ["d"]
+    assert hub.targets["only-kim-lee"]["users"] == ["Kim", "Lee"] and "e" not in hub.targets["all"]["alerts"]
+    assert hub.target_ids(hub.targets["all"]) == ["f", "h"]
+    assert hub.targets["all"]["phones"] == ["mobile_app_s23", "mobile_app_pixel"] and hub.targets["all"]["speakers"] == [{"entity": "media_player.k"}]
+    assert all("push_notify_service" not in a and "tts_entity" not in a for a in hub.alerts.values())
+    log = [a["title"] for a in hub.activity if a.get("kind") == "migration"]
+    assert any("mobile_app_pixel" in x and "x.f" not in x for x in log) and any("mobile_app_s23" in x for x in log), log
+    assert hub.outputs("f") == ([{"entity": "media_player.k"}], ["mobile_app_s23", "mobile_app_pixel"])
