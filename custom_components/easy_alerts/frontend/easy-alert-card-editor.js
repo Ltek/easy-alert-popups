@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.12.95
+// Version: v2026.12.12.96
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.12.95";
+const CARD_VERSION = "2026.12.12.96";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2136,6 +2136,10 @@ const ET = {
     style_default: "Default look",
     style_old_theme: "Its theme",
     style_mine: "My styles",
+    action_service: "Action",
+    action_service_search: "Search actions…",
+    action_target: "Entity (optional)",
+    action_data: "Data (YAML, optional)",
     style_search: "Search styles…",
     triggers_section: "Triggers",
     time_section: "Time on screen",
@@ -6550,6 +6554,49 @@ if (!customElements.get("eac-picker")) customElements.define("eac-picker", class
   }
 });
 
+// eac-entity: eac-picker over Home Assistant's entities (.hass, .includeDomains, .value; allow-custom-entity takes
+// a typed entity id that isn't listed). eac-icon: a compact text box for an icon (mdi:…) with its preview.
+if (!customElements.get("eac-entity")) customElements.define("eac-entity", class extends (customElements.get("eac-picker")) {
+  set hass(h) { const first = !this._hass; this._hass = h; if (first || !this._optsFor) this._build(); }
+  set includeDomains(d) { this._dom = Array.isArray(d) ? d : null; this._build(); }
+  _build() {
+    const st = this._hass?.states || {};
+    const key = Object.keys(st).length + "|" + (this._dom || []).join(",");
+    if (key === this._optsFor) return;
+    this._optsFor = key;
+    this.options = Object.values(st).filter((e) => !this._dom || this._dom.includes(e.entity_id.split(".")[0]))
+      .map((e) => ({ value: e.entity_id, label: e.attributes?.friendly_name || e.entity_id, hint: e.entity_id }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }
+  _open() {
+    super._open();
+    const q = (this._q || "").trim();
+    if (this.hasAttribute("allow-custom-entity") && /^[a-z_]+\.[a-z0-9_]+$/.test(q) && !this._opts.some((o) => o.value === q))
+      this._list.insertAdjacentHTML("afterbegin", `<div class="eac-pick-opt" data-v="${q}"><b>Use “${q}”</b><small>not in the list</small></div>`);
+    if (this._value) this._list.insertAdjacentHTML("beforeend", `<div class="eac-pick-opt" data-v=""><b>— None —</b></div>`);
+  }
+  connectedCallback() { super.connectedCallback(); this._ph ??= "Search entities…"; this._draw(); }
+});
+
+if (!customElements.get("eac-icon")) customElements.define("eac-icon", class extends HTMLElement {
+  constructor() { super(); this._value = ""; this._label = ""; }
+  connectedCallback() {
+    if (this._in) return;
+    this.classList.add("eac-in");
+    this.innerHTML = `<span class="eac-in-label"></span><div class="eac-icon-row"><ha-icon class="eac-icon-pv"></ha-icon><input class="eac-in-box" placeholder="mdi:bell"></div>`;
+    this._lab = this.querySelector(".eac-in-label"); this._in = this.querySelector("input"); this._pv = this.querySelector("ha-icon");
+    this._in.addEventListener("input", () => { this._pv.icon = this._in.value.trim(); });
+    this._in.addEventListener("change", (e) => { e.stopPropagation(); this._value = this._in.value.trim();
+      this.dispatchEvent(new CustomEvent("value-changed", { detail: { value: this._value }, bubbles: true, composed: true })); });
+    this._draw();
+  }
+  _draw() { if (!this._in) return; this._lab.textContent = this._label; this._lab.hidden = !this._label; if (this._in !== this.getRootNode()?.activeElement) this._in.value = this._value; this._pv.icon = this._value; }
+  set label(v) { this._label = v ?? ""; this._draw(); }
+  set value(v) { this._value = v ?? ""; this._draw(); }
+  get value() { return this._value; }
+  set hass(_h) {}
+});
+
 // The Alerts tab of Easy Alerts & Popups: a style is the look (no priority), targets say who and where
 const ET_LIB = {
   priority_auto: "Default ({x})",
@@ -7498,8 +7545,8 @@ class EasyAlertCardEditor extends LitElement {
         </div>
         ${im === "emoji" ? html`<eac-input .label="${this._t("icon_emoji")}" .value="${ts.icon || ""}" placeholder="💠"
           @change="${(e) => this._setThemeStyle(theme, { icon: e.target.value.trim() || undefined })}"></eac-input>` : ""}
-        ${im === "ha" ? html`<ha-icon-picker .label="${this._t("alert_icon")}" .value="${ts.icon || ""}"
-          @value-changed="${(e) => this._setThemeStyle(theme, { icon: e.detail.value || "mdi:bell" })}"></ha-icon-picker>` : ""}
+        ${im === "ha" ? html`<eac-icon .label="${this._t("alert_icon")}" .value="${ts.icon || ""}"
+          @value-changed="${(e) => this._setThemeStyle(theme, { icon: e.detail.value || "mdi:bell" })}"></eac-icon>` : ""}
         ${im === "entity_icon" ? html`<div class="helper-text">${this._t("icon_src_entity_icon_help")}</div>` : ""}
         ${im === "picture" ? html`<div class="helper-text">${this._t("icon_src_picture_help")}</div>` : ""}
         ${im === "image" ? html`<eac-input .label="${this._t("icon_image")}" .value="${ts.icon_image || ""}" placeholder="/local/icons/home.png"
@@ -7951,42 +7998,42 @@ class EasyAlertCardEditor extends LitElement {
         <!-- Weather entity (for weather/weather_clock/forecast/weather_forecast modes) -->
         ${(cfg.clear_display_mode === 'weather' || cfg.clear_display_mode === 'weather_clock' || cfg.clear_display_mode === 'forecast' || cfg.clear_display_mode === 'weather_forecast') ? html`
           <div class="form-row">
-            <ha-entity-picker
+            <eac-entity
               .hass="${this._hass}"
               .value="${cfg.clear_weather_entity || ''}"
               .includeDomains="${['weather']}"
               .label="${this._t("clear_weather_entity_label")}"
               allow-custom-entity
               @value-changed="${(e) => this._fireConfig({ ...this._config, clear_weather_entity: e.detail.value || undefined })}"
-            ></ha-entity-picker>
+            ></eac-entity>
           </div>
           <!-- Custom sensor overrides (visible when weather entity is set) -->
           ${cfg.clear_weather_entity ? html`
           <div class="form-section-title" style="font-size:0.78rem;opacity:0.6;padding:4px 0 2px;letter-spacing:0.04em;text-transform:uppercase;">${this._t("clear_weather_sensors_title")}</div>
           <div class="form-row">
-            <ha-entity-picker .hass="${this._hass}" .value="${cfg.clear_weather_temperature_entity || ''}" .label="${this._t('clear_weather_temperature_entity')}" allow-custom-entity
+            <eac-entity .hass="${this._hass}" .value="${cfg.clear_weather_temperature_entity || ''}" .label="${this._t('clear_weather_temperature_entity')}" allow-custom-entity
               @value-changed="${(e) => this._fireConfig({ ...this._config, clear_weather_temperature_entity: e.detail.value || undefined })}"
-            ></ha-entity-picker>
+            ></eac-entity>
           </div>
           <div class="form-row">
-            <ha-entity-picker .hass="${this._hass}" .value="${cfg.clear_weather_humidity_entity || ''}" .label="${this._t('clear_weather_humidity_entity')}" allow-custom-entity
+            <eac-entity .hass="${this._hass}" .value="${cfg.clear_weather_humidity_entity || ''}" .label="${this._t('clear_weather_humidity_entity')}" allow-custom-entity
               @value-changed="${(e) => this._fireConfig({ ...this._config, clear_weather_humidity_entity: e.detail.value || undefined })}"
-            ></ha-entity-picker>
+            ></eac-entity>
           </div>
           <div class="form-row">
-            <ha-entity-picker .hass="${this._hass}" .value="${cfg.clear_weather_temp_high_entity || ''}" .label="${this._t('clear_weather_temp_high_entity')}" allow-custom-entity
+            <eac-entity .hass="${this._hass}" .value="${cfg.clear_weather_temp_high_entity || ''}" .label="${this._t('clear_weather_temp_high_entity')}" allow-custom-entity
               @value-changed="${(e) => this._fireConfig({ ...this._config, clear_weather_temp_high_entity: e.detail.value || undefined })}"
-            ></ha-entity-picker>
+            ></eac-entity>
           </div>
           <div class="form-row">
-            <ha-entity-picker .hass="${this._hass}" .value="${cfg.clear_weather_temp_low_entity || ''}" .label="${this._t('clear_weather_temp_low_entity')}" allow-custom-entity
+            <eac-entity .hass="${this._hass}" .value="${cfg.clear_weather_temp_low_entity || ''}" .label="${this._t('clear_weather_temp_low_entity')}" allow-custom-entity
               @value-changed="${(e) => this._fireConfig({ ...this._config, clear_weather_temp_low_entity: e.detail.value || undefined })}"
-            ></ha-entity-picker>
+            ></eac-entity>
           </div>
           <div class="form-row">
-            <ha-entity-picker .hass="${this._hass}" .value="${cfg.clear_weather_aqi_entity || ''}" .label="${this._t('clear_weather_aqi_entity')}" allow-custom-entity
+            <eac-entity .hass="${this._hass}" .value="${cfg.clear_weather_aqi_entity || ''}" .label="${this._t('clear_weather_aqi_entity')}" allow-custom-entity
               @value-changed="${(e) => this._fireConfig({ ...this._config, clear_weather_aqi_entity: e.detail.value || undefined })}"
-            ></ha-entity-picker>
+            ></eac-entity>
           </div>
           ` : ''}
         ` : ''}
@@ -8208,11 +8255,11 @@ class EasyAlertCardEditor extends LitElement {
             ></ha-checkbox>
           <span class="eac-ff-label">${this._t("use_ha_icon")}</span></div>
           ${cfg.clear_use_ha_icon ? html`
-            <ha-icon-picker
+            <eac-icon
               .label="${this._t("clear_icon_label")}"
               .value="${cfg.clear_icon || ""}"
               @value-changed="${(e) => this._fireConfig({ ...this._config, clear_icon: e.detail.value || undefined })}"
-            ></ha-icon-picker>
+            ></eac-icon>
             <div class="icon-color-row">
               <input
                 type="color"
@@ -8967,7 +9014,7 @@ class EasyAlertCardEditor extends LitElement {
 
       ${alerts.length === 0
         ? html`<div class="empty-alerts">${this._t("no_alerts")}</div>`
-        : alerts.map((alert, index) => this._renderAlertItem(alert, index))}
+        : (this.libraryMode === "alerts" ? this._libOrder(alerts) : alerts.map((_, i) => i)).map((index) => this._renderAlertItem(alerts[index], index))}
 
       ${this.libraryMode === "alerts" ? "" : html`<div class="test-mode-box${this._config.test_mode ? " test-mode-box--active" : ""}">
         <div class="test-mode-box-header">
@@ -9009,19 +9056,19 @@ class EasyAlertCardEditor extends LitElement {
 
     const total = (this._config.alerts || []).length;
     return html`
-      <div class="eac-row ${isEditing ? "is-open" : ""} ${alert.enabled === false ? "eac-row--off" : ""} ${this._dragOver === index ? "eac-row--drop" : ""}"
+      <div class="eac-row ${this.libraryMode === "alerts" ? "eac-row--lib" : ""} ${isEditing ? "is-open" : ""} ${alert.enabled === false ? "eac-row--off" : ""} ${this._dragOver === index ? "eac-row--drop" : ""}"
            @dragover="${(e) => { if (this._dragFrom == null) return; e.preventDefault(); if (this._dragOver !== index) { this._dragOver = index; this.requestUpdate(); } }}"
            @dragleave="${() => { if (this._dragOver === index) { this._dragOver = null; this.requestUpdate(); } }}"
            @drop="${(e) => { e.preventDefault(); const from = this._dragFrom; this._dragFrom = null; this._dragOver = null; if (from != null) this._moveAlert(from, index); }}">
       <div class="${`alert-item${isEditing ? " is-editing" : ""}`}"
            @click="${() => this._editAlert(index)}">
         <div class="alert-summary-text">
-          <div class="alert-entity-label">${this._modeIcon(mode)} ${alert.name || html`${this._t("alert_num")} ${index + 1}: ${entityLabel}`}</div>
+          <div class="alert-entity-label">${this._modeIcon(mode)} ${alert.name || html`${this._t("alert_num")} ${index + 1}: ${entityLabel}`}${this.libraryMode === "alerts" ? this._alertChips(alert) : ""}</div>
           ${alert.name ? html`<div class="alert-msg-label">${entityLabel}</div>` : (msgSnippet ? html`<div class="alert-msg-label">${msgSnippet}</div>` : "")}
-          ${this._alertChips(alert)}
+          ${this.libraryMode === "alerts" ? "" : this._alertChips(alert)}
         </div>
         <div class="alert-actions">
-          <span class="alert-icon-badge eac-theme-icon" title="${this._t("alert_theme")}">${icon}</span>
+          ${this.libraryMode === "alerts" ? "" : html`<span class="alert-icon-badge eac-theme-icon" title="${this._t("alert_theme")}">${icon}</span>`}
           ${this.libraryMode === "alerts" ? this._iconButton("mdi:play-outline", this._t("alert_preview_here"), () => this._previewLibAlert(alert)) : this._overlayButton(alert, index)}
           ${this._iconButton(alert.enabled === false ? "mdi:eye-off-outline" : "mdi:eye-outline",
             this._t(alert.enabled === false ? "alert_enable" : "alert_disable"),
@@ -9030,7 +9077,7 @@ class EasyAlertCardEditor extends LitElement {
           ${this._iconButton("mdi:content-copy", this._t("alert_duplicate"), () => this._duplicateAlert(index))}
           ${this._deleteButton(() => this._deleteAlert(index))}
         </div>
-        <div class="alert-move-col">
+        ${this.libraryMode === "alerts" ? "" : html`<div class="alert-move-col">
           <div class="eac-move-arrows">
             ${this._iconButton("mdi:chevron-up", this._t("move_up"), () => this._moveAlert(index, index - 1), index === 0)}
             ${this._iconButton("mdi:chevron-down", this._t("move_down"), () => this._moveAlert(index, index + 1), index === total - 1)}
@@ -9039,7 +9086,7 @@ class EasyAlertCardEditor extends LitElement {
             @click="${(e) => e.stopPropagation()}"
             @dragstart="${(e) => { this._dragFrom = index; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(index)); } catch (_) {} }}"
             @dragend="${() => { this._dragFrom = null; this._dragOver = null; this.requestUpdate(); }}"><ha-icon icon="mdi:drag-vertical"></ha-icon></span>
-        </div>
+        </div>`}
       </div>
       ${isEditing ? this._renderAlertEditPanel() : ""}
       </div>
@@ -9111,13 +9158,13 @@ class EasyAlertCardEditor extends LitElement {
 
                   ${mode === "entity" ? html`
                     <!-- ── MODALITÀ SINGOLA ENTITÀ ───────────────────────── -->
-                    <ha-entity-picker
+                    <eac-entity
                       .label="${this._t("alert_entity")}"
                       .hass="${this._hass}"
                       .value="${alert.entity || ""}"
                       allow-custom-entity
                       @value-changed="${(e) => this._alertEntityChanged(e.detail.value, index)}"
-                    ></ha-entity-picker>
+                    ></eac-entity>
                     <div>
                       <eac-input
                         .label="${this._t("alert_attribute")}"
@@ -9266,13 +9313,13 @@ class EasyAlertCardEditor extends LitElement {
 
                 <!-- Secondary entity — live value shown on card below message -->
                 <div>
-                  <ha-entity-picker
+                  <eac-entity
                     .label="${this._t("secondary_entity")}"
                     .hass="${this._hass}"
                     .value="${alert.secondary_entity || ""}"
                     allow-custom-entity
                     @value-changed="${(e) => this._updateAlert(index, { secondary_entity: e.detail.value || undefined })}"
-                  ></ha-entity-picker>
+                  ></eac-entity>
                   <div class="helper-text">${this._t("secondary_entity_help")}</div>
                 </div>
                 ${alert.secondary_entity ? html`
@@ -9629,24 +9676,24 @@ class EasyAlertCardEditor extends LitElement {
                 </div>`}
                 ${alert.tts || this.libraryMode === "alerts" ? html`
                   ${this.libraryMode === "alerts" ? "" : html`<div class="form-row">
-                    <ha-entity-picker
+                    <eac-entity
                       .hass="${this._hass}"
                       .value="${alert.tts_entity || ''}"
                       .includeDomains="${['media_player']}"
                       .label="${this._t('alert_tts_entity')}"
                       allow-custom-entity
                       @value-changed="${(e) => this._updateAlert(index, { tts_entity: e.detail.value || undefined })}"
-                    ></ha-entity-picker>
+                    ></eac-entity>
                   </div>
                   <div class="form-row">
-                    <ha-entity-picker
+                    <eac-entity
                       .hass="${this._hass}"
                       .value="${alert.tts_engine || ''}"
                       .includeDomains="${['tts']}"
                       .label="${this._t('alert_tts_engine')}"
                       allow-custom-entity
                       @value-changed="${(e) => this._updateAlert(index, { tts_engine: e.detail.value || undefined })}"
-                    ></ha-entity-picker>
+                    ></eac-entity>
                   </div>
                   <div class="form-row">
                     <div class="native-select-wrap">
@@ -9748,14 +9795,14 @@ class EasyAlertCardEditor extends LitElement {
                 ${alert.theme !== 'music' ? html`
                 <div class="section-divider" data-sec="camera">${alert.camera_live ? "📹" : "📷"} ${this._t("alert_camera_entity")}</div>
                 <div class="form-row">
-                  <ha-entity-picker
+                  <eac-entity
                     .hass="${this._hass}"
                     .value="${alert.camera_entity || ''}"
                     .includeDomains="${['camera']}"
                     .label="${this._t('alert_camera_entity')}"
                     allow-custom-entity
                     @value-changed="${(e) => this._updateAlert(index, { camera_entity: e.detail.value || undefined })}"
-                  ></ha-entity-picker>
+                  ></eac-entity>
                   <div class="helper-text">${this._t("alert_camera_entity_help")}</div>
                 </div>
                 ${alert.camera_entity ? html`
@@ -9794,14 +9841,14 @@ class EasyAlertCardEditor extends LitElement {
                 <!-- ── AUTOMATION ───────────────────────────────────────── -->
                 <div class="section-divider" data-sec="automation">🔗 ${this._t("section_automation")}</div>
                 <div class="form-row">
-                  <ha-entity-picker
+                  <eac-entity
                     .hass="${this._hass}"
                     .value="${alert.active_state_entity || ''}"
                     .includeDomains="${['input_boolean']}"
                     .label="${this._t('active_state_entity')}"
                     allow-custom-entity
                     @value-changed="${(e) => this._updateAlert(index, { active_state_entity: e.detail.value || undefined })}"
-                  ></ha-entity-picker>
+                  ></eac-entity>
                   <div class="helper-text">${this._t("active_state_entity_help")}</div>
                   <div class="helper-text" style="color:var(--warning-color,#f4a835);margin-top:4px">${this._t("active_state_entity_warning")}</div>
                 </div>
@@ -10247,12 +10294,28 @@ class EasyAlertCardEditor extends LitElement {
   }
 
   /** Small chips on an alert row for options that change how it behaves. */
+  /** The Alerts tab's order: by priority (critical first), then by name; as cards and banners show them. */
+  _libOrder(alerts) {
+    const rank = { critical: 4, warning: 3, info: 2, low: 1 };
+    return alerts.map((_, i) => i).sort((x, y) => (rank[String(alerts[y]?.priority || "info").toLowerCase()] || 2) - (rank[String(alerts[x]?.priority || "info").toLowerCase()] || 2)
+      || String(alerts[x]?.name || alerts[x]?.message || "").localeCompare(String(alerts[y]?.name || alerts[y]?.message || "")));
+  }
+
   _alertChips(alert) {
     const chips = [];
     const pr = typeof alert.priority === "string" ? alert.priority.toLowerCase() : "";
     if (["critical", "warning", "info", "low"].includes(pr) || this.libraryMode === "alerts") {
       const v = pr || "info", ic = { critical: "🔴", warning: "🟠", info: "🔵", low: "⚪" }[v] || "🔵";
       chips.push(`${ic} ${this._t(`priority_${v}`)}`);
+    }
+    if (this.libraryMode === "alerts") {
+      const sh = globalThis.__easyAlertShared, pre = sh?.presetStyles?.() || [];
+      const st = alert.style ? sh?.style?.(alert.style) : null;
+      const p = pre.find((x) => x.id === (st?.look || alert.style));
+      chips.push(`🎨 ${alert.style ? (sh?.styles?.().includes(alert.style) ? alert.style : p?.name || alert.style) : this._t("style_default")}${p ? ` · ${p.kind}` : ""}`);
+      if (alert.popup) chips.push(`🪟 ${alert.popup}`);
+      else if (alert.overlay === false) chips.push(`🚫 ${this._t("show_as_none")}`);
+      if ((alert.groups || []).length) chips.push(`🏷️ ${alert.groups.join(", ")}`);
     }
     if (alert.group) chips.push(`🗂️ ${this._t("alert_chip_group")}`);
     if (alert.persistent) chips.push(`📌 ${this._t("alert_chip_persistent")}`);
@@ -10884,13 +10947,13 @@ class EasyAlertCardEditor extends LitElement {
         </div>
         ${r.enabled === false ? html`<div class="helper-text">${this._t("rule_off_note")}</div>` : ""}
         ${r.field === "other_entity" ? html`
-          <ha-entity-picker
+          <eac-entity
             .hass="${this._hass}"
             .value="${r.entity && r.entity !== "{entity}" ? r.entity : ""}"
             .label="${this._t("ruleset_other_entity")}"
             allow-custom-entity
             @value-changed="${(e) => this._rsRuleChanged(si, gi, ri, { entity: e.detail.value || undefined })}"
-          ></ha-entity-picker>` : ""}
+          ></eac-entity>` : ""}
         ${r.field === "attribute" || r.field === "other_entity" ? html`
           <eac-input
             .label="${this._t(r.field === "other_entity" ? "ruleset_attribute_optional" : "ruleset_attribute_path")}"
@@ -11616,6 +11679,25 @@ class EasyAlertCardEditor extends LitElement {
   }
 
   /** Converts our action config format to ha-service-control value format */
+  /** An action to call: which one (searchable), an entity to act on, and its data (YAML). Compact controls. */
+  _serviceFields(cfg, onChange) {
+    const cur = this._toServiceControlValue(cfg);
+    const svcs = [];
+    for (const [d, list] of Object.entries(this._hass?.services || {})) for (const [n, def] of Object.entries(list || {}))
+      svcs.push({ value: `${d}.${n}`, label: def?.name || n.replace(/_/g, " "), hint: `${d}.${n}`, group: d });
+    svcs.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
+    const send = (ch) => onChange({ action: cur.action, target: cur.target, data: cur.data, ...ch });
+    const ent = Array.isArray(cur.target?.entity_id) ? cur.target.entity_id[0] : (cur.target?.entity_id || "");
+    return html`
+      <eac-picker .label="${this._t("action_service")}" .options="${svcs}" .value="${cur.action}" .placeholder="${this._t("action_service_search")}"
+        @value-changed="${(e) => { e.stopPropagation(); send({ action: e.detail.value }); }}"></eac-picker>
+      <eac-entity .hass="${this._hass}" .label="${this._t("action_target")}" .value="${ent}" allow-custom-entity
+        @value-changed="${(e) => { e.stopPropagation(); const v = e.detail.value; send({ target: v ? { ...(cur.target || {}), entity_id: v } : (() => { const t = { ...(cur.target || {}) }; delete t.entity_id; return t; })() }); }}"></eac-entity>
+      <div class="native-select-label" style="margin-top:6px">${this._t("action_data")}</div>
+      <ha-yaml-editor .hass="${this._hass}" .defaultValue="${cur.data || {}}"
+        @value-changed="${(e) => { e.stopPropagation(); if (e.detail?.isValid === false) return; send({ data: e.detail.value || {} }); }}"></ha-yaml-editor>`;
+  }
+
   _toServiceControlValue(cfg) {
     return {
       action: cfg.service || "",
@@ -11674,12 +11756,7 @@ class EasyAlertCardEditor extends LitElement {
         </select>
       </div>
       ${type === "call-service" ? html`
-        <ha-service-control
-          .hass="${this._hass}"
-          .value="${this._toServiceControlValue(cfg)}"
-          .showAdvanced="${true}"
-          @value-changed="${(e) => { e.stopPropagation(); this._onServiceControlChanged(index, key, e.detail.value); }}"
-        ></ha-service-control>
+        ${this._serviceFields(cfg, (v) => this._onServiceControlChanged(index, key, v))}
       ` : ""}
       ${type === "navigate" ? html`
         <eac-input
@@ -11689,13 +11766,13 @@ class EasyAlertCardEditor extends LitElement {
         ></eac-input>
       ` : ""}
       ${type === "more-info" ? html`
-        <ha-entity-picker
+        <eac-entity
           .label="${this._t("action_target")}"
           .hass="${this._hass}"
           .value="${cfg.entity_id || ""}"
           allow-custom-entity
           @value-changed="${(e) => this._setActionConfig(index, key, "entity_id", e.detail.value || "")}"
-        ></ha-entity-picker>
+        ></eac-entity>
       ` : ""}
       ${type === "url" ? html`
         <eac-input
@@ -11791,12 +11868,7 @@ class EasyAlertCardEditor extends LitElement {
         </select>
       </div>
       ${type === "call-service" ? html`
-        <ha-service-control
-          .hass="${this._hass}"
-          .value="${this._toServiceControlValue(cfg)}"
-          .showAdvanced="${true}"
-          @value-changed="${(e) => { e.stopPropagation(); this._onClearServiceControlChanged(configKey, e.detail.value); }}"
-        ></ha-service-control>
+        ${this._serviceFields(cfg, (v) => this._onClearServiceControlChanged(configKey, v))}
       ` : ""}
       ${type === "navigate" ? html`
         <eac-input
@@ -11806,13 +11878,13 @@ class EasyAlertCardEditor extends LitElement {
         ></eac-input>
       ` : ""}
       ${type === "more-info" ? html`
-        <ha-entity-picker
+        <eac-entity
           .label="${this._t("action_target")}"
           .hass="${this._hass}"
           .value="${cfg.entity_id || ""}"
           allow-custom-entity
           @value-changed="${(e) => this._setCardActionConfig(configKey, "entity_id", e.detail.value || "")}"
-        ></ha-entity-picker>
+        ></eac-entity>
       ` : ""}
       ${type === "url" ? html`
         <eac-input
@@ -12905,6 +12977,13 @@ class EasyAlertCardEditor extends LitElement {
       .eac-pick-opt b { font-weight: 500; } .eac-pick-opt small { opacity: .6; white-space: nowrap; }
       .eac-pick-opt:hover, .eac-pick-opt.on { background: color-mix(in srgb, var(--primary-color, #03a9f4) 14%, transparent); }
       .eac-pick-none { padding: 8px 10px; opacity: .6; }
+      eac-entity, eac-icon { display: flex; flex-direction: column; gap: 3px; margin: 6px 0 2px; width: 100%; }
+      .eac-icon-row { display: flex; align-items: center; gap: 8px; }
+      /* the Alerts tab's rows: chips beside the name, bigger and wider-spaced buttons */
+      .eac-row--lib .alert-entity-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+      .eac-row--lib .alert-entity-label .rs-chips { display: inline-flex; margin: 0; }
+      .eac-row--lib .alert-actions { gap: 12px; align-items: center; }
+      .eac-row--lib .eac-act ha-icon { --mdc-icon-size: 24px; } .eac-icon-pv { --mdc-icon-size: 22px; flex: none; }
       .native-select:focus {
         outline: none;
         border-color: var(--primary-color, #03a9f4);

@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.12.95
+// Version: v2026.12.12.96
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.12.95";
+const CARD_VERSION = "2026.12.12.96";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -4007,7 +4007,12 @@ const _ATC_OVERLAY = (() => {
     const lib = _eapLib || {};
     const by = new Map((lib.alerts || []).map((a) => [a.id, a]));
     const themes = { ...(lib.themes || {}) };
-    const alerts = ids.map((i) => by.get(i)).filter(Boolean).map((a) => _libAlert(a, themes));
+    // by priority (critical first), then by name: the Alerts tab's order (a card's own list order no longer applies)
+    const rank = { critical: 4, warning: 3, info: 2, low: 1 };
+    const alerts = ids.map((i) => by.get(i)).filter(Boolean)
+      .sort((x, y) => (rank[String(y.priority || "info").toLowerCase()] || 2) - (rank[String(x.priority || "info").toLowerCase()] || 2)
+        || String(x.name || x.message || "").localeCompare(String(y.name || y.message || "")))
+      .map((a) => _libAlert(a, themes));
     if (card?.clear_style && _styleGet(card.clear_style)) { themes[card.clear_style] = _styleTheme(_styleGet(card.clear_style)); }
     return { ...(card || {}), alerts, rule_sets: lib.rule_sets || [], custom_themes: themes };
   }

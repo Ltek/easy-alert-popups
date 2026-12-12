@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.12.33
+
+- **Every box is compact now:** the entity pickers (an alert's entity, second line, camera, rule sets, actions, all clear weather), the icon pickers and the tap-action picker use the small search boxes too. A tap action that calls an action has a searchable Action, an optional Entity, and its data as YAML.
+- **Alerts tab rows:** the priority, style (with Modern or Classic), Show as and groups chips sit beside the name; the buttons are bigger and further apart. The style's icon on each row is gone (it looked like a status light).
+- **No more ordering:** alerts are listed, and shown in cards and banner stacks, by priority (critical first), then by name. The ▲▼ arrows and drag handles are gone from the Alerts tab. Cards with their own alerts keep their order.
+
 ## v2026.12.12.32
 
 - **Alert editor, reorganised:** Name, **Priority** and Groups at the top; then **Triggers** (what to watch: entity or rule set, its condition, on change, delay), **Appearance** (Show as, Style, the message and second line, the line under it, custom card), **Time on screen** (sticky, auto-hide, snooze), Summary slide, and **Sound, speech and push** in one section. Each collapsed row shows a **priority chip**.
