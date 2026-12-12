@@ -210,18 +210,20 @@ class Matcher:
             a = self.hub.alerts.get(aid)
             if not isinstance(a, dict) or ids is None:
                 continue
+            unknown = aid in self.results and self.results[aid] is None
             for eid in ids:
                 kk = self.key({**a, "entity": eid}, eid)
                 live.add(kk)
-                if eid in (self.results.get(aid) or []):
-                    continue
-                one = {**a, "entity": eid}
                 es = w.states.get(eid) or (w.notifications or {}).get(eid)
-                at = getattr(es, "attributes", {}) or {}
                 st = engine.cond_value(es, a.get("attribute")) if es is not None and a.get("attribute") else (es.state if es is not None else None)
+                # when it started: also for one already on when Home Assistant started (screens show each start once)
                 if kk not in trig:
                     trig[kk] = {"state": es.state if es is not None else "", "attribute_state": st if a.get("attribute") else None,
                                 "ts": int(w.now.timestamp() * 1000)}
+                if unknown or eid in (self.results.get(aid) or []):
+                    continue
+                one = {**a, "entity": eid}
+                at = getattr(es, "attributes", {}) or {}
                 sec = None, None
                 if a.get("secondary_entity") and (ses := w.states.get(a["secondary_entity"])):
                     sec = (ses.attributes.get("friendly_name") or a["secondary_entity"],
@@ -257,6 +259,8 @@ class Matcher:
             a = self.hub.alerts.get(aid)
             if not isinstance(a, dict) or a.get("enabled") is False or not any(self.hub.outputs(aid)):
                 continue  # a target speaks and pushes every alert in it: none with speakers or phones, nothing
+            if aid in self.results and self.results[aid] is None:
+                continue  # the last check couldn't tell (an error): what's on now isn't new, so nothing repeats
             old = self.results.get(aid)
             for eid in ids:
                 if eid in (old or []):

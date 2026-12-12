@@ -259,6 +259,22 @@ D = [
     ("Style", "Void", "circle-slice-8", DPURPLE, "orbit", "Void", "Signal lost", None),
     ("Style", "Minimal", "circle-small", GREY, "motion", "Minimal", "Quiet", None),
     ("Power and devices", "Music", "music", PURPLE, "equalizer", "Music playing", "Living room · Jazz", None),
+    # ── the rest of the classic looks, by the same name (2026.12.12.35) ──
+    ("Security", "Door", "door-open", ORANGE, "door", "Front door is open", "Open for 2 min", None),
+    ("Security", "Radar", "radar", LGREEN, "radar", "Movement on the radar", "Driveway", None),
+    ("Security", "Leak", "water-alert-outline", LBLUE, "drip", "Leak detected", "Bathroom", None),
+    ("Security", "Flood", "home-flood", BLUE, "flood", "Flooding", "Basement", ("fill", 40)),
+    ("Security", "Water", "water", CYAN, "ink-drop", "Water detected", "Under the dishwasher", None),
+    ("Security", "Shield", "shield-check", GREEN, "shield", "Protected", "Alarm armed", None),
+    ("Alerts", "Info", "information", LBLUE, "motion", "For your information", "Bins go out tonight", None),
+    ("Alerts", "Tips", "lightbulb-on-outline", AMBER, "lamp-sweep", "Tip", "Lower the heating at night", None),
+    ("Alerts", "Confetti", "party-popper", PURPLE, "rgb-wave", "Congratulations!", "Goal reached", None),
+    ("Power and devices", "Power", "power", GREEN, "power-pulse", "Power is on", "Workshop", None),
+    ("Power and devices", "Light", "lightbulb-on", YELLOW, "lamp", "Light left on", "Garage", None),
+    ("Power and devices", "Volt", "lightning-bolt-circle", YELLOW, "buzz", "Power surge", "Mains", None),
+    ("Power and devices", "Battery (3D)", "battery-30", AMBER, "charge", "Battery at 30 %", "Smoke alarm", ("fill", 30)),
+    ("Weather", "Cloud", "cloud", LBLUE, "breeze", "Overcast", "All day", None),
+    ("Levels", "Temperature", "thermometer-alert", ORANGE, "heat", "Temperature alert", "Freezer", None),
     ("Style", "Ticker", "newspaper-variant-outline", BLUE, "scanline", "Ticker", "Latest news", None),
 ]
 
@@ -569,11 +585,11 @@ PRIO = {"Window": "warning", "Window (tilt)": "warning", "Window (slide)": "warn
         "Intruder": "critical", "Emergency": "critical", "Warning": "warning", "Caution": "warning", "Nuclear": "critical",
         "Toxic": "critical", "Battery low": "warning", "Voltage": "warning", "Lightning": "warning", "Storm": "warning",
         "Wind": "warning", "Frost": "info", "Heartbeat": "warning", "Success": "info", "Check": "info", "Celebration": "info",
-        "Countdown": "info", "Hourglass": "info", "Timer (pulse)": "warning", "Timer (ring)": "info", "Plant": "info", "Glass": "info", "Void": "critical"}
+        "Countdown": "info", "Hourglass": "info", "Timer (pulse)": "warning", "Timer (ring)": "info", "Plant": "info", "Door": "warning", "Radar": "warning", "Leak": "critical", "Flood": "critical", "Water": "critical", "Volt": "warning", "Battery (3D)": "warning", "Temperature": "warning", "Glass": "info", "Void": "critical"}
 
 
 def prio_for(fam: str, r: str, extra, name: str = "") -> str:
-    if name in PRIO and fam not in ("Levels",):
+    if name in PRIO and (fam != "Levels" or not extra):
         return PRIO[name]
     if r in ("ring", "siren", "siren-ring", "drip", "flood"):
         return "critical"

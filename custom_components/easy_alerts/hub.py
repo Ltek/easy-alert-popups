@@ -160,8 +160,17 @@ class Hub:
                     if str(i) in profiles and str(i) not in seen:
                         out += [str(i), *incs(str(i), seen | {n, str(i)})]
                 return list(dict.fromkeys(out))
-            for k, pr in profiles.items():
-                self.import_profile(k, pr, [i for i in incs(k, {k}) if i != k])
+            order: list[str] = []  # included profiles first: a target lists the alerts of those it includes
+            def visit(n: str, seen: set[str]) -> None:
+                for i in incs(n, {n}):
+                    if i not in order and i not in seen:
+                        visit(i, seen | {n})
+                if n not in order:
+                    order.append(n)
+            for k in profiles:
+                visit(k, set())
+            for k in order:
+                self.import_profile(k, profiles[k], [i for i in incs(k, {k}) if i != k])
             self.legacy_profiles = profiles
             self._save(1)
         # Custom themes and banner styles become styles (one look per alert, in the card and as a banner), once
@@ -175,6 +184,8 @@ class Hub:
             self._migrate_v30(users)
         if not data.get("v31"):  # a target speaks and pushes every alert in it: the alerts' on / off switches go
             self._migrate_v31()
+        if not data.get("v34"):  # imported alerts were put in a group named after their target: picked directly now
+            self._migrate_v34()
         sy = data.get("sync") or {}
         self.sync = {"snooze": {k: v for k, v in (sy.get("snooze") or {}).items() if float(v) > now * 1000},
                      "dismiss": dict(sy.get("dismiss") or {}),
@@ -188,7 +199,7 @@ class Hub:
                 lambda: {"devices": self.devices, "shapes": self.shapes, "snoozed": self.snoozed, "named": self.named,
                          "sync": self.sync, "settings": self.settings, "activity": list(self.activity),
                          "alerts": self.alerts, "targets": self.targets, "legacy_profiles": self.legacy_profiles,
-                         "styles": self.styles, "styles_moved": True, "v30": True, "v31": True,
+                         "styles": self.styles, "styles_moved": True, "v30": True, "v31": True, "v34": True,
                          "banners": self.banners, "banners_moved": True,
                          "acks": self.acks, "rule_sets": self.rule_sets, "themes": self.themes,
                          "history": self.history, "latched": self.latched,
@@ -645,6 +656,29 @@ class Hub:
         if had or notes:
             self._save(1)
 
+    def _migrate_v34(self) -> None:
+        """Until 2026.12.12.34 importing a card or a profile put its alerts in a group with its target's name, so
+        groups looked like targets. Those groups go: each target that took one lists its alerts itself."""
+        names = set(self.targets) | set(self.legacy_profiles)
+        gs = {g for a in self.alerts.values() for g in a.get("groups") or [] if g in names}
+        if not gs:
+            return
+        for tn, t in self.targets.items():
+            mine = [g for g in t.get("groups") or [] if g in gs]
+            if not mine:
+                continue
+            took = [aid for aid, a in self.alerts.items() if any(g in (a.get("groups") or []) for g in mine)]
+            t["groups"] = [g for g in t["groups"] if g not in gs]
+            t["alerts"] = list(dict.fromkeys([*(t.get("alerts") or []), *took]))
+            self.log(kind="migration", title=f"target {tn}: its alerts are listed in it now, not in the group(s) "
+                     f"{', '.join(mine)} named after targets")
+        for a in self.alerts.values():
+            if a.get("groups"):
+                a["groups"] = [g for g in a["groups"] if g not in gs]
+                if not a["groups"]:
+                    a.pop("groups")
+        self._save(1)
+
     def outputs(self, aid: str) -> tuple[list[dict[str, Any]], list[str]]:
         """Where an alert speaks and pushes: the speakers and phones of every target it is in, each once."""
         spk: list[dict[str, Any]] = []
@@ -719,13 +753,14 @@ class Hub:
 
     def import_profile(self, name: str, conf: dict[str, Any], includes: list[str] | None = None) -> str:
         """An Easy Alert Card's settings (a profile, or a card imported from a dashboard) → its alerts into the
-        library (group = name) and a target named after it, whose card ID is the name, so `profile: <name>` and
+        library and a target named after it (listing them), whose card ID is the name, so `profile: <name>` and
         `target: <name>` cards show it. Its banner, voice and push defaults move onto its alerts. The target's name."""
         conf = {k: v for k, v in conf.items() if k not in ("type", "profile", "target")}
         themes0, banners0, alerts0 = set(self.themes), set(self.banners), set(self.alerts)
         conf = self._look_to_library(name, self._to_libraries(name, conf, "rename"))
         so = _show_on_from(conf)
         ob = conf.get("overlay_banner")
+        took: list[str] = []
         for a in conf.get("alerts") or []:
             if not isinstance(a, dict):
                 continue
@@ -742,7 +777,7 @@ class Hub:
                 a.pop("tts", None)
             if conf.get("push_notify_enabled") is False:
                 a.pop("push_notify", None)
-            self._add_alert(a, name, own)
+            took.append(self._add_alert(a, None, own))
         st = self.settings
         if conf.get("notifications_retention"):
             st["notifications_retention"] = max(float(st.get("notifications_retention") or 0), float(conf["notifications_retention"]))
@@ -754,7 +789,10 @@ class Hub:
             tname, n = f"{name}-{n}", n + 1
         self.targets[tname] = self._clean_target({
             "everyone": so["screens"] == "all", "users": so.get("users") or [], "devices": so.get("devices") or [],
-            "cards": [name], "groups": [name, *(includes or [])], "banners": so["screens"] != "none",
+            "cards": [name], "groups": [],
+            "alerts": list(dict.fromkeys([*took, *(aid for inc in includes or [] if inc in self.targets
+                                                   for aid in self.target_ids(self.targets[inc]))])),
+            "banners": so["screens"] != "none",
             "card": {k: v for k, v in conf.items() if k not in CARD_NOT_KEPT}})
         if self.styles_on:  # after styles came in: what this brought becomes styles too
             self._to_styles(set(self.themes) - themes0, set(self.banners) - banners0, set(self.alerts) - alerts0)

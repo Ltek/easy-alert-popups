@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.12.97
+// Version: v2026.12.12.98
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.12.97";
+const CARD_VERSION = "2026.12.12.98";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -9171,10 +9171,10 @@ class EasyAlertCardEditor extends LitElement {
                 ${(() => {
                   const mode = this._getAlertMode(index, alert);
                   return html`
-                  <div class="alert-mode-banner">
-                    <span class="alert-mode-banner-title">${mode === "rs_notify" ? html`${this._kindIcon(true)} ` : ""}${this._t({ entity: "mode_entity", filter: "mode_filter", rs_entity: "mode_rs_entity", rs_notify: "mode_rs_notify" }[mode])}</span>
-                    <span class="helper-text">${this._t({ entity: "mode_entity_help", filter: "mode_filter_help", rs_entity: "mode_rs_entity_help", rs_notify: "mode_rs_notify_help" }[mode])}</span>
-                  </div>
+                  ${mode === "filter" ? html`<div class="alert-mode-banner">
+                    <span class="alert-mode-banner-title">${this._t("mode_filter")}</span>
+                    <span class="helper-text">${this._t("mode_filter_help")}</span>
+                  </div>` : ""}
 
                   ${mode === "entity" ? html`
                     <!-- ── MODALITÀ SINGOLA ENTITÀ ───────────────────────── -->

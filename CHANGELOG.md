@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.12.35
+
+- **Fixed: banners repeating.** A screen showed an alert's banner again every time the page reloaded, the tablet woke or reconnected, or the alert library changed, while the alert was still on. Now each device shows a banner once each time the alert starts (Home Assistant records when it started), and again only when it clears and starts again. Also fixed: after a failed check, Home Assistant re-sent every alert that was on to the speakers and phones; an old card's saved alerts (from before Targets) showed a second banner next to Home Assistant's for the same entity.
+- **Export alerts:** the Alerts tab has **Export this alert** (the one open) and **Export all**. Each downloads a JSON file, also copied, with the alerts, the styles, rule sets and targets they use, and the latest Activity entries.
+- **Triggers:** a rule-set alert no longer repeats "Entity rule set" as a heading with a description above the picker.
+- **Groups named after targets are gone.** Importing cards or profiles put each target's alerts in a group with the target's name, so groups looked like targets. Each target now lists those alerts itself, and those groups were removed (the Activity tab lists each target changed). Groups you made yourself stay. New imports work the same way.
+- **Every classic style has a modern one:** added Door, Radar, Leak, Flood, Water, Shield, Info, Tips, Confetti, Power, Light, Volt, Battery (3D), Cloud and Temperature, by the classic names (146 modern designs in all).
+
 ## v2026.12.12.34
 
 - **A modern style for every classic one:** 53 new animated designs, so Window, Fire, Smoke, Intruder, Emergency, Warning, Caution, Nuclear, Toxic, Notification, Tip, Success, Check, Celebration, Update, Presence, Heartbeat, Battery, Voltage, Satellite, Plant, Lightning, Storm, Wind, Cloudy, Frost, Sunrise, Music, the four timers and the pure looks (Neon, Glass, Matrix, Retro, Cyberpunk, Vapor, Lava, Aurora, Hologram, Portal, Nebula, Prism, Arcade, Diamond, Quantum, Void, Minimal, Ticker) all have a Modern version. Windows get three: Window (the pane swings open, in the classic window's light blue), Window (tilt) and Window (slide). New families: Alerts, People, Weather, Timers and Style. Styles you already have keep their look.

@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.12.34
+// Version: v2026.12.12.35
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -582,6 +582,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
       <div class="toolbar">
         <div class="muted grow">Every alert: what to watch, what it says, and how it shows (Show as). <b>Groups</b> label them, so a
           target can take many at once. Who sees them is set on the <a href="#" data-act="tab" data-v="targets">Targets</a> tab.</div>
+        <button class="btn" data-act="alerts-export" data-v="one" title="Downloads the alert you have open, with its style, rule set and targets (to share or keep)">Export this alert</button>
+        <button class="btn" data-act="alerts-export" data-v="all" title="Downloads every alert, with the styles, rule sets and targets they use">Export all</button>
         <button class="btn ${saved ? "saved" : "accent"}" data-act="alerts-save" id="asavebtn" ${ae ? "" : "disabled"}>${saved ? "Saved" : "Save"}</button>
       </div>
       ${(st.groups || []).length ? `<div class="libuse">${st.groups.map((g) => `<span class="chip">${esc(g)} <span class="muted">· ${(st.alerts || []).filter((a) => (a.groups || []).includes(g)).length}</span></span>`).join("")}</div>` : ""}
@@ -673,6 +675,37 @@ class EasyAlertPopupsPanel extends HTMLElement {
       ae.pv.hass = this._hass;
     } catch (_) {}
     if (ae.pv.parentNode !== host) host.replaceChildren(ae.pv);
+  }
+
+  /** Alerts as a JSON file (the one open, or all; unsaved changes included), with the styles, rule sets and targets
+   *  they use, so they can be shared or looked at. Copied to the clipboard too. */
+  _exportAlerts(one) {
+    const st = this._state, ae = this._ae;
+    const all = ae?.config?.alerts || st.alerts || [];
+    const idx = ae?.el?._editingIndex;
+    const alerts = one ? (idx >= 0 && all[idx] ? [all[idx]] : []) : all;
+    if (!alerts.length) { this._toast(one ? "Open an alert first (or use Export all)." : "No alerts yet.", true); return; }
+    const ids = new Set(alerts.map((a) => a.id).filter(Boolean));
+    const styles = {}, rule_sets = [], targets = {};
+    for (const a of alerts) if (a.style && st.styles?.[a.style]) styles[a.style] = st.styles[a.style];
+    const rsIds = new Set(alerts.map((a) => (typeof a.rule_set === "string" ? a.rule_set : null)).filter(Boolean));
+    for (const r of (ae?.config?.rule_sets || st.rule_sets || [])) if (rsIds.has(String(r.id))) rule_sets.push(r);
+    for (const [n, t] of Object.entries(st.targets || {})) {
+      const has = (t.ids || []).filter((i) => ids.has(i));
+      if (has.length) { const { ids: _i, ...rest } = t; targets[n] = { ...rest, its_alerts: has }; }
+    }
+    // the latest Activity entries too: what was sent and when helps when something repeats
+    const out = { easy_alerts_export: 1, version: st.version || "", exported: new Date().toISOString(), alerts, styles, rule_sets, targets,
+      activity: (st.activity || []).slice(0, 50) };
+    const text = JSON.stringify(out, null, 2);
+    const name = one ? `easy-alert-${String(alerts[0].id || alerts[0].name || "alert").replace(/[^a-z0-9_-]+/gi, "-")}.json` : "easy-alerts.json";
+    try {
+      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      const link = document.createElement("a"); link.href = url; link.download = name;
+      document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (_) {}
+    navigator.clipboard?.writeText(text).then(() => this._toast(`Exported ${alerts.length} alert(s) to ${name}, and copied.`),
+      () => this._toast(`Exported ${alerts.length} alert(s) to ${name}.`));
   }
 
   async _saveAlerts() {
@@ -872,7 +905,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       return `
         <div class="toolbar"><button class="btn" data-act="imp-close">${ICON.back} Targets</button></div>
         <h3>Imported</h3>
-        <div>${d.cards} card(s) now show ${d.targets.length} target(s): <b>${d.targets.map(esc).join(", ")}</b>, on ${d.dashboards.map(esc).join(", ")}. Their alerts are on the Alerts tab, each in a group with the target's name.</div>
+        <div>${d.cards} card(s) now show ${d.targets.length} target(s): <b>${d.targets.map(esc).join(", ")}</b>, on ${d.dashboards.map(esc).join(", ")}. Their alerts are on the Alerts tab, each target listing its own.</div>
         <div class="muted">The dashboards as they were are saved in <code>${esc(d.backup_path)}</code> in your configuration folder.
           Reload your screens (a wall tablet too) to see the change.</div>
         <div style="margin-top:12px"><button class="btn" data-act="imp-restore" data-v="${esc(d.backup)}">Undo: put the dashboards back</button></div>`;
@@ -898,7 +931,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       </div>
       <h3>Import from dashboards</h3>
       <div class="muted">A dry run: nothing has changed yet. Each card below has its own alerts. Importing puts them on the
-        Alerts tab (in a group with the target's name), makes a target with that name, and leaves the card with just
+        Alerts tab, makes a target with that name listing them, and leaves the card with just
         <code>target: &lt;name&gt;</code>, in the same place on its dashboard. Cards with the same settings get the same name,
         so they share one target. Every dashboard that changes is backed up first, and you can put it back afterwards.</div>
       ${cards.length ? `<div class="list" style="margin-top:12px">${cards.map(row).join("")}</div>
@@ -1315,6 +1348,7 @@ data:
     if (act === "ban-copy") { try { await navigator.clipboard.writeText(this._bannerYaml()); this._toast("Copied."); } catch (_) { this._toast("Couldn't copy: select the text instead.", true); } return; }
     if (act === "lib-save") { await this._saveLibrary(); return; }
     if (act === "alerts-save") { await this._saveAlerts(); this._render(); return; }
+    if (act === "alerts-export") { this._exportAlerts(v === "one"); return; }
     if (act === "tgt-new") { this._openTarget("", null); return; }
     if (act === "imp-scan") { this._importScan(); return; }
     if (act === "imp-close") { this._imp = null; this._render(); return; }

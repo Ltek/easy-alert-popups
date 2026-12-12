@@ -686,8 +686,9 @@ async def test_import_from_dashboards(hass: HomeAssistant, hass_ws_client, hass_
     assert sorted(res["targets"]) == sorted({w1["name"], "locks"}) and res["cards"] == 3
     hub = hass.data[DOMAIN]
     t = hub.targets[w1["name"]]
-    assert t["cards"] == [w1["name"]] and t["groups"] == [w1["name"]] and not t["everyone"] and t["card"] == {}, "layout stays on the card"
-    assert [a for a in hub.alerts.values() if w1["name"] in a["groups"]] == [{**card["alerts"][0], "groups": [w1["name"]]}]
+    assert t["cards"] == [w1["name"]] and t["groups"] == [] and not t["everyone"] and t["card"] == {}, "layout stays on the card"
+    assert [hub.alerts[i] for i in t["alerts"]] == [card["alerts"][0]], "the target lists its alerts (no group named after it)"
+    assert not any(a.get("groups") for a in hub.alerts.values())
     new_wall = (await ws(type="lovelace/config", url_path="dash-wall"))["result"]
     sec = new_wall["views"][0]["sections"][0]["cards"]
     assert sec[1] == {"type": "custom:easy-alert-card", "target": w1["name"], "grid_options": {"columns": 6}}
@@ -742,8 +743,8 @@ async def test_banner_library(hass: HomeAssistant, hass_ws_client, hass_storage)
 
 
 async def test_profiles_become_alerts_and_targets(hass: HomeAssistant, hass_ws_client, hass_storage) -> None:
-    """Profiles (before 2026.12.11) become alerts (group = the profile) and targets (card ID = the profile, Shows on →
-    who, includes → groups, card settings kept), once. Their banner look goes to the library and onto their alerts,
+    """Profiles (before 2026.12.11) become alerts and targets listing them (card ID = the profile, Shows on → who,
+    includes → their alerts, card settings kept), once. Their banner look goes to the library and onto their alerts,
     with their voice and push defaults; history, latches and snapshots are kept; the profiles are kept unused."""
     leak = {"entity": "binary_sensor.leak", "state": "on", "message": "Leak", "tts": True}
     door = {"entity": "binary_sensor.door", "state": "on", "message": "Door", "push_notify": True}
@@ -761,15 +762,16 @@ async def test_profiles_become_alerts_and_targets(hass: HomeAssistant, hass_ws_c
     assert hub.banners["wall-2"] == {"position": "bottom", "scale": 2}, "the look into the library (a used name gets a number)"
     by_msg = {a["message"]: (k, a) for k, a in hub.alerts.items()}
     lk, la = by_msg["Leak"]
-    assert la["groups"] == ["wall", "doors"], "the same alert in two profiles: one alert, both groups"
+    assert "groups" not in la and lk in hub.targets["wall"]["alerts"] and lk in hub.targets["doors"]["alerts"], \
+        "the same alert in two profiles: one alert, in both targets (no groups named after targets)"
     assert la["style"] == "wall-2" and "tts_entity" not in la, "its banner look: a style; its speaker: its target's"
     assert hub.targets["wall"]["speakers"] == [{"entity": "media_player.k"}]
     dk, da = by_msg["Door"]
     assert "push_notify" not in da, "push_notify_enabled: false"
     w, d, t = hub.targets["wall"], hub.targets["doors"], hub.targets["tablet"]
-    assert w["everyone"] and w["cards"] == ["wall"] and w["groups"] == ["wall"] and w["card"] == {"cycle_interval": 7}
+    assert w["everyone"] and w["cards"] == ["wall"] and w["groups"] == [] and w["card"] == {"cycle_interval": 7}
     assert d["devices"] == ["kitchen-tablet"] and not d["everyone"] and d["banners"]
-    assert t["groups"] == ["tablet", "doors"] and t["banners"] is False and hub.target_ids(t) == [lk, dk] or hub.target_ids(t) == [dk, lk]
+    assert t["groups"] == [] and t["banners"] is False and sorted(hub.target_ids(t)) == sorted([lk, dk]), "includes: their alerts"
     assert hub.settings["notifications_retention"] == 7200
     assert hub.styles["wall-2"] == {"look": "info", "position": "bottom", "scale": 2}
     assert [e["message"] for e in hub.history] == ["newer", "old"] and hub.latched == ["k1", "k2"] and hub.triggers == {"k1": {"state": "on"}}
@@ -1168,3 +1170,18 @@ async def test_v30_who_and_where_are_targets(hass: HomeAssistant, hass_storage, 
     assert any("mobile_app_pixel" in x and "x.f" not in x for x in log) and any("mobile_app_s23" in x for x in log), log
     assert hub.outputs("f") == ([{"entity": "media_player.k"}], ["mobile_app_s23", "mobile_app_pixel"])
     assert hub.outputs("h") == ([], ["mobile_app_s23", "mobile_app_pixel"])
+
+
+async def test_groups_named_after_targets_go(hass: HomeAssistant, hass_storage) -> None:
+    """2026.12.12.34: groups the importer named after targets go; each target lists those alerts itself. Other groups stay."""
+    hass_storage["easy_alerts.devices"] = {"version": 1, "minor_version": 1, "key": "easy_alerts.devices", "data": {
+        "banners_moved": True, "styles_moved": True, "v30": True, "v31": True,
+        "alerts": {"a": {"entity": "x.a", "groups": ["wall", "safety"]}, "b": {"entity": "x.b", "groups": ["wall"]},
+                   "c": {"entity": "x.c", "groups": ["safety"]}},
+        "targets": {"wall": {"everyone": True, "groups": ["wall"], "alerts": ["c"]},
+                    "phones": {"groups": ["safety", "wall"], "phones": ["mobile_app_s23"]}}}}
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    assert hub.alerts["a"]["groups"] == ["safety"] and "groups" not in hub.alerts["b"]
+    assert hub.targets["wall"]["groups"] == [] and hub.targets["wall"]["alerts"] == ["c", "a", "b"]
+    assert hub.targets["phones"]["groups"] == ["safety"] and sorted(hub.target_ids(hub.targets["phones"])) == ["a", "b", "c"]

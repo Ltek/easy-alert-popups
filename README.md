@@ -511,21 +511,22 @@ phones too.
 
 ### Moved from profiles
 
-Profiles (2026.12.06 – 12.11) moved over by themselves: each profile's alerts went to the Alerts tab, in a group named
-after it (an alert in several profiles became one alert in several groups), and each profile became a target with
-its name, which is also its card ID, so `profile:` cards keep working. Its Shows on became the target's who, its
-includes its groups, and its banner, voice and push defaults moved onto its alerts. Custom themes and banner styles
+Profiles (2026.12.06 – 12.11) moved over by themselves: each profile's alerts went to the Alerts tab (an alert in
+several profiles became one alert), and each profile became a target with its name, which is also its card ID, so
+`profile:` cards keep working, listing those alerts. Its Shows on became the target's who, its includes their alerts,
+and its banner, voice and push defaults moved onto its alerts. Custom themes and banner styles
 became styles; an alert whose theme and banner style didn't match got a style made from the pair, so nothing looks
 different. In 2026.12.11.30: a style's priority moved onto its alerts, each alert's User Visibility became a target
 with those logins (admins / non-admins: the logins that were at the time), and each alert's speaker and phone moved to
-its targets; the Activity tab lists where an alert now reaches a phone or speaker it didn't before.
+its targets; the Activity tab lists where an alert now reaches a phone or speaker it didn't before. Until 2026.12.12.34
+those alerts were put in a group with the target's name; such groups are gone, and each target lists the alerts itself.
 
 ### Import your existing cards
 
 Targets → **Import from dashboards** lists every Easy Alert Card that still has its own alerts, with the target each
 would become (cards with the same settings share one). This is a dry run: nothing changes until you press **Import**.
 Then every dashboard it changes is saved to `easy_alerts_backups/<time>/` in your configuration folder, the alerts
-go to the Alerts tab (a group with the target's name), the target is made, and each card is left with just
+go to the Alerts tab, the target is made with them, and each card is left with just
 `target: <name>` in the same place. **Put these dashboards back** under Earlier imports undoes it. Cards on YAML
 dashboards are listed but have to be changed by hand.
 
