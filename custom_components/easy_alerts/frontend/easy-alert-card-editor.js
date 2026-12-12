@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.11.94
+// Version: v2026.12.12.95
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.11.94";
+const CARD_VERSION = "2026.12.12.95";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2136,6 +2136,10 @@ const ET = {
     style_default: "Default look",
     style_old_theme: "Its theme",
     style_mine: "My styles",
+    style_search: "Search styles…",
+    triggers_section: "Triggers",
+    time_section: "Time on screen",
+    announce_section: "Sound, speech and push",
     style_above: "Its look: the Style at the top of this alert.",
     alert_preview_here: "Preview: show it as a banner on this screen",
     style_library: "Styles →",
@@ -6466,11 +6470,92 @@ async function _atcScanNotifySources(hass, onProgress) {
   onProgress?.();
 }
 
+
+// ---------------------------------------------------------------------------
+// Compact controls (design system: a small label above a slim box), used instead of HA's large filled text fields.
+// eac-input takes what ha-input did here: .label, .value, placeholder, type, min, max, step; fires change (and input)
+// with this.value. eac-picker: a searchable list (options [{value, label, hint, group}]) that fires value-changed.
+// ---------------------------------------------------------------------------
+if (!customElements.get("eac-input")) customElements.define("eac-input", class extends HTMLElement {
+  static get observedAttributes() { return ["placeholder", "type", "min", "max", "step"]; }
+  constructor() { super(); this._label = ""; this._value = ""; }
+  connectedCallback() {
+    if (this._in) return;
+    this.classList.add("eac-in");
+    this._lab = document.createElement("span"); this._lab.className = "eac-in-label";
+    this._in = document.createElement("input"); this._in.className = "eac-in-box";
+    for (const a of ["placeholder", "type", "min", "max", "step"]) if (this.hasAttribute(a)) this._in.setAttribute(a, this.getAttribute(a));
+    if (this._ph != null) this._in.placeholder = this._ph;
+    this._in.value = this._value;
+    this._lab.textContent = this._label;
+    this._lab.hidden = !this._label;
+    this._in.addEventListener("change", (e) => { e.stopPropagation(); this._value = this._in.value; this.dispatchEvent(new Event("change", { bubbles: true, composed: true })); });
+    this._in.addEventListener("input", (e) => { e.stopPropagation(); this._value = this._in.value; this.dispatchEvent(new Event("input", { bubbles: true, composed: true })); });
+    this.append(this._lab, this._in);
+  }
+  attributeChangedCallback(n, _o, v) { if (this._in) { if (v == null) this._in.removeAttribute(n); else this._in.setAttribute(n, v); } }
+  set label(v) { this._label = v ?? ""; if (this._lab) { this._lab.textContent = this._label; this._lab.hidden = !this._label; } }
+  get label() { return this._label; }
+  set placeholder(v) { this._ph = v ?? ""; if (this._in) this._in.placeholder = this._ph; }
+  set value(v) { this._value = v == null ? "" : String(v); if (this._in && this._in !== this.getRootNode()?.activeElement) this._in.value = this._value; }
+  get value() { return this._in ? this._in.value : this._value; }
+  focus() { this._in?.focus(); }
+});
+
+if (!customElements.get("eac-picker")) customElements.define("eac-picker", class extends HTMLElement {
+  constructor() { super(); this._opts = []; this._value = ""; this._label = ""; this._q = null; }
+  set options(v) { this._opts = Array.isArray(v) ? v : []; this._draw(); }
+  set value(v) { this._value = v ?? ""; this._draw(); }
+  get value() { return this._value; }
+  set label(v) { this._label = v ?? ""; this._draw(); }
+  set placeholder(v) { this._ph = v ?? ""; this._draw(); }
+  connectedCallback() {
+    if (this._box) return;
+    this.classList.add("eac-in", "eac-pick");
+    this.innerHTML = `<span class="eac-in-label"></span><div class="eac-pick-wrap"><input class="eac-in-box" autocomplete="off"><div class="eac-pick-list" hidden></div></div>`;
+    this._lab = this.querySelector(".eac-in-label"); this._box = this.querySelector("input"); this._list = this.querySelector(".eac-pick-list");
+    this._box.addEventListener("focus", () => { this._q = ""; this._box.select(); this._open(); });
+    this._box.addEventListener("input", () => { this._q = this._box.value; this._open(); });
+    this._box.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { this._close(); this._box.blur(); }
+      if (e.key === "Enter") { e.preventDefault(); const f = this._list.querySelector("[data-v]"); if (f) this._pick(f.dataset.v); }
+    });
+    this._box.addEventListener("blur", () => setTimeout(() => this._close(), 150));
+    this._list.addEventListener("mousedown", (e) => { const o = e.target.closest("[data-v]"); if (o) { e.preventDefault(); this._pick(o.dataset.v); } });
+    this._draw();
+  }
+  _cur() { return this._opts.find((o) => o.value === this._value); }
+  _draw() {
+    if (!this._box) return;
+    this._lab.textContent = this._label; this._lab.hidden = !this._label;
+    if (this._q == null) this._box.value = this._cur()?.label ?? this._value;
+    this._box.placeholder = this._ph || "Search…";
+  }
+  _open() {
+    const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const q = (this._q || "").trim().toLowerCase();
+    const hit = this._opts.filter((o) => !q || `${o.label} ${o.hint || ""} ${o.group || ""} ${o.value}`.toLowerCase().includes(q)).slice(0, 200);
+    let last = null, out = "";
+    for (const o of hit) {
+      if (o.group && o.group !== last) { out += `<div class="eac-pick-group">${esc(o.group)}</div>`; last = o.group; }
+      out += `<div class="eac-pick-opt ${o.value === this._value ? "on" : ""}" data-v="${esc(o.value)}"><b>${esc(o.label)}</b>${o.hint ? `<small>${esc(o.hint)}</small>` : ""}</div>`;
+    }
+    this._list.innerHTML = out || `<div class="eac-pick-none">Nothing matches</div>`;
+    this._list.hidden = false;
+  }
+  _close() { this._list.hidden = true; this._q = null; this._draw(); }
+  _pick(v) {
+    this._value = v; this._close(); this._box.blur();
+    this.dispatchEvent(new CustomEvent("value-changed", { detail: { value: v }, bubbles: true, composed: true }));
+  }
+});
+
 // The Alerts tab of Easy Alerts & Popups: a style is the look (no priority), targets say who and where
 const ET_LIB = {
   priority_auto: "Default ({x})",
   priority_help: "Sets the badge, the sound and the spoken words, how long a notification can still show, and which banner or popup gives way: a higher one isn't replaced by a lower one. The style sets only the look.",
   badge_label_help: "Leave empty for the priority's word. A style can hide the badge.",
+  alert_name_help: "Its name in lists, and a prefix to the message on screens (e.g. 'Doors: front door open').",
   alert_icon_help: "Leave empty to use the style's icon. Enter an emoji or pick an icon; 'Use HA icon' shows the entity's own.",
   icon_color_help: "CSS color: e.g. #ff0000, red. Leave empty for the style's.",
   accent_color_help: "Overrides the border and badge color. Leave empty for the style's.",
@@ -6637,10 +6722,13 @@ class EasyAlertCardEditor extends LitElement {
         const msgChanged = !!alert.message && alert.message !== dflt && !(mode === "rs_notify" && alert.message === "{title}");
         return msgChanged || any(["history_message"]);
       }
-      case "appearance": return this._isCustomTheme(alert.theme) || any(["show_filter_name", "show_filter_state", "battery_trim_name", "card"]);
+      case "appearance": return this._isCustomTheme(alert.theme) || !!alert.style || any(["show_filter_name", "show_filter_state", "battery_trim_name", "card", "secondary_entity", "secondary_text", "popup"]);
       case "actions": return ["tap_action", "double_tap_action", "hold_action", "snooze_action"].some((k) => this._actionSet(alert[k]));
       case "secondary": return any(["secondary_entity", "secondary_attribute", "secondary_text", "show_secondary_name", "secondary_value_align"]);
       case "options": return any(["persistent", "overlay", "snooze_duration"]) || (mode === "rs_entity" && !!alert.on_change);
+      case "triggers": return any(["trigger_delay", "conditions", "time_range"]) || !!alert.on_change;
+      case "time": return any(["persistent", "auto_dismiss_after", "snooze_duration", "overlay"]);
+      case "announce": return !!alert.sound || any(["tts_message", "push_notify_title", "push_notify_message", "push_notify_data"]) || (this.libraryMode !== "alerts" && !!(alert.tts || alert.push_notify));
       case "sound": return !!alert.sound;
       case "tts": return !!alert.tts;
       case "push": return !!(alert.push_notify || alert.notify_push);
@@ -7369,8 +7457,8 @@ class EasyAlertCardEditor extends LitElement {
         })}
       </div>
       ${own.length ? html`
-        <ha-input .label="${this._t("theme_preset_state")}" .value="${as.state || ""}" placeholder="${this._t("theme_preset_state_ph")}"
-          @change="${(e) => this._setThemeAssocState(theme, e.target.value.trim() || undefined)}"></ha-input>` : ""}
+        <eac-input .label="${this._t("theme_preset_state")}" .value="${as.state || ""}" placeholder="${this._t("theme_preset_state_ph")}"
+          @change="${(e) => this._setThemeAssocState(theme, e.target.value.trim() || undefined)}"></eac-input>` : ""}
       <div class="helper-text">${this._t("theme_preset_help")}</div>`;
   }
 
@@ -7394,8 +7482,8 @@ class EasyAlertCardEditor extends LitElement {
     const im = this._iconMode(ts);
     return html`
       <div class="eac-theme-panel">
-        <ha-input .label="${this._t("theme_name")}" .value="${ts.name || ""}"
-          @change="${(e) => this._setThemeStyle(theme, { name: e.target.value.trim() || ts.name })}"></ha-input>
+        <eac-input .label="${this._t("theme_name")}" .value="${ts.name || ""}"
+          @change="${(e) => this._setThemeStyle(theme, { name: e.target.value.trim() || ts.name })}"></eac-input>
         <div class="helper-text">${this._t("theme_based_on").replace("{name}", this._themeLabel({ value: ts.base }))}</div>
 
         <div class="rs-section-title">${this._t("theme_preset_title")}</div>
@@ -7408,17 +7496,17 @@ class EasyAlertCardEditor extends LitElement {
             ${["theme", "emoji", "entity_icon", "ha", "picture", "image"].map((m) => html`<option value="${m}" ?selected="${im === m}">${this._t("icon_src_" + m)}</option>`)}
           </select>
         </div>
-        ${im === "emoji" ? html`<ha-input .label="${this._t("icon_emoji")}" .value="${ts.icon || ""}" placeholder="💠"
-          @change="${(e) => this._setThemeStyle(theme, { icon: e.target.value.trim() || undefined })}"></ha-input>` : ""}
+        ${im === "emoji" ? html`<eac-input .label="${this._t("icon_emoji")}" .value="${ts.icon || ""}" placeholder="💠"
+          @change="${(e) => this._setThemeStyle(theme, { icon: e.target.value.trim() || undefined })}"></eac-input>` : ""}
         ${im === "ha" ? html`<ha-icon-picker .label="${this._t("alert_icon")}" .value="${ts.icon || ""}"
           @value-changed="${(e) => this._setThemeStyle(theme, { icon: e.detail.value || "mdi:bell" })}"></ha-icon-picker>` : ""}
         ${im === "entity_icon" ? html`<div class="helper-text">${this._t("icon_src_entity_icon_help")}</div>` : ""}
         ${im === "picture" ? html`<div class="helper-text">${this._t("icon_src_picture_help")}</div>` : ""}
-        ${im === "image" ? html`<ha-input .label="${this._t("icon_image")}" .value="${ts.icon_image || ""}" placeholder="/local/icons/home.png"
-          @change="${(e) => this._setThemeStyle(theme, { icon_image: e.target.value.trim() || undefined })}"></ha-input>` : ""}
+        ${im === "image" ? html`<eac-input .label="${this._t("icon_image")}" .value="${ts.icon_image || ""}" placeholder="/local/icons/home.png"
+          @change="${(e) => this._setThemeStyle(theme, { icon_image: e.target.value.trim() || undefined })}"></eac-input>` : ""}
         ${im === "ha" || im === "entity_icon" ? this._colorControl(this._t("icon_color"), ts.icon_color, set("icon_color"), `t:${theme}:icon`) : ""}
-        ${im !== "theme" && im !== "emoji" ? html`<ha-input .label="${this._t("icon_size")}" .value="${ts.icon_size || ""}" placeholder="${im === "picture" || im === "image" ? "2rem" : "1.6em"}"
-          @change="${(e) => this._setThemeStyle(theme, { icon_size: e.target.value.trim() || undefined })}"></ha-input>` : ""}
+        ${im !== "theme" && im !== "emoji" ? html`<eac-input .label="${this._t("icon_size")}" .value="${ts.icon_size || ""}" placeholder="${im === "picture" || im === "image" ? "2rem" : "1.6em"}"
+          @change="${(e) => this._setThemeStyle(theme, { icon_size: e.target.value.trim() || undefined })}"></eac-input>` : ""}
 
         <div class="rs-section-title">${this._t("text_style_message")}</div>
         ${this._sizeControl(this._t("text_size"), ts.message_size, 16, 10, 40, set("message_size"))}
@@ -7430,8 +7518,8 @@ class EasyAlertCardEditor extends LitElement {
         <div class="rs-section-title">${this._t("theme_badge")}</div>
         ${this._triControl(this._t("theme_show_badge"), ts.show_badge, true, set("show_badge"))}
         ${ts.show_badge === false ? "" : html`
-          <ha-input .label="${this._t("badge_label")}" .value="${ts.badge_label || ""}" .placeholder="${this._getDefaultBadgeLabel({ theme })}"
-            @change="${(e) => this._setThemeStyle(theme, { badge_label: e.target.value.trim() || undefined })}"></ha-input>`}
+          <eac-input .label="${this._t("badge_label")}" .value="${ts.badge_label || ""}" .placeholder="${this._getDefaultBadgeLabel({ theme })}"
+            @change="${(e) => this._setThemeStyle(theme, { badge_label: e.target.value.trim() || undefined })}"></eac-input>`}
 
         <div class="rs-section-title">${this._t("theme_effects")}</div>
         ${this._triControl(this._t("disable_animation"), ts.disable_animation, !!cfg.disable_animation, set("disable_animation"))}
@@ -7538,7 +7626,7 @@ class EasyAlertCardEditor extends LitElement {
         </div>
       </div>
       <div class="form-row">
-        <ha-input
+        <eac-input
           type="number"
           .label="${this._t("card_height")}"
           .value="${cfg.card_height ? String(cfg.card_height) : ""}"
@@ -7549,7 +7637,7 @@ class EasyAlertCardEditor extends LitElement {
             const v = parseInt(e.target.value);
             this._fireConfig({ ...this._config, card_height: (v > 0 ? v : undefined) });
           }}"
-        ></ha-input>
+        ></eac-input>
         <div class="helper-text">${this._t("card_height_help")}</div>
         ${cfg.card_height ? html`
           <div class="eac-ff">
@@ -7567,7 +7655,7 @@ class EasyAlertCardEditor extends LitElement {
         <div class="helper-text">${this._t("compact_help")}</div>
       </div>` : ""}
       <div class="form-row">
-        <ha-input
+        <eac-input
           type="number"
           .label="${this._t("font_scale")}"
           .value="${cfg.font_scale ? String(cfg.font_scale) : ""}"
@@ -7579,7 +7667,7 @@ class EasyAlertCardEditor extends LitElement {
             const v = parseFloat(e.target.value);
             this._fireConfig({ ...this._config, font_scale: (v > 0.5 && v !== 1 ? v : undefined) });
           }}"
-        ></ha-input>
+        ></eac-input>
         <div class="helper-text">${this._t("font_scale_help")}</div>
       </div>
       <div class="form-row">
@@ -7634,7 +7722,7 @@ class EasyAlertCardEditor extends LitElement {
                 }}"
                 title="Base color"
               />
-              <ha-input
+              <eac-input
                 .label="${this._t("card_background")}"
                 .value="${typeof cfg.card_background === 'string' ? cfg.card_background : ''}"
                 placeholder="rgba(20, 20, 30, 0.7)"
@@ -7642,7 +7730,7 @@ class EasyAlertCardEditor extends LitElement {
                   const v = e.target.value.trim();
                   this._fireConfig({ ...this._config, card_background: v || true });
                 }}"
-              ></ha-input>
+              ></eac-input>
             </div>
             <div style="display:flex;align-items:center;gap:8px;margin-top:4px">
               <span style="font-size:0.82rem;opacity:0.65;white-space:nowrap">Opacity</span>
@@ -7665,14 +7753,14 @@ class EasyAlertCardEditor extends LitElement {
         `)}
         ${group("cycling", "🔄", "section_cycling", html`
       <div class="form-row">
-        <ha-input
+        <eac-input
           .label="${this._t("cycle_interval")}"
           type="number"
           min="1"
           max="60"
           .value="${String(cfg.cycle_interval ?? 5)}"
           @change="${(e) => this._cycleIntervalChanged(e.target.value)}"
-        ></ha-input>
+        ></eac-input>
         <div class="helper-text">${this._t("cycle_interval_help")}</div>
       </div>
       <div class="form-row">
@@ -7787,7 +7875,7 @@ class EasyAlertCardEditor extends LitElement {
         </div>
       </div>
         `)}
-        ${group("voice", "🗣️", "section_voice_push", html`
+        ${this.profileMode ? "" : group("voice", "🗣️", "section_voice_push", html`
           <div class="rs-section-title">${this._t("section_tts")}</div>
       <div class="form-row">
         <div class="form-row-inline">
@@ -8050,7 +8138,7 @@ class EasyAlertCardEditor extends LitElement {
         <!-- Weather+Forecast alternation interval (only for weather_forecast mode) -->
         ${cfg.clear_display_mode === 'weather_forecast' ? html`
           <div class="form-row">
-            <ha-input
+            <eac-input
               type="number"
               min="1"
               max="60"
@@ -8060,7 +8148,7 @@ class EasyAlertCardEditor extends LitElement {
                 const v = parseInt(e.target.value, 10);
                 this._fireConfig({ ...this._config, weather_forecast_interval: (isNaN(v) || v < 1) ? undefined : v });
               }}"
-            ></ha-input>
+            ></eac-input>
           </div>
           <div class="helper-text">${this._t("weather_forecast_interval_help")}</div>
         ` : ''}
@@ -8099,18 +8187,18 @@ class EasyAlertCardEditor extends LitElement {
         <!-- Message fields (only for message mode) -->
         ${(!cfg.clear_display_mode || cfg.clear_display_mode === 'message') ? html`
         <div class="form-row">
-          <ha-input
+          <eac-input
             .label="${this._t("clear_message")}"
             .value="${cfg.clear_message || ""}"
             @change="${(e) => this._clearMessageChanged(e.target.value)}"
-          ></ha-input>
+          ></eac-input>
         </div>
         <div class="form-row">
-          <ha-input
+          <eac-input
             .label="${this._t("clear_badge_label")}"
             .value="${cfg.clear_badge_label || ""}"
             @change="${(e) => this._fireConfig({ ...this._config, clear_badge_label: e.target.value.trim() || undefined })}"
-          ></ha-input>
+          ></eac-input>
         </div>
         <div class="form-row">
           <div class="eac-ff">
@@ -8133,7 +8221,7 @@ class EasyAlertCardEditor extends LitElement {
                 @input="${(e) => this._fireConfig({ ...this._config, clear_icon_color: e.target.value || undefined })}"
                 title="${this._t("clear_icon_color_label")}"
               />
-              <ha-input
+              <eac-input
                 .label="${this._t("clear_icon_color_label")}"
                 .value="${cfg.clear_icon_color || ""}"
                 placeholder="inherit"
@@ -8141,10 +8229,10 @@ class EasyAlertCardEditor extends LitElement {
                   const v = e.target.value.trim() || undefined;
                   this._fireConfig({ ...this._config, clear_icon_color: v });
                 }}"
-              ></ha-input>
+              ></eac-input>
             </div>
             <div class="helper-text">${this._t("icon_color_help")}</div>
-            <ha-input
+            <eac-input
               .label="${this._t("clear_icon_size_label")}"
               .value="${cfg.clear_icon_size || ""}"
               placeholder="1.6em"
@@ -8152,7 +8240,7 @@ class EasyAlertCardEditor extends LitElement {
                 const v = e.target.value.trim() || undefined;
                 this._fireConfig({ ...this._config, clear_icon_size: v });
               }}"
-            ></ha-input>
+            ></eac-input>
             <div class="helper-text">${this._t("icon_size_help")}</div>
           ` : ""}
         </div>
@@ -8232,7 +8320,7 @@ class EasyAlertCardEditor extends LitElement {
                   <option value="${v}" ?selected="${pos === v}">${this._t(`overlay_pos_${v.replace("-", "_")}`)}</option>`)}
               </select>
             </div>
-            <ha-input
+            <eac-input
               .label="${this._t("overlay_banner_width")}"
               .value="${cfg.overlay_banner_width != null ? String(cfg.overlay_banner_width) : ""}"
               placeholder="520px"
@@ -8240,9 +8328,9 @@ class EasyAlertCardEditor extends LitElement {
                 const raw = String(e.target.value).trim();
                 this._fireConfig({ ...this._config, overlay_banner_width: raw === "" ? undefined : (/^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw) });
               }}"
-            ></ha-input>
+            ></eac-input>
             <div class="helper-text">${this._t("overlay_banner_width_help")}</div>
-            <ha-input
+            <eac-input
               type="number"
               .label="${this._t("overlay_duration")}"
               .value="${cfg.overlay_duration != null ? String(cfg.overlay_duration) : "8"}"
@@ -8252,7 +8340,7 @@ class EasyAlertCardEditor extends LitElement {
                 const def = 8;
                 this._fireConfig({ ...this._config, overlay_duration: (isNaN(v) || v < 0 || v === def) ? undefined : v });
               }}"
-            ></ha-input>
+            ></eac-input>
             <div class="helper-text">${this._t("overlay_duration_help")}</div>
             <div class="native-select-wrap" style="margin-top:8px">
               <label class="native-select-label">${this._t("overlay_scale")}</label>
@@ -8277,7 +8365,7 @@ class EasyAlertCardEditor extends LitElement {
               ></ha-checkbox>
             </div>
             ${this._ownLook(cfg) && pos !== "center" ? html`
-              <ha-input
+              <eac-input
                 type="number"
                 .label="${this._t("overlay_edge_offset")}"
                 .value="${cfg.overlay_edge_offset ? String(cfg.overlay_edge_offset) : ""}"
@@ -8286,13 +8374,13 @@ class EasyAlertCardEditor extends LitElement {
                   const v = parseInt(e.target.value);
                   this._fireConfig({ ...this._config, overlay_edge_offset: (v > 0 ? Math.min(v, 300) : undefined) });
                 }}"
-              ></ha-input>
+              ></eac-input>
               <div class="helper-text">${this._t("overlay_edge_offset_help")}</div>` : ""}
 
             <div class="rs-section-title" style="margin-top:14px">${this._t("overlay_max_age_title")}</div>
             <div class="helper-text">${this._t("overlay_max_age_help")}</div>
             ${[["critical", 0], ["warning", 7200], ["info", 10]].map(([k, d]) => html`
-              <ha-input
+              <eac-input
                 type="number" min="0"
                 .label="${this._t(`overlay_max_age_${k}`)}"
                 .value="${cfg[`overlay_max_age_${k}`] != null ? String(cfg[`overlay_max_age_${k}`]) : ""}"
@@ -8302,7 +8390,7 @@ class EasyAlertCardEditor extends LitElement {
                   const v = parseInt(raw, 10);
                   this._fireConfig({ ...this._config, [`overlay_max_age_${k}`]: raw === "" || isNaN(v) || v < 0 || v === d ? undefined : v });
                 }}"
-              ></ha-input>`)}
+              ></eac-input>`)}
 
             ${this._renderOverlayAlertList()}
 
@@ -8329,7 +8417,7 @@ class EasyAlertCardEditor extends LitElement {
             </div>
 
             ${cfg.overlay_rotation ? html`
-              <ha-input
+              <eac-input
                 type="number"
                 .label="${this._t("overlay_rotation_interval")}"
                 .value="${cfg.overlay_rotation_interval != null ? String(cfg.overlay_rotation_interval) : "5"}"
@@ -8338,7 +8426,7 @@ class EasyAlertCardEditor extends LitElement {
                   const v = parseInt(e.target.value);
                   this._fireConfig({ ...this._config, overlay_rotation_interval: (isNaN(v) || v < 1) ? undefined : v });
                 }}"
-              ></ha-input>
+              ></eac-input>
               <div class="helper-text">${this._t("overlay_rotation_interval_help")}</div>
             ` : ""}
             <div class="rs-section-title" style="margin-top:10px">${this._t("overlay_wake_title")}</div>
@@ -8364,8 +8452,8 @@ class EasyAlertCardEditor extends LitElement {
         <span class="eac-ff-label">${this._t(label)}</span></div>`;
     // Width: empty = 100. Height: empty = as tall as the card (100 is the whole screen).
     const size = (k, label, def = "100") => html`
-      <ha-input .label="${this._t(label)}" .value="${cfg[k] != null ? String(cfg[k]) : ""}" placeholder="${def}"
-        @change="${(e) => { const v = String(e.target.value).trim(); set(k, !v || v === def ? undefined : (/^\d+(\.\d+)?$/.test(v) ? Number(v) : v)); }}"></ha-input>`;
+      <eac-input .label="${this._t(label)}" .value="${cfg[k] != null ? String(cfg[k]) : ""}" placeholder="${def}"
+        @change="${(e) => { const v = String(e.target.value).trim(); set(k, !v || v === def ? undefined : (/^\d+(\.\d+)?$/.test(v) ? Number(v) : v)); }}"></eac-input>`;
     return html`
       <div class="overlay-test-row">
         <ha-button @click="${() => this._testOverlay()}">▶ ${this._t("popup_test")}</ha-button>
@@ -8381,17 +8469,17 @@ class EasyAlertCardEditor extends LitElement {
               set("overlay_card", v && typeof v === "object" && !Array.isArray(v) && v.type ? v : undefined);
             }}"></ha-yaml-editor>
           ${!cfg.overlay_card ? html`<div class="rs-warning">⚠ ${this._t("overlay_card_missing")}</div>` : ""}
-          <ha-input .label="${this._t("overlay_title")}" .value="${cfg.overlay_title || ""}" placeholder="{time}"
-            @change="${(e) => set("overlay_title", String(e.target.value).trim() || undefined)}"></ha-input>
+          <eac-input .label="${this._t("overlay_title")}" .value="${cfg.overlay_title || ""}" placeholder="{time}"
+            @change="${(e) => set("overlay_title", String(e.target.value).trim() || undefined)}"></eac-input>
           <div class="helper-text">${this._t("overlay_title_help")}</div>
           <div class="eac-ov-size">${size("overlay_width", "overlay_width")}${size("overlay_height", "overlay_height", "auto")}</div>
           <div class="helper-text">${this._t("overlay_size_help")}</div>
           ${check("overlay_fit", "overlay_fit")}
           <div class="helper-text">${this._t("overlay_fit_help")}</div>
         </div>
-        <ha-input type="number" .label="${this._t("overlay_duration")}"
+        <eac-input type="number" .label="${this._t("overlay_duration")}"
           .value="${cfg.overlay_duration != null ? String(cfg.overlay_duration) : "30"}" min="0" max="3600" placeholder="30"
-          @change="${(e) => { const v = parseInt(e.target.value); set("overlay_duration", (isNaN(v) || v < 0 || v === 30) ? undefined : v); }}"></ha-input>
+          @change="${(e) => { const v = parseInt(e.target.value); set("overlay_duration", (isNaN(v) || v < 0 || v === 30) ? undefined : v); }}"></eac-input>
         <div class="helper-text">${this._t("overlay_duration_help")}</div>
         <div style="display:flex;align-items:center;gap:12px;margin-top:10px">
           <div style="flex:1;min-width:0">
@@ -8408,10 +8496,10 @@ class EasyAlertCardEditor extends LitElement {
         ${check("overlay_hold_screensaver", "overlay_hold_screensaver")}
         <div class="helper-text">${this._t("overlay_wake_help")}</div>
         <div class="rs-section-title" style="margin-top:10px">${this._t("overlay_device_title")}</div>
-        <ha-input .label="${this._t("overlay_device_name")}"
+        <eac-input .label="${this._t("overlay_device_name")}"
           .value="${globalThis.__easyAlertShared?.deviceName?.() || ""}"
           placeholder="${globalThis.__easyAlertShared?.defaultDeviceName?.() || ""}"
-          @change="${(e) => { globalThis.__easyAlertShared?.setDeviceName?.(e.target.value); this.requestUpdate(); }}"></ha-input>
+          @change="${(e) => { globalThis.__easyAlertShared?.setDeviceName?.(e.target.value); this.requestUpdate(); }}"></eac-input>
         <div class="helper-text">${this._t("overlay_device_help")} ${this._t(globalThis.__easyAlertShared?.popupsIntegrationOn?.() ? "overlay_device_on" : "overlay_device_off")}</div>
         <div class="rs-section-title" style="margin-top:10px">${this._t("popups_named_title")}</div>
         <div class="helper-text">${this._t("popups_named_help")}</div>
@@ -8439,18 +8527,17 @@ class EasyAlertCardEditor extends LitElement {
     const sh = globalThis.__easyAlertShared;
     this._bannerNames(); // redraw when the styles change
     const mine = sh?.styles?.() || [], pre = sh?.presetStyles?.() || [];
-    const cur = a.style || "";
-    const fam = pre.reduce((g, p) => ((g[p.family] ||= []).push(p), g), {});
+    const kindOf = (look) => pre.find((p) => p.id === look)?.kind || "";
+    const opts = [
+      { value: "", label: a.theme ? `${this._t("style_old_theme")} (${a.theme})` : this._t("style_default"), group: "" },
+      ...mine.map((n) => { const st = sh.style(n) || {}; const pp = pre.find((p) => p.id === st.look); return { value: n, label: n, hint: [kindOf(st.look), pp?.name].filter(Boolean).join(" · "), group: this._t("style_mine") }; }),
+      ...pre.map((p) => ({ value: p.id, label: p.name, hint: `${p.kind} · ${p.family}`, group: `${p.kind} · ${p.family}` })),
+    ];
+    if (a.style && !opts.some((o) => o.value === a.style)) opts.push({ value: a.style, label: `${a.style} (missing)`, group: this._t("style_mine") });
     return html`
-      <div class="native-select-wrap">
-        <label class="native-select-label">${this._t(a.popup ? "style_in_card" : "style")}</label>
-        <select class="native-select" @change="${(e) => this._updateAlert(i, { style: e.target.value || undefined, theme: e.target.value ? undefined : a.theme })}">
-          <option value="" ?selected="${!cur}">${a.theme ? `${this._t("style_old_theme")} (${a.theme})` : this._t("style_default")}</option>
-          ${mine.length || (cur && !pre.some((p) => p.id === cur)) ? html`<optgroup label="${this._t("style_mine")}">
-            ${[...new Set([...mine, ...(cur && !pre.some((p) => p.id === cur) ? [cur] : [])])].map((n) => html`<option value="${n}" ?selected="${cur === n}">${n}</option>`)}</optgroup>` : ""}
-          ${Object.entries(fam).map(([f, ps]) => html`<optgroup label="${f}">${ps.map((p) => html`<option value="${p.id}" ?selected="${cur === p.id}">${p.name}</option>`)}</optgroup>`)}
-        </select>
-      </div>
+      <eac-picker .label="${this._t(a.popup ? "style_in_card" : "style")}" .options="${opts}" .value="${a.style || ""}"
+        .placeholder="${this._t("style_search")}"
+        @value-changed="${(e) => this._updateAlert(i, { style: e.detail.value || undefined, theme: e.detail.value ? undefined : a.theme })}"></eac-picker>
       <div class="helper-text">${this._t(a.popup ? "style_in_card_help" : "style_help")} <a href="/easy-alerts?tab=styles" target="_top">${this._t("style_library")}</a></div>`;
   }
 
@@ -8975,28 +9062,44 @@ class EasyAlertCardEditor extends LitElement {
           </div>
 
                 <!-- ── NOME / ETICHETTA (editor only) ───────────────────── -->
-                <ha-input
+                <eac-input
                   .label="${this._t("alert_name")}"
                   .value="${alert.name || ""}"
                   .placeholder="${this._t("alert_name_placeholder")}"
                   @change="${(e) => this._updateAlert(index, { name: e.target.value.trim() || undefined })}"
-                ></ha-input>
+                ></eac-input>
                 <div class="helper-text">${this._t("alert_name_help")}</div>
+                <!-- Priority: at the top (a chip shows it on the collapsed row) -->
+                <div class="eac-top-priority">
+                  <div class="theme-priority-priority">
+                    <div class="native-select-wrap">
+                      <label class="native-select-label">${this._t("priority")}</label>
+                      <select class="native-select" @change="${(e) => this._updateAlert(index, { priority: e.target.value || undefined })}">
+                        ${(() => {
+                          const p = typeof alert.priority === "string" ? alert.priority.toLowerCase() : "";
+                          const auto = this.libraryMode === "alerts" ? "info" : (_tmeta(alert.theme || this._pickDefaultTheme(alert.entity)).category || "info");
+                          const autoName = this._t({ critical: "priority_critical", warning: "priority_warning", info: "priority_info", ok: "priority_low" }[auto] || "priority_info");
+                          return html`
+                            <option value="" ?selected="${!["critical", "warning", "info", "low"].includes(p)}">${this._t("priority_auto").replace("{x}", autoName)}</option>
+                            ${["critical", "warning", "info", "low"].map((v) => html`<option value="${v}" ?selected="${p === v}">${this._t(`priority_${v}`)}</option>`)}`;
+                        })()}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+                <div class="helper-text">${this._t("priority_help")}</div>
                 ${this.libraryMode === "alerts" ? html`
-                <ha-input
+                <eac-input
                   .label="${this._t("alert_groups")}"
                   .value="${(alert.groups || []).join(", ")}"
                   placeholder="safety, doors"
                   @change="${(e) => { const g = [...new Set(String(e.target.value).split(",").map((x) => x.trim()).filter(Boolean))]; this._updateAlert(index, { groups: g.length ? g : undefined }); }}"
-                ></ha-input>
+                ></eac-input>
                 <div class="helper-text">${this._t("alert_groups_help")}${(this._groupNames || []).length ? ` ${this._t("alert_groups_known")} ${this._groupNames.join(", ")}.` : ""}</div>
-                <div class="native-select-wrap">
-                  <label class="native-select-label">${this._t("show_as")}</label>
-                  ${this._showAsSelect(alert, index)}
-                </div>
-                <div class="helper-text">${this._t("show_as_help")}</div>
-                ${this._styleSelect(alert, index)}` : ""}
+                ` : ""}
 
+                <!-- ── TRIGGERS: what starts it ──────────────────────────────────── -->
+                <div class="section-divider" data-sec="triggers">⚡ ${this._t("triggers_section")}</div>
                 <!-- ── SELETTORE MODALITÀ ────────────────────────────────── -->
                 ${(() => {
                   const mode = this._getAlertMode(index, alert);
@@ -9016,11 +9119,11 @@ class EasyAlertCardEditor extends LitElement {
                       @value-changed="${(e) => this._alertEntityChanged(e.detail.value, index)}"
                     ></ha-entity-picker>
                     <div>
-                      <ha-input
+                      <eac-input
                         .label="${this._t("alert_attribute")}"
                         .value="${alert.attribute || ""}"
                         @change="${(e) => this._alertAttributeChanged(e.target.value, index)}"
-                      ></ha-input>
+                      ></eac-input>
                       <div class="helper-text">${this._t("alert_attribute_help")}</div>
                     </div>
                   ` : mode === "rs_entity" || mode === "rs_notify" ? this._renderAlertRuleSetPicker(alert, index, mode) : ""}
@@ -9032,10 +9135,6 @@ class EasyAlertCardEditor extends LitElement {
                   <div class="rs-warning">⚠ ${this._t("alert_quick_filter_left")}</div>
                   <button class="rs-btn rs-btn--small" @click="${() => this._convertAlertToRuleSet(index)}">🧩 ${this._t("alert_convert_to_rule_set")}</button>
                 ` : ""}
-
-                <!-- ── 5. OPZIONI ─────────────────────────────────────────── -->
-                <div class="section-divider" data-sec="options">⚙️ ${this._t("alert_options_section")}</div>
-
                 ${this._getAlertMode(index, alert) === "rs_entity" ? html`
                 <!-- on_change toggle (rule-set alerts; single-entity alerts pick "changes" in the condition) -->
                 <div>
@@ -9048,59 +9147,96 @@ class EasyAlertCardEditor extends LitElement {
                   <div class="helper-text">${this._t("on_change_help")}</div>
                 </div>
                 ` : ""}
-                <!-- Persistent alarm toggle -->
-                <div class="form-row">
-                  <div class="form-row-inline">
-                    <span>${this._t("persistent")}</span>
-                    <ha-checkbox
-                      .checked="${!!alert.persistent}"
-                      @change="${(e) => this._updateAlert(index, { persistent: e.target.checked || undefined })}"
-                    ></ha-checkbox>
+                <!-- ── 2. CONDIZIONE ──────────────────────────────────────── -->
+
+                ${this._getAlertMode(index, alert) === "entity" ? html`
+                <div class="rs-section-title">${this._t("own_condition_title")}</div>
+                <!-- Own condition: operator + value; "changes (any value)" = on_change -->
+                <div class="form-row-2col">
+                  <div class="native-select-wrap">
+                    <select
+                      class="native-select"
+                      @change="${(e) => this._alertOperatorChanged(e.target.value, index)}"
+                    >
+                      <option value="__change" ?selected="${!!alert.on_change}">${this._t("op_changes")}</option>
+                      ${[
+                        ["=",           "op_eq"],
+                        ["!=",          "op_ne"],
+                        [">",           "op_gt"],
+                        ["<",           "op_lt"],
+                        [">=",          "op_gte"],
+                        ["<=",          "op_lte"],
+                        ["contains",     "op_contains"],
+                        ["not_contains", "op_not_contains"],
+                        ["older",        "op_older"],
+                        ["newer",        "op_newer"],
+                      ].map(([op, key]) => html`
+                        <option value="${op}" ?selected="${!alert.on_change && (alert.operator || "=") === op}">
+                          ${this._t(key)}
+                        </option>
+                      `)}
+                    </select>
                   </div>
-                  <div class="helper-text">${this._t("persistent_help")}</div>
+                  ${alert.on_change ? html`<div class="helper-text">${this._t("on_change_help")}</div>` : html`
+                  <div>
+                    <eac-input
+                      .label="${this._t("alert_state")}"
+                      .value="${Array.isArray(alert.state) ? alert.state.join(", ") : (alert.state ?? "on")}"
+                      @change="${(e) => this._alertStateChanged(e.target.value, index)}"
+                    ></eac-input>
+                    <div class="helper-text">${this._t("alert_state_help")}</div>
+                    ${alert.entity && this._hass && this._hass.states[alert.entity]
+                      ? (() => {
+                          const es = this._hass.states[alert.entity];
+                          const attrVal = alert.attribute
+                            ? es.attributes[alert.attribute]
+                            : undefined;
+                          const displayVal = alert.attribute
+                            ? (attrVal !== undefined ? String(attrVal) : null)
+                            : es.state;
+                          return displayVal !== null
+                            ? html`<div class="helper-text current-state-hint">
+                                ${this._t("current_state")}${alert.attribute ? html` <em>(${alert.attribute})</em>` : ""}: <strong>"${displayVal}"</strong>
+                              </div>`
+                            : html`<div class="helper-text current-state-hint" style="color:var(--error-color,#f44336)">
+                                attribute <strong>"${alert.attribute}"</strong> not found
+                              </div>`;
+                        })()
+                      : ""}
+                  </div>`}
                 </div>
 
-                <!-- Overlay toggle — visible only when overlay_mode is enabled globally -->
-                ${(this._config?.overlay_mode || this.profileMode) && this.libraryMode !== "alerts" ? html`
-                <div class="form-row">
-                  <div class="form-row-inline">
-                    <span>${this._t("alert_overlay")}</span>
-                    <ha-checkbox
-                      .checked="${alert.overlay !== false}"
-                      @change="${(e) => this._updateAlert(index, { overlay: e.target.checked ? undefined : false })}"
-                    ></ha-checkbox>
-                  </div>
-                  <div class="helper-text">${this._t("alert_overlay_help")}</div>
-                </div>
-                ` : ""}
+                ` : ""} <!-- end own condition (single entity) -->
 
-                <!-- Per-alert snooze duration override (hidden when persistent) -->
-                ${alert.persistent ? "" : html`
-                <div class="rs-section-title">💤 ${this._t("snooze_override_title")}</div>
-                <div class="native-select-wrap">
-                  <select class="native-select"
+                <!-- Condition: inline rules on single-entity alerts (rule-set alerts keep theirs in the set) -->
+                ${this._getAlertMode(index, alert) === "entity" ? this._renderInlineRules(alert, index) : ""}
+                <!-- trigger delay -->
+                ${this._getAlertMode(index, alert) !== "rs_notify" ? html`
+                <div>
+                  <eac-input
+                    type="number"
+                    .label="${this._t("trigger_delay")}"
+                    .value="${alert.trigger_delay != null ? String(alert.trigger_delay) : ""}"
+                    placeholder=""
+                    min="1"
                     @change="${(e) => {
-                      const v = e.target.value;
-                      this._updateAlert(index, { snooze_duration: v === "__global__" ? undefined : v === "__menu__" ? null : Number(v) });
+                      const v = parseInt(e.target.value, 10);
+                      this._updateAlert(index, { trigger_delay: v > 0 ? v : undefined });
                     }}"
-                  >
-                    <option value="__global__" ?selected="${alert.snooze_duration === undefined}">${this._t("snooze_duration_global")}</option>
-                    <option value="__menu__"   ?selected="${alert.snooze_duration === null}">${this._t("snooze_duration_menu")}</option>
-                    <option value="1"   ?selected="${alert.snooze_duration === 1}">1h</option>
-                    <option value="4"   ?selected="${alert.snooze_duration === 4}">4h</option>
-                    <option value="8"   ?selected="${alert.snooze_duration === 8}">8h</option>
-                    <option value="24"  ?selected="${alert.snooze_duration === 24}">24h</option>
-                    <option value="168" ?selected="${alert.snooze_duration === 168}">1w</option>
-                    <option value="720" ?selected="${alert.snooze_duration === 720}">1m</option>
-                  </select>
-                </div>
-                <div class="helper-text">${this._t("snooze_duration_help")}</div>
-                `}
+                  ></eac-input>
+                  <div class="helper-text">${this._t("trigger_delay_help")}</div>
+                </div>` : ""}
 
-                <!-- ── APPEARANCE ───────────────────────────────────────── -->
+                <!-- ── APPEARANCE: how it shows and what it says ─────────────────── -->
                 <div class="section-divider" data-sec="appearance">🎨 ${this._t("appearance_section")}</div>
-                <!-- ── TEMA + PRIORITÀ (in cima per anteprima immediata) ─── -->
-                <div class="theme-priority-row">
+                ${this.libraryMode === "alerts" ? html`
+                <div class="native-select-wrap">
+                  <label class="native-select-label">${this._t("show_as")}</label>
+                  ${this._showAsSelect(alert, index)}
+                </div>
+                <div class="helper-text">${this._t("show_as_help")}</div>
+                ${this._styleSelect(alert, index)}
+                ` : html`
                   <div class="theme-priority-theme">
                     ${this.libraryMode === "alerts" ? html`<div class="helper-text">${this._t("style_above")}</div>` : this._renderThemeSelect(
                       "alert_theme",
@@ -9109,26 +9245,67 @@ class EasyAlertCardEditor extends LitElement {
                       false,
                       this._isTimerLike(alert.entity) || (alert.entity_filter || "").startsWith("timer.")
                     )}
-                  </div>
-                  <div class="theme-priority-priority">
-                    <div class="native-select-wrap">
-                      <label class="native-select-label">${this._t("priority")}</label>
-                      <select class="native-select" @change="${(e) => this._updateAlert(index, { priority: e.target.value || undefined })}">
-                        ${(() => {
-                          const p = typeof alert.priority === "string" ? alert.priority.toLowerCase() : "";
-                          const auto = this.libraryMode === "alerts" ? "info" : (_tmeta(alert.theme || this._pickDefaultTheme(alert.entity)).category || "info");
-                          const autoName = this._t({ critical: "priority_critical", warning: "priority_warning", info: "priority_info", ok: "priority_low" }[auto] || "priority_info");
-                          return html`
-                            <option value="" ?selected="${!["critical", "warning", "info", "low"].includes(p)}">${this._t("priority_auto").replace("{x}", autoName)}</option>
-                            ${["critical", "warning", "info", "low"].map((v) => html`<option value="${v}" ?selected="${p === v}">${this._t(`priority_${v}`)}</option>`)}`;
-                        })()}
-                      </select>
-                    </div>
-                  </div>
-                </div>
-                <div class="helper-text">${this._t("priority_help")}</div>
+                </div>`}
                 ${this._isTimerLike(alert.entity) ? html`
                   <div class="helper-text">${this._t("timer_placeholder_hint")}</div>
+                ` : ""}
+                ${!(_tbase(alert.theme) === 'music' && alert.show_player_controls) ? html`
+
+                <!-- ── 4. MESSAGGIO ──────────────────────────────────────── -->
+
+                <eac-input
+                  .label="${this._t("alert_message")}"
+                  .value="${alert.message || ""}"
+                  @change="${(e) => this._alertMessageChanged(e.target.value, index)}"
+                ></eac-input>
+                <div class="helper-text">${this._getAlertMode(index, alert) === "rs_notify" ? `💬 ${this._t("notify_placeholders_help")}` : this._t("alert_message_help")}</div>
+
+
+
+                <!-- ── 4. VALORI SECONDARI ────────────────────────────────── -->
+
+                <!-- Secondary entity — live value shown on card below message -->
+                <div>
+                  <ha-entity-picker
+                    .label="${this._t("secondary_entity")}"
+                    .hass="${this._hass}"
+                    .value="${alert.secondary_entity || ""}"
+                    allow-custom-entity
+                    @value-changed="${(e) => this._updateAlert(index, { secondary_entity: e.detail.value || undefined })}"
+                  ></ha-entity-picker>
+                  <div class="helper-text">${this._t("secondary_entity_help")}</div>
+                </div>
+                ${alert.secondary_entity ? html`
+                  <eac-input
+                    .label="${this._t("secondary_attribute")}"
+                    .value="${alert.secondary_attribute || ""}"
+                    @change="${(e) => this._updateAlert(index, { secondary_attribute: e.target.value.trim() || undefined })}"
+                  ></eac-input>
+                  <div class="eac-ff">
+                    <ha-checkbox
+                      .checked="${!!alert.show_secondary_name}"
+                      @change="${(e) => this._updateAlert(index, { show_secondary_name: e.target.checked ? true : undefined })}"
+                    ></ha-checkbox>
+                  <span class="eac-ff-label">${this._t("show_secondary_name")}</span></div>
+                ` : ""}
+
+                <!-- Secondary static text -->
+                <div>
+                  <eac-input
+                    .label="${this._t("secondary_text")}"
+                    .value="${alert.secondary_text || ""}"
+                    @change="${(e) => this._updateAlert(index, { secondary_text: e.target.value || undefined })}"
+                  ></eac-input>
+                  <div class="helper-text">${this._t("secondary_text_help")}</div>
+                </div>
+                <div class="form-row">
+                  <div class="native-select-wrap">
+                    <label class="native-select-label">${this._t("secondary_value_align")}</label>
+                    <select class="native-select" @change="${(e) => this._updateAlert(index, { secondary_value_align: e.target.value === "below" ? undefined : e.target.value })}">
+                      ${["below", "right"].map((v) => html`<option value="${v}" ?selected="${(alert.secondary_value_align || "below") === v}">${this._t("secondary_value_align_" + v)}</option>`)}
+                    </select>
+                  </div>
+                </div>
                 ` : ""}
                 <!-- Line under the message (multi-entity alerts) -->
                 ${this._getAlertMode(index, alert) !== "entity" ? html`
@@ -9153,11 +9330,11 @@ class EasyAlertCardEditor extends LitElement {
 
 
                 <!-- Look: comes from the theme (icon, colors, text, label, effects) -->
-                <div class="helper-text eac-look-note">🎨 ${this._t("alert_look_from_theme")}
+                ${this.libraryMode === "alerts" ? "" : html`<div class="helper-text eac-look-note">🎨 ${this._t("alert_look_from_theme")}
                   ${this._isCustomTheme(alert.theme)
                     ? html`<a href="#" @click="${(e) => { e.preventDefault(); this._openTheme(alert.theme); }}">${this._t("theme_edit_link")}</a>`
                     : html`<a href="#" @click="${(e) => { e.preventDefault(); const id = this._duplicateTheme(alert.theme || "emergency"); this._updateAlert(index, { theme: id }); this._activeSection = "layout"; }}">${this._t("theme_duplicate_link")}</a>`}
-                </div>
+                </div>`}
 
                 <!-- Custom card (replaces the alert's look) -->
                 <div class="eac-ff">
@@ -9203,7 +9380,7 @@ class EasyAlertCardEditor extends LitElement {
                         @input="${(e) => this._updateAlert(index, { music_player_color: e.target.value })}"
                         title="${this._t("music_player_color")}"
                       />
-                      <ha-input
+                      <eac-input
                         .label="${this._t("music_player_color")}"
                         .value="${alert.music_player_color || '#e040fb'}"
                         placeholder="#e040fb"
@@ -9211,15 +9388,15 @@ class EasyAlertCardEditor extends LitElement {
                           const v = e.target.value.trim() || undefined;
                           this._updateAlert(index, { music_player_color: v });
                         }}"
-                      ></ha-input>
+                      ></eac-input>
                     </div>
                   ` : ""}
-                  <ha-input
+                  <eac-input
                     .label="${this._t("badge_label")}"
                     .value="${alert.badge_label || ""}"
                     placeholder="NOW PLAYING"
                     @change="${(e) => this._updateAlert(index, { badge_label: e.target.value.trim() || undefined })}"
-                  ></ha-input>
+                  ></eac-input>
                   <div class="section-divider" data-sec="music_compact">${this._t("music_compact_layout")}</div>
                   <div>
                     <div class="eac-ff">
@@ -9287,6 +9464,69 @@ class EasyAlertCardEditor extends LitElement {
                   </div>
                 ` : ""}
 
+
+                <!-- ── TIME ON SCREEN: how long it stays ─────────────────────────── -->
+                <div class="section-divider" data-sec="time">⏱ ${this._t("time_section")}</div>
+                <!-- Persistent alarm toggle -->
+                <div class="form-row">
+                  <div class="form-row-inline">
+                    <span>${this._t("persistent")}</span>
+                    <ha-checkbox
+                      .checked="${!!alert.persistent}"
+                      @change="${(e) => this._updateAlert(index, { persistent: e.target.checked || undefined })}"
+                    ></ha-checkbox>
+                  </div>
+                  <div class="helper-text">${this._t("persistent_help")}</div>
+                </div>
+                <div>
+                  <eac-input
+                    type="number"
+                    .label="${this._t("auto_dismiss_after")}"
+                    .value="${alert.auto_dismiss_after != null ? String(alert.auto_dismiss_after) : ""}"
+                    placeholder=""
+                    min="1"
+                    @change="${(e) => {
+                      const v = parseInt(e.target.value, 10);
+                      this._updateAlert(index, { auto_dismiss_after: v > 0 ? v : undefined });
+                    }}"
+                  ></eac-input>
+                  <div class="helper-text">${this._t("auto_dismiss_after_help")}</div>
+                </div>
+                <!-- Per-alert snooze duration override (hidden when persistent) -->
+                ${alert.persistent ? "" : html`
+                <div class="rs-section-title">💤 ${this._t("snooze_override_title")}</div>
+                <div class="native-select-wrap">
+                  <select class="native-select"
+                    @change="${(e) => {
+                      const v = e.target.value;
+                      this._updateAlert(index, { snooze_duration: v === "__global__" ? undefined : v === "__menu__" ? null : Number(v) });
+                    }}"
+                  >
+                    <option value="__global__" ?selected="${alert.snooze_duration === undefined}">${this._t("snooze_duration_global")}</option>
+                    <option value="__menu__"   ?selected="${alert.snooze_duration === null}">${this._t("snooze_duration_menu")}</option>
+                    <option value="1"   ?selected="${alert.snooze_duration === 1}">1h</option>
+                    <option value="4"   ?selected="${alert.snooze_duration === 4}">4h</option>
+                    <option value="8"   ?selected="${alert.snooze_duration === 8}">8h</option>
+                    <option value="24"  ?selected="${alert.snooze_duration === 24}">24h</option>
+                    <option value="168" ?selected="${alert.snooze_duration === 168}">1w</option>
+                    <option value="720" ?selected="${alert.snooze_duration === 720}">1m</option>
+                  </select>
+                </div>
+                <div class="helper-text">${this._t("snooze_duration_help")}</div>
+                `}
+                <!-- Overlay toggle — visible only when overlay_mode is enabled globally -->
+                ${(this._config?.overlay_mode || this.profileMode) && this.libraryMode !== "alerts" ? html`
+                <div class="form-row">
+                  <div class="form-row-inline">
+                    <span>${this._t("alert_overlay")}</span>
+                    <ha-checkbox
+                      .checked="${alert.overlay !== false}"
+                      @change="${(e) => this._updateAlert(index, { overlay: e.target.checked ? undefined : false })}"
+                    ></ha-checkbox>
+                  </div>
+                  <div class="helper-text">${this._t("alert_overlay_help")}</div>
+                </div>
+                ` : ""}
                 <!-- Group settings — visible for every multi-entity mode -->
                 ${this._getAlertMode(index, alert) !== "entity" ? html`
                 <div class="section-divider" data-sec="group">🗂️ ${this._t("group_section")}</div>
@@ -9302,7 +9542,7 @@ class EasyAlertCardEditor extends LitElement {
                 </div>
                 ${alert.group ? html`
                   <div class="form-row">
-                    <ha-input
+                    <eac-input
                       .label="${this._t("group_min")}"
                       .value="${alert.group_min != null ? String(alert.group_min) : ""}"
                       placeholder="3"
@@ -9310,34 +9550,34 @@ class EasyAlertCardEditor extends LitElement {
                         const v = parseInt(e.target.value, 10);
                         this._updateAlert(index, { group_min: (v >= 2 && !isNaN(v)) ? v : undefined });
                       }}"
-                    ></ha-input>
+                    ></eac-input>
                     <div class="helper-text">${this._t("group_min_help")}</div>
                   </div>
                   <div class="form-row">
-                    <ha-input
+                    <eac-input
                       .label="${this._t("group_message")}"
                       .value="${alert.group_message || ""}"
                       placeholder="{count} alerts active"
                       @change="${(e) => this._updateAlert(index, { group_message: e.target.value || undefined })}"
-                    ></ha-input>
+                    ></eac-input>
                     <div class="helper-text">${this._t("group_message_help")}</div>
                   </div>
                   <div class="form-row">
-                    <ha-input
+                    <eac-input
                       .label="${this._t("group_secondary_text")}"
                       .value="${alert.group_secondary_text || ""}"
                       placeholder="Tocca per gestire"
                       @change="${(e) => this._updateAlert(index, { group_secondary_text: e.target.value || undefined })}"
-                    ></ha-input>
+                    ></eac-input>
                     <div class="helper-text">${this._t("group_secondary_text_help")}</div>
                   </div>
                   <div class="form-row">
-                    <ha-input
+                    <eac-input
                       .label="${this._t("group_expanded_message")}"
                       .value="${alert.group_expanded_message || ""}"
                       placeholder="{name}: {state}%"
                       @change="${(e) => this._updateAlert(index, { group_expanded_message: e.target.value || undefined })}"
-                    ></ha-input>
+                    ></eac-input>
                     <div class="helper-text">${this._t("group_expanded_message_help")}</div>
                   </div>
                   ${this._renderActionConfig(alert, index, "group_tap_action",  this._t("group_tap_action_section"), { nested: true })}
@@ -9345,168 +9585,11 @@ class EasyAlertCardEditor extends LitElement {
                 ` : ""}
                 ` : ""}
 
-                <!-- ── 2. CONDIZIONE ──────────────────────────────────────── -->
-                ${this._getAlertMode(index, alert) === "entity" ? html`<div class="section-divider" data-sec="conditions">⚡ ${this._t("conditions_section")}</div>` : ""}
 
-                ${this._getAlertMode(index, alert) === "entity" ? html`
-                <div class="rs-section-title">${this._t("own_condition_title")}</div>
-                <!-- Own condition: operator + value; "changes (any value)" = on_change -->
-                <div class="form-row-2col">
-                  <div class="native-select-wrap">
-                    <select
-                      class="native-select"
-                      @change="${(e) => this._alertOperatorChanged(e.target.value, index)}"
-                    >
-                      <option value="__change" ?selected="${!!alert.on_change}">${this._t("op_changes")}</option>
-                      ${[
-                        ["=",           "op_eq"],
-                        ["!=",          "op_ne"],
-                        [">",           "op_gt"],
-                        ["<",           "op_lt"],
-                        [">=",          "op_gte"],
-                        ["<=",          "op_lte"],
-                        ["contains",     "op_contains"],
-                        ["not_contains", "op_not_contains"],
-                        ["older",        "op_older"],
-                        ["newer",        "op_newer"],
-                      ].map(([op, key]) => html`
-                        <option value="${op}" ?selected="${!alert.on_change && (alert.operator || "=") === op}">
-                          ${this._t(key)}
-                        </option>
-                      `)}
-                    </select>
-                  </div>
-                  ${alert.on_change ? html`<div class="helper-text">${this._t("on_change_help")}</div>` : html`
-                  <div>
-                    <ha-input
-                      .label="${this._t("alert_state")}"
-                      .value="${Array.isArray(alert.state) ? alert.state.join(", ") : (alert.state ?? "on")}"
-                      @change="${(e) => this._alertStateChanged(e.target.value, index)}"
-                    ></ha-input>
-                    <div class="helper-text">${this._t("alert_state_help")}</div>
-                    ${alert.entity && this._hass && this._hass.states[alert.entity]
-                      ? (() => {
-                          const es = this._hass.states[alert.entity];
-                          const attrVal = alert.attribute
-                            ? es.attributes[alert.attribute]
-                            : undefined;
-                          const displayVal = alert.attribute
-                            ? (attrVal !== undefined ? String(attrVal) : null)
-                            : es.state;
-                          return displayVal !== null
-                            ? html`<div class="helper-text current-state-hint">
-                                ${this._t("current_state")}${alert.attribute ? html` <em>(${alert.attribute})</em>` : ""}: <strong>"${displayVal}"</strong>
-                              </div>`
-                            : html`<div class="helper-text current-state-hint" style="color:var(--error-color,#f44336)">
-                                attribute <strong>"${alert.attribute}"</strong> not found
-                              </div>`;
-                        })()
-                      : ""}
-                  </div>`}
-                </div>
-
-                ` : ""} <!-- end own condition (single entity) -->
-
-                <!-- Condition: inline rules on single-entity alerts (rule-set alerts keep theirs in the set) -->
-                ${this._getAlertMode(index, alert) === "entity" ? this._renderInlineRules(alert, index) : ""}
-                <!-- ── TRIGGER DELAY + AUTO-DISMISS ─────────────────────── -->
-                <div class="section-divider" data-sec="timing">⏱ ${this._t("auto_dismiss_section")}</div>
-
-                ${this._getAlertMode(index, alert) !== "rs_notify" ? html`
-                <div>
-                  <ha-input
-                    type="number"
-                    .label="${this._t("trigger_delay")}"
-                    .value="${alert.trigger_delay != null ? String(alert.trigger_delay) : ""}"
-                    placeholder=""
-                    min="1"
-                    @change="${(e) => {
-                      const v = parseInt(e.target.value, 10);
-                      this._updateAlert(index, { trigger_delay: v > 0 ? v : undefined });
-                    }}"
-                  ></ha-input>
-                  <div class="helper-text">${this._t("trigger_delay_help")}</div>
-                </div>` : ""}
-
-                <div>
-                  <ha-input
-                    type="number"
-                    .label="${this._t("auto_dismiss_after")}"
-                    .value="${alert.auto_dismiss_after != null ? String(alert.auto_dismiss_after) : ""}"
-                    placeholder=""
-                    min="1"
-                    @change="${(e) => {
-                      const v = parseInt(e.target.value, 10);
-                      this._updateAlert(index, { auto_dismiss_after: v > 0 ? v : undefined });
-                    }}"
-                  ></ha-input>
-                  <div class="helper-text">${this._t("auto_dismiss_after_help")}</div>
-                </div>
-
-                ${!(_tbase(alert.theme) === 'music' && alert.show_player_controls) ? html`
-
-                <!-- ── 4. MESSAGGIO ──────────────────────────────────────── -->
-                <div class="section-divider" data-sec="message">💬 ${this._t("alert_message")}</div>
-
-                <ha-input
-                  .label="${this._t("alert_message")}"
-                  .value="${alert.message || ""}"
-                  @change="${(e) => this._alertMessageChanged(e.target.value, index)}"
-                ></ha-input>
-                <div class="helper-text">${this._getAlertMode(index, alert) === "rs_notify" ? `💬 ${this._t("notify_placeholders_help")}` : this._t("alert_message_help")}</div>
-
-
-
-                <!-- ── 4. VALORI SECONDARI ────────────────────────────────── -->
-                <div class="section-divider" data-sec="secondary">📊 ${this._t("secondary_entity")}</div>
-
-                <!-- Secondary entity — live value shown on card below message -->
-                <div>
-                  <ha-entity-picker
-                    .label="${this._t("secondary_entity")}"
-                    .hass="${this._hass}"
-                    .value="${alert.secondary_entity || ""}"
-                    allow-custom-entity
-                    @value-changed="${(e) => this._updateAlert(index, { secondary_entity: e.detail.value || undefined })}"
-                  ></ha-entity-picker>
-                  <div class="helper-text">${this._t("secondary_entity_help")}</div>
-                </div>
-                ${alert.secondary_entity ? html`
-                  <ha-input
-                    .label="${this._t("secondary_attribute")}"
-                    .value="${alert.secondary_attribute || ""}"
-                    @change="${(e) => this._updateAlert(index, { secondary_attribute: e.target.value.trim() || undefined })}"
-                  ></ha-input>
-                  <div class="eac-ff">
-                    <ha-checkbox
-                      .checked="${!!alert.show_secondary_name}"
-                      @change="${(e) => this._updateAlert(index, { show_secondary_name: e.target.checked ? true : undefined })}"
-                    ></ha-checkbox>
-                  <span class="eac-ff-label">${this._t("show_secondary_name")}</span></div>
-                ` : ""}
-
-                <!-- Secondary static text -->
-                <div>
-                  <ha-input
-                    .label="${this._t("secondary_text")}"
-                    .value="${alert.secondary_text || ""}"
-                    @change="${(e) => this._updateAlert(index, { secondary_text: e.target.value || undefined })}"
-                  ></ha-input>
-                  <div class="helper-text">${this._t("secondary_text_help")}</div>
-                </div>
-                <div class="form-row">
-                  <ha-selector
-                    .hass="${this._hass}"
-                    .selector="${{ select: { mode: "dropdown", options: ["below", "right"].map((v) => ({ value: v, label: this._t("secondary_value_align_" + v) })) } }}"
-                    .value="${alert.secondary_value_align || "below"}"
-                    .label="${this._t("secondary_value_align")}"
-                    @value-changed="${(e) => this._updateAlert(index, { secondary_value_align: e.detail.value === "below" ? undefined : e.detail.value })}"
-                  ></ha-selector>
-                </div>
-                ` : ""}
-
+                <!-- ── SOUND, SPEECH AND PUSH ─────────────────────────────────────── -->
+                <div class="section-divider" data-sec="announce">🔊 ${this._t("announce_section")}</div>
+                <div class="rs-section-title">🔊 ${this._t("alert_sound")}</div>
                 <!-- Sound per alert -->
-                <div class="section-divider" data-sec="sound">🔊 ${this._t("alert_sound")}</div>
                 <div class="form-row">
                   <div class="form-row-inline">
                     <span>${this._t("alert_sound")}</span>
@@ -9519,18 +9602,18 @@ class EasyAlertCardEditor extends LitElement {
                 </div>
                 ${alert.sound ? html`
                   <div class="form-row">
-                    <ha-input
+                    <eac-input
                       .label="${this._t("alert_sound_url")}"
                       .value="${alert.sound_url || ""}"
                       placeholder="https://example.com/alert.mp3"
                       @change="${(e) => this._updateAlert(index, { sound_url: e.target.value || undefined })}"
-                    ></ha-input>
+                    ></eac-input>
                     <div class="helper-text">${this._t("alert_sound_url_help")}</div>
                   </div>
                 ` : ""}
 
+                <div class="rs-section-title">${this._t("section_tts")}</div>
                 <!-- TTS per alert -->
-                <div class="section-divider" data-sec="tts">${this._t("section_tts")}</div>
                 ${this.libraryMode === "alerts" ? html`<div class="helper-text">${this._t("alert_tts_help")}</div>` : html`<div class="form-row">
                   <div class="form-row-inline">
                     <span>${this._t("alert_tts")}</span>
@@ -9592,17 +9675,17 @@ class EasyAlertCardEditor extends LitElement {
                   </div>
                   ` : ''}`}
                   <div class="form-row">
-                    <ha-input
+                    <eac-input
                       .label="${this._t("alert_tts_message")}"
                       .value="${alert.tts_message || ''}"
                       @change="${(e) => this._updateAlert(index, { tts_message: e.target.value || undefined })}"
-                    ></ha-input>
+                    ></eac-input>
                     <div class="helper-text">${this._t("alert_tts_message_help")}</div>
                   </div>
                 ` : ""}
 
+                <div class="rs-section-title">${this._t("section_push_notify")}</div>
                 <!-- Push notify per alert -->
-                <div class="section-divider" data-sec="push">${this._t("section_push_notify")}</div>
                 ${this.libraryMode === "alerts" ? html`<div class="helper-text">${this._t("alert_push_notify_help")}</div>` : html`<div class="form-row">
                   <div class="form-row-inline">
                     <span>${this._t("alert_push_notify")}</span>
@@ -9618,19 +9701,19 @@ class EasyAlertCardEditor extends LitElement {
                 </div>`}
                 ${alert.push_notify || this.libraryMode === "alerts" ? html`
                   <div class="form-row">
-                    <ha-input
+                    <eac-input
                       .label="${this._t('alert_push_notify_title')}"
                       .value="${alert.push_notify_title || ''}"
                       @change="${(e) => this._updateAlert(index, { push_notify_title: e.target.value || undefined })}"
-                    ></ha-input>
+                    ></eac-input>
                     <div class="helper-text">${this._t("alert_push_notify_title_help")}</div>
                   </div>
                   <div class="form-row">
-                    <ha-input
+                    <eac-input
                       .label="${this._t('alert_push_notify_message')}"
                       .value="${alert.push_notify_message || ''}"
                       @change="${(e) => this._updateAlert(index, { push_notify_message: e.target.value || undefined })}"
-                    ></ha-input>
+                    ></eac-input>
                     <div class="helper-text">${this._t("alert_push_notify_message_help")}</div>
                   </div>
                   ${this.libraryMode === "alerts" ? "" : html`<div class="form-row">
@@ -10166,12 +10249,16 @@ class EasyAlertCardEditor extends LitElement {
   /** Small chips on an alert row for options that change how it behaves. */
   _alertChips(alert) {
     const chips = [];
+    const pr = typeof alert.priority === "string" ? alert.priority.toLowerCase() : "";
+    if (["critical", "warning", "info", "low"].includes(pr) || this.libraryMode === "alerts") {
+      const v = pr || "info", ic = { critical: "🔴", warning: "🟠", info: "🔵", low: "⚪" }[v] || "🔵";
+      chips.push(`${ic} ${this._t(`priority_${v}`)}`);
+    }
     if (alert.group) chips.push(`🗂️ ${this._t("alert_chip_group")}`);
     if (alert.persistent) chips.push(`📌 ${this._t("alert_chip_persistent")}`);
     if (alert.trigger_delay) chips.push(`⏳ ${alert.trigger_delay}s`);
-    if (alert.visible_to) chips.push(`👤 ${this._t("alert_chip_visible_to")}`);
-    if (alert.tts) chips.push("🗣️ TTS");
-    if (alert.push_notify) chips.push(`📱 ${this._t("alert_chip_push")}`);
+    if (alert.tts && this.libraryMode !== "alerts") chips.push("🗣️ TTS");
+    if (alert.push_notify && this.libraryMode !== "alerts") chips.push(`📱 ${this._t("alert_chip_push")}`);
     if (!chips.length) return "";
     return html`<div class="rs-chips rs-chips--summary">${chips.map((c) => html`<span class="rs-chip rs-chip--static">${c}</span>`)}</div>`;
   }
@@ -10413,17 +10500,17 @@ class EasyAlertCardEditor extends LitElement {
         <div class="alert-form">
           ${this._rsExport === si ? this._renderRsExport(rs) : ""}
           ${this._renderRsUsage(rs, si)}
-          <ha-input
+          <eac-input
             .label="${this._t("ruleset_name")}"
             .value="${rs.name || ""}"
             @change="${(e) => this._updateRuleSet(si, { name: e.target.value.trim() || undefined })}"
-          ></ha-input>
+          ></eac-input>
           <div>
-            <ha-input
+            <eac-input
               .label="${this._t("ruleset_id")}"
               .value="${String(rs.id ?? "")}"
               @change="${(e) => this._renameRuleSetId(si, e.target)}"
-            ></ha-input>
+            ></eac-input>
             <div class="helper-text">${this._t("ruleset_id_help")}</div>
           </div>
           ${this._renderRsPreview(rs, `rs_${si}`, si)}
@@ -10509,13 +10596,13 @@ class EasyAlertCardEditor extends LitElement {
         ${this._renderDestinationPicker(rs, si)}
       </div>
       ${!isAdmin ? html`<div class="rs-warning">⚠ ${this._t("notifications_admin_only")}</div>` : ""}
-      <ha-input
+      <eac-input
         type="number"
         .label="${this._t("notifications_retention")}"
         .value="${this._config.notifications_retention != null ? String(this._config.notifications_retention) : "3600"}"
         min="60" placeholder="3600"
         @change="${(e) => { const v = parseInt(e.target.value, 10); this._fireConfig({ ...this._config, notifications_retention: v > 0 && v !== 3600 ? v : undefined }); }}"
-      ></ha-input>
+      ></eac-input>
       <div class="helper-text">${this._t("notifications_retention_help")}</div>
       <div class="helper-text" style="color:var(--warning-color,#f4a835)">${this._t("notify_client_side")}</div>
     `;
@@ -10805,11 +10892,11 @@ class EasyAlertCardEditor extends LitElement {
             @value-changed="${(e) => this._rsRuleChanged(si, gi, ri, { entity: e.detail.value || undefined })}"
           ></ha-entity-picker>` : ""}
         ${r.field === "attribute" || r.field === "other_entity" ? html`
-          <ha-input
+          <eac-input
             .label="${this._t(r.field === "other_entity" ? "ruleset_attribute_optional" : "ruleset_attribute_path")}"
             .value="${r.attribute || ""}"
             @change="${(e) => this._rsRuleChanged(si, gi, ri, { attribute: e.target.value.trim() || undefined })}"
-          ></ha-input>` : ""}
+          ></eac-input>` : ""}
         ${this._renderRsValue(si, gi, ri, r)}
         ${RS_CASE_OPS.includes(r.op) && !["time", "weekday", "label", "area", "floor", "visibility", "sun"].includes(r.field) ? html`
           <div class="eac-ff">
@@ -10858,8 +10945,8 @@ class EasyAlertCardEditor extends LitElement {
     }
     if (r.field === "time") {
       const t = (key, labelKey) => html`
-        <ha-input type="time" .label="${this._t(labelKey)}" .value="${r[key] != null ? String(r[key]) : ""}"
-          @change="${(e) => set({ [key]: e.target.value || undefined })}"></ha-input>`;
+        <eac-input type="time" .label="${this._t(labelKey)}" .value="${r[key] != null ? String(r[key]) : ""}"
+          @change="${(e) => set({ [key]: e.target.value || undefined })}"></eac-input>`;
       return r.op === "between"
         ? html`<div class="rs-between">${t("value", "ruleset_value_from")}<span>${this._t("ruleset_and")}</span>${t("value2", "ruleset_value_to")}</div>`
         : t("value", "ruleset_value");
@@ -10885,31 +10972,31 @@ class EasyAlertCardEditor extends LitElement {
     if (r.op === "between") {
       return html`
         <div class="rs-between">
-          <ha-input type="number" .label="${this._t("ruleset_value_from")}"
+          <eac-input type="number" .label="${this._t("ruleset_value_from")}"
             .value="${r.value != null ? String(r.value) : ""}"
-            @change="${(e) => set({ value: toValue(e.target.value) })}"></ha-input>
+            @change="${(e) => set({ value: toValue(e.target.value) })}"></eac-input>
           <span>${this._t("ruleset_and")}</span>
-          <ha-input type="number" .label="${this._t("ruleset_value_to")}"
+          <eac-input type="number" .label="${this._t("ruleset_value_to")}"
             .value="${r.value2 != null ? String(r.value2) : ""}"
-            @change="${(e) => set({ value2: toValue(e.target.value) })}"></ha-input>
+            @change="${(e) => set({ value2: toValue(e.target.value) })}"></eac-input>
         </div>`;
     }
     if (isList) {
       return html`
         <div>
-          <ha-input .label="${this._t("ruleset_value")}"
+          <eac-input .label="${this._t("ruleset_value")}"
             .value="${vals.join(", ")}"
             @change="${(e) => set({ values: e.target.value.split(",").map((x) => x.trim()).filter(Boolean), value: undefined })}"
-          ></ha-input>
+          ></eac-input>
           <div class="helper-text">${this._t("ruleset_value_list_help")}</div>
         </div>`;
     }
     return html`
-      <ha-input type="${numeric ? "number" : "text"}"
+      <eac-input type="${numeric ? "number" : "text"}"
         .label="${r.field === "last_changed_ago" || r.op === "older" || r.op === "newer" ? this._t("ruleset_value_seconds") : this._t("ruleset_value")}"
         .value="${r.value != null ? String(r.value) : ""}"
         @change="${(e) => set({ value: toValue(e.target.value), values: undefined })}"
-      ></ha-input>`;
+      ></eac-input>`;
   }
 
   /** Live "N entities match" count with an expandable list, for a rule-set definition. */
@@ -11595,11 +11682,11 @@ class EasyAlertCardEditor extends LitElement {
         ></ha-service-control>
       ` : ""}
       ${type === "navigate" ? html`
-        <ha-input
+        <eac-input
           .label="${this._t("action_navigate_path")}"
           .value="${cfg.navigation_path || ""}"
           @change="${(e) => this._setActionConfig(index, key, "navigation_path", e.target.value)}"
-        ></ha-input>
+        ></eac-input>
       ` : ""}
       ${type === "more-info" ? html`
         <ha-entity-picker
@@ -11611,18 +11698,18 @@ class EasyAlertCardEditor extends LitElement {
         ></ha-entity-picker>
       ` : ""}
       ${type === "url" ? html`
-        <ha-input
+        <eac-input
           .label="${this._t("action_url_path")}"
           .value="${cfg.url_path || ""}"
           @change="${(e) => this._setActionConfig(index, key, "url_path", e.target.value)}"
-        ></ha-input>
+        ></eac-input>
       ` : ""}
       ${type === "assist" ? html`
-        <ha-input
+        <eac-input
           .label="${this._t("action_pipeline_id")}"
           .value="${cfg.pipeline_id || ""}"
           @change="${(e) => this._setActionConfig(index, key, "pipeline_id", e.target.value)}"
-        ></ha-input>
+        ></eac-input>
         <div class="helper-text">${this._t("action_pipeline_id_help")}</div>
         <div class="form-row">
           <div class="form-row-inline">
@@ -11645,13 +11732,13 @@ class EasyAlertCardEditor extends LitElement {
           </div>
           <div class="helper-text">${this._t("action_confirmation_help")}</div>
           ${cfg.confirmation ? html`
-            <ha-input
+            <eac-input
               style="margin-top:6px"
               .label="${this._t('action_confirmation_text')}"
               .value="${(typeof cfg.confirmation === 'object' && cfg.confirmation.text) || ''}"
               placeholder="${this._t('action_confirmation_placeholder')}"
               @change="${(e) => this._setActionConfirmationText(index, key, e.target.value)}"
-            ></ha-input>
+            ></eac-input>
           ` : ""}
         </div>
       ` : ""}
@@ -11712,11 +11799,11 @@ class EasyAlertCardEditor extends LitElement {
         ></ha-service-control>
       ` : ""}
       ${type === "navigate" ? html`
-        <ha-input
+        <eac-input
           .label="${this._t("action_navigate_path")}"
           .value="${cfg.navigation_path || ""}"
           @change="${(e) => this._setCardActionConfig(configKey, "navigation_path", e.target.value)}"
-        ></ha-input>
+        ></eac-input>
       ` : ""}
       ${type === "more-info" ? html`
         <ha-entity-picker
@@ -11728,18 +11815,18 @@ class EasyAlertCardEditor extends LitElement {
         ></ha-entity-picker>
       ` : ""}
       ${type === "url" ? html`
-        <ha-input
+        <eac-input
           .label="${this._t("action_url_path")}"
           .value="${cfg.url_path || ""}"
           @change="${(e) => this._setCardActionConfig(configKey, "url_path", e.target.value)}"
-        ></ha-input>
+        ></eac-input>
       ` : ""}
       ${type === "assist" ? html`
-        <ha-input
+        <eac-input
           .label="${this._t("action_pipeline_id")}"
           .value="${cfg.pipeline_id || ""}"
           @change="${(e) => this._setCardActionConfig(configKey, "pipeline_id", e.target.value)}"
-        ></ha-input>
+        ></eac-input>
         <div class="helper-text">${this._t("action_pipeline_id_help")}</div>
         <div class="form-row">
           <div class="form-row-inline">
@@ -11764,13 +11851,13 @@ class EasyAlertCardEditor extends LitElement {
           </div>
           <div class="helper-text">${this._t("action_confirmation_help")}</div>
           ${cfg.confirmation ? html`
-            <ha-input
+            <eac-input
               style="margin-top:6px"
               .label="${this._t('action_confirmation_text')}"
               .value="${(typeof cfg.confirmation === 'object' && cfg.confirmation.text) || ''}"
               placeholder="${this._t('action_confirmation_placeholder')}"
               @change="${(e) => this._setCardActionConfirmationText(configKey, e.target.value)}"
-            ></ha-input>
+            ></eac-input>
           ` : ""}
         </div>
       ` : ""}
@@ -12157,7 +12244,7 @@ class EasyAlertCardEditor extends LitElement {
         margin-bottom: 16px;
       }
       .form-row ha-select,
-      .form-row ha-input {
+      .form-row eac-input {
         width: 100%;
       }
 
@@ -12166,7 +12253,7 @@ class EasyAlertCardEditor extends LitElement {
         grid-template-columns: 1fr 1fr;
         gap: 12px;
       }
-      .form-row--two-col ha-input { width: 100%; }
+      .form-row--two-col eac-input { width: 100%; }
 
       .form-row-inline {
         display: flex;
@@ -12200,7 +12287,7 @@ class EasyAlertCardEditor extends LitElement {
         gap: 10px;
         margin-top: 8px;
       }
-      .icon-color-row ha-input {
+      .icon-color-row eac-input {
         flex: 1;
       }
       .icon-color-swatch {
@@ -12339,7 +12426,7 @@ class EasyAlertCardEditor extends LitElement {
         gap: 12px;
       }
       .alert-form ha-entity-picker,
-      .alert-form ha-input,
+      .alert-form eac-input,
       .alert-form ha-select {
         width: 100%;
       }
@@ -12766,7 +12853,7 @@ class EasyAlertCardEditor extends LitElement {
         gap: 12px;
         border-top: 1px solid rgba(3,169,244,0.15);
       }
-      .overlay-controls ha-input {
+      .overlay-controls eac-input {
         width: 100%;
       }
 
@@ -12794,15 +12881,30 @@ class EasyAlertCardEditor extends LitElement {
       }
       .native-select {
         width: 100%;
-        padding: 10px 12px;
+        padding: 5px 8px;
         border: 1px solid var(--divider-color, #ccc);
         border-radius: 6px;
         background: var(--card-background-color, #fff);
         color: var(--primary-text-color, #212121);
-        font-size: 1rem;
+        font-size: 0.9rem;
         cursor: pointer;
         appearance: auto;
       }
+      /* compact text boxes and the search picker (design system) */
+      eac-input, eac-picker { display: flex; flex-direction: column; gap: 3px; margin: 6px 0 2px; width: 100%; }
+      .eac-in-label { font-size: 0.85rem; color: var(--secondary-text-color, #888); font-weight: 500; }
+      .eac-in-box { width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--divider-color, #ccc); border-radius: 6px;
+        background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); font: inherit; font-size: 0.9rem; }
+      .eac-in-box:focus { outline: none; border-color: var(--primary-color, #03a9f4); }
+      .eac-pick-wrap { position: relative; }
+      .eac-pick-list { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 2px); max-height: 320px; overflow: auto;
+        background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, #ccc); border-radius: 6px;
+        box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+      .eac-pick-group { padding: 6px 10px 2px; font-size: 0.72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--secondary-text-color, #888); }
+      .eac-pick-opt { display: flex; justify-content: space-between; gap: 10px; padding: 5px 10px; cursor: pointer; font-size: 0.9rem; }
+      .eac-pick-opt b { font-weight: 500; } .eac-pick-opt small { opacity: .6; white-space: nowrap; }
+      .eac-pick-opt:hover, .eac-pick-opt.on { background: color-mix(in srgb, var(--primary-color, #03a9f4) 14%, transparent); }
+      .eac-pick-none { padding: 8px 10px; opacity: .6; }
       .native-select:focus {
         outline: none;
         border-color: var(--primary-color, #03a9f4);
@@ -13273,7 +13375,7 @@ class EasyAlertCardEditor extends LitElement {
         border-radius: 6px;
         background: var(--secondary-background-color, #f5f5f5);
       }
-      .rs-between ha-input {
+      .rs-between eac-input {
         flex: 1;
       }
       .rs-btn {

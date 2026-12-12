@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.11.31
+// Version: v2026.12.12.32
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -1576,11 +1576,11 @@ const STYLE = `
   .frow.col { flex-direction: column; align-items: stretch; }
   .unit { color: var(--eap-c-label); font-size: var(--ltek-fs-small); }
   .errtxt { color: var(--ltek-c-error) !important; }
-  input, select, textarea { font: inherit; font-size: var(--ltek-fs-label); color: var(--ltek-c-text); background: var(--secondary-background-color, rgba(0,0,0,.04));
-    border: 1px solid var(--eap-c-line); border-radius: var(--ltek-r-ctrl); padding: var(--ltek-ctrl-pad); box-sizing: border-box; width: 100%; }
+  input, select, textarea { font: inherit; font-size: .9rem; color: var(--ltek-c-text); background: var(--card-background-color, #fff);
+    border: 1px solid var(--divider-color, #ccc); border-radius: 6px; padding: 5px 8px; box-sizing: border-box; width: 100%; }
   input[type=number] { max-width: 120px; }
   textarea { font-family: var(--code-font-family, monospace); font-size: var(--ltek-fs-body); resize: vertical; }
-  input:focus, select:focus, textarea:focus { outline: 2px solid var(--ltek-c-accent); outline-offset: -1px; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary-color, #03a9f4); }
   .small-in { padding: 5px 8px; min-width: 140px; }
   .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 var(--ltek-sp-5); }
   .field { display: flex; flex-direction: column; gap: var(--ltek-sp-1); margin: var(--ltek-sp-5) 0; }

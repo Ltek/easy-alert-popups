@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.12.32
+
+- **Alert editor, reorganised:** Name, **Priority** and Groups at the top; then **Triggers** (what to watch: entity or rule set, its condition, on change, delay), **Appearance** (Show as, Style, the message and second line, the line under it, custom card), **Time on screen** (sticky, auto-hide, snooze), Summary slide, and **Sound, speech and push** in one section. Each collapsed row shows a **priority chip**.
+- **Style is a search picker:** type to find a style; each says whether it's Modern or Classic, and its family (your styles first).
+- **Compact boxes everywhere:** the editors' large Home Assistant text fields are replaced by small boxes with the label above, and dropdowns are slimmer, the same on every tab.
+- Removed what no longer applies on the page: the Look note with theme links on the Alerts tab, and Voice & push in a target's card settings (its speakers and phones are on the target).
+
 ## v2026.12.11.31
 
 - **The card draws modern looks too.** An alert whose style's look is a modern (animated) design now looks the same in Easy Alert Card as its banner; before, the card fell back to a classic look.
