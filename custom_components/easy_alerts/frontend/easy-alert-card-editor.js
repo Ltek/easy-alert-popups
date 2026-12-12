@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.12.107
+// Version: v2026.12.12.108
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.12.107";
+const CARD_VERSION = "2026.12.12.108";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -6608,6 +6608,7 @@ if (!customElements.get("eac-icon")) customElements.define("eac-icon", class ext
 // The Alerts tab of Easy Alerts & Popups: a style is the look (no priority), targets say who and where
 // A label's leading emoji (with its variation selector / joiners and the space after it)
 const _EMOJI_LEAD = /^(?:(?:\p{Extended_Pictographic}|[\u2190-\u21FF\u2B00-\u2BFF\u2300-\u23FF])[\uFE0F\u200D]*)+\s*/u;
+const _EMOJI_TAIL = /\s+(?:(?:\p{Extended_Pictographic}|[\u2190-\u21FF\u2B00-\u2BFF\u2300-\u23FF])[\uFE0F\u200D]*)+$/u;
 const ET_LIB = {
   priority_auto: "Default ({x})",
   priority_help: "Sets the badge, the sound and the spoken words, how long a notification can still show, and which banner or popup gives way: a higher one isn't replaced by a lower one. The style sets only the look.",
@@ -6974,7 +6975,7 @@ class EasyAlertCardEditor extends LitElement {
   _t(key) {
     const v = (this.libraryMode === "alerts" && ET_LIB[key]) || (ET[this._lang] && ET[this._lang][key]) || ET.en[key] || key;
     // Labels carry no emoji of their own (2026.12.12.46): the page draws Material Design Icons where they belong
-    return typeof v === "string" ? v.replace(_EMOJI_LEAD, "") : v;
+    return typeof v === "string" ? v.replace(_EMOJI_LEAD, "").replace(_EMOJI_TAIL, "") : v;
   }
 
   /** Returns a translated label for a theme option entry */
@@ -13878,6 +13879,10 @@ class EasyAlertCardEditor extends LitElement {
       .eac-only .form-row { margin: 0; padding: 8px 0; border-top: 1px solid var(--divider-color, rgba(128,128,128,.25)); }
       .eac-only .form-row:first-child, .eac-only .eac-gd-list > .form-row:first-child { border-top: 0; }
       .eac-only .form-row-inline { padding: 0; }
+      /* Stand-alone checkboxes (no description, nothing under them) next to each other: stacked close, no line */
+      .eac-only .form-row:not(:has(.helper-text, eac-input, eac-picker, select, .form-row, textarea)) { padding: 2px 0; }
+      .eac-only .form-row:not(:has(.helper-text, eac-input, eac-picker, select, .form-row, textarea))
+        + .form-row:not(:has(.helper-text, eac-input, eac-picker, select, .form-row, textarea)) { border-top: 0; }
       .eac-only .eac-ff { min-height: 32px; }
       .eac-only .eac-ff-label { font-size: 14px; }
       .eac-only .helper-text { font-size: 13px; margin-top: 2px; }

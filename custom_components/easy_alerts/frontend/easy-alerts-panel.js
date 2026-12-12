@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.12.47
+// Version: v2026.12.12.48
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -1900,6 +1900,8 @@ const STYLE = `
   .v2 .hc.fold > .bgrid { margin-bottom: 16px; }
   .v2 .hc.fold > .tbl { width: calc(100% - 32px); margin-bottom: 16px; }
   .v2 section.grp.sub > label.check, .v2 section.grp > label.check { padding: 12px; margin: 0; border-top: 1px solid var(--divider-color); font-size: 14px; }
+  .v2 section.grp > label.check + label.check { border-top: 0; padding-top: 2px; }
+  .v2 section.grp > label.check:has(+ label.check) { padding-bottom: 2px; }
   .v2 section.grp.sub > .hint, .v2 section.grp.sub > .muted, .v2 section.grp.sub > .list, .v2 section.grp.sub > .row-btns,
   .v2 section.grp.sub > .cols, .v2 section.grp.sub > pre, .v2 section.grp.sub > .btn { margin-left: 12px; margin-right: 12px; }
   .v2 section.grp.sub > .list { margin-bottom: 12px; border: 1px solid var(--divider-color); border-radius: 10px; gap: 0; overflow: hidden; }

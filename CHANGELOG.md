@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.12.48
+
+- **Checkboxes stacked closer:** in settings sections (a target's Its cards, the popup and style editors), checkboxes that stand alone (no description, nothing that opens under them) sit close together with no line between them, as in House Modes. Ones with a description or settings under them keep their line.
+- Labels no longer end in an emoji either (for example "Show snooze button 💤"), as they no longer start with one since .46.
+
 ## v2026.12.12.47
 
 - **Alarm design, the blue phase again:** the blue light's glow is wider and its tint now runs across the whole banner, fading out gradually like the red one; in .45 it still faded out within the first third, so it looked cut off.
