@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.12.40
+
+- **Fixed: one notification shown as several banners.** Targets made by importing cards kept the old card's **Rotate between multiple alerts**, which isn't on the Targets tab. Every screen then cycled one banner through every notification still on (notifications stay on for an hour), and showed them all again after each reload or library change. A target's banners now show each alert once as it starts, with no rotation. Cards' own banners keep the setting, and a rotation now shows in the Activity tab's Banners list.
+
 ## v2026.12.12.39
 
 - **Troubleshooting repeated banners:** the Activity tab has two new lists, kept until Home Assistant restarts. **Notifications Home Assistant saw** shows every notify call and bell notification, which automation sent it, its run, and what became of it: merged, kept as a copy, ignored, or a new notification, with the reason (for example "the same run sent another one with other text"). **Banners shown on screens** shows each alert banner a screen showed: the screen, the alert, what it matched and why.

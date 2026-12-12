@@ -10,7 +10,7 @@ OLD_DOMAIN: Final = "easy_alert_popups"
 OLD_STORE_KEY: Final = f"{OLD_DOMAIN}.devices"
 ISSUE_OLD_ACTION: Final = "old_action_name"
 ISSUE_MIGRATED: Final = "migrated_from_easy_alert_popups"
-VERSION: Final = "2026.12.12.39"
+VERSION: Final = "2026.12.12.40"
 
 # The bundled card and the small loader on every page
 CARD_FILE: Final = "easy-alert-card.js"

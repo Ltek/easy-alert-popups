@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.12.101
+// Version: v2026.12.12.102
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.12.101";
+const CARD_VERSION = "2026.12.12.102";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -4059,6 +4059,9 @@ const _ATC_OVERLAY = (() => {
     }
     const first = _eapLib?.targets?.[_eapHere.targets?.[0]];
     const config = { ..._libConfig(first?.card, ids), overlay_mode: true, __srv: "here" };
+    // A target's banners show each alert once as it starts. An imported card's "rotate between alerts" (not on the
+    // Targets tab) made every screen cycle through everything still on (an hour of notifications) again and again.
+    delete config.overlay_rotation; delete config.overlay_rotation_interval;
     const alerts = _atcApplyThemeStyles(_atcAttachRuleSets(config.alerts, config.rule_sets), config);
     const sig = (l) => (l || []).map((a) => (a._srv?.i || "") + ":" + _atcAlertKey(a)).join("|");
     if (old && sig(old.alerts) !== sig(alerts)) { _bases.delete(id); _prevS.delete(id); _filterNotified.delete(id); _rotDone.delete(id); _ovClearChanges(id); }
@@ -4920,7 +4923,7 @@ const _ATC_OVERLAY = (() => {
             }
           }
           if (items.length) {
-            if (!_updateRotationItems(id, items)) _startRotation(id, items, reg.config);
+            if (!_updateRotationItems(id, items)) { _startRotation(id, items, reg.config); _bannerReport(reg, id, { name: "rotation" }, items.map((x) => x.dedupeKey).join(", "), `a rotation of ${items.length} (the card's "Rotate between multiple alerts")`); }
             _currentWatcherAlert = { id, alertIdx: -1 }; // sentinel so hideIfFromCard works
             _bases.set(id, newBases);
             continue;
