@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.12.42
+
+- **A new look, on the Targets tab first** (a sample, for review before the other tabs follow), in the style of Home Assistant's own settings pages: each section is a card in your theme (its background, corners, border and shadow); headings are larger and in normal case; each setting is a row with its name and a one-line description on the left and the control beside it, with lines between rows; text is Home Assistant's normal size; on / off settings are switches. The open section has an accent-coloured edge. The list of targets is one card with a row per target.
+
 ## v2026.12.12.41
 
 - **Alert Presets:** the Preview button (it previewed in a card pane the page doesn't have) is now **▶**, which shows the preset as a banner on this screen, like ▶ on an alert.

@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.12.41
+// Version: v2026.12.12.42
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -15,6 +15,11 @@ const ICON = {
   trash: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M9 3v1H4v2h1v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6h1V4h-5V3H9m-2 3h10v13H7V6m2 2v9h2V8H9m4 0v9h2V8h-2Z"/></svg>',
   back: '<svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11h12Z"/></svg>',
 };
+/** A settings row (as Home Assistant's own pages): the title and a one-line description on the left, the control
+ *  beside them. wide: the control under them, full width. */
+const SROW = (title, desc, ctl, wide = false) => `<div class="srow ${wide ? "wide" : ""}"><div class="sinfo"><div class="stitle">${title}</div>${desc ? `<div class="sdesc">${desc}</div>` : ""}</div><div class="sctl">${ctl}</div></div>`;
+/** An on / off switch over a checkbox (its change event is the checkbox's). */
+const SWITCH = (attrs, on, label) => `<label class="tgl" title="${label}"><input type="checkbox" ${attrs} ${on ? "checked" : ""} aria-label="${label}"><span></span></label>`;
 /** An icon button, the same everywhere on the page (as on the Alerts tab: 24 px icons, 12 px apart in .iacts). */
 const IB = (act, v, icon, title, cls = "") => `<button class="ibtn ${cls}" data-act="${act}"${v != null ? ` data-v="${String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))}"` : ""} title="${title}" aria-label="${title}"><ha-icon icon="${icon}"></ha-icon></button>`;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -219,7 +224,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         <div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${this._tab === k ? "on" : ""}" data-act="tab" data-v="${k}">${l}</button>`).join("")}</div>
       </div>
       ${this._msg ? `<div class="msg ${this._msg.err ? "err" : ""}">${esc(this._msg.text)}<button class="icon" data-act="msg-x">✕</button></div>` : ""}
-      <div class="body">${!st ? `<div class="muted">Loading…</div>` : st.error ? `<div class="msg err">${esc(st.error)}</div>`
+      <div class="body ${this._tab === "targets" ? "v2" : ""}">${!st ? `<div class="muted">Loading…</div>` : st.error ? `<div class="msg err">${esc(st.error)}</div>`
         : this._fi ? this._renderFileImport()
         : this._tab === "popups" ? (this._edit ? this._renderEditor() : this._renderPopups())
         : this._tab === "banners" ? (this._be ? this._renderBannerEditor() : this._renderBanners())
@@ -857,7 +862,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         <button class="btn" data-act="imp-scan" title="See what an import would do; nothing changes until you apply it">Import from dashboards</button>
         <button class="btn primary" data-act="tgt-new">${ICON.plus} New target</button>
       </div>
-      ${tg.length ? `<div class="list">${tg.map(([name, t]) => `
+      ${tg.length ? `<div class="list hc">${tg.map(([name, t]) => `
         <div class="item">
           <div class="grow"><div class="name">${esc(name)}</div>
             <div class="muted">${esc(this._who(t))} · ${(t.ids || []).length} alert${(t.ids || []).length === 1 ? "" : "s"}${(t.groups || []).length ? ` (collections ${esc(t.groups.join(", "))})` : ""}${t.banners === false ? " · only in cards" : " · banners and popups too"}${(t.phones || []).length ? ` · ${t.phones.length} phone${t.phones.length === 1 ? "" : "s"}` : ""}${(t.speakers || []).length ? ` · ${t.speakers.length} speaker${t.speakers.length === 1 ? "" : "s"}` : ""}</div></div>
@@ -868,10 +873,10 @@ class EasyAlertPopupsPanel extends HTMLElement {
 
   _renderTargetEditor() {
     const e = this._te, t = e.t, saved = !e.dirty && e.old_name, st = this._state;
-    const box = (kind, v, l, on, extra = "", off = false) => `<label class="check ${off ? "muted" : ""}"><input type="checkbox" data-tw="${kind}" data-v="${esc(v)}" ${on ? "checked" : ""} ${off ? "disabled" : ""}> ${esc(l)}${extra}</label>`;
     const alerts = st.alerts || [];
     const inGroups = new Set(alerts.filter((a) => (a.groups || []).some((g) => (t.groups || []).includes(g))).map((a) => a.id));
     const count = new Set([...inGroups, ...(t.alerts || [])]).size;
+    const tgl = (kind, on, label) => SWITCH(`data-tw="${kind}" data-v="1"`, on, label);
     return `
       <div class="editor ${this._narrow ? "narrow" : ""}">
         <div class="form">
@@ -881,33 +886,29 @@ class EasyAlertPopupsPanel extends HTMLElement {
             <button class="btn ${saved ? "saved" : "accent"}" data-act="tgt-save" id="tsavebtn">${saved ? "Saved" : "Save"}</button>
             ${e.old_name ? `<div class="iacts">${IB("tgt-dup", null, "mdi:content-copy", "Duplicate")}${IB("tgt-del", null, "mdi:delete-outline", "Delete this target", "del")}</div>` : ""}
           </div>
-          <div class="frow"><label>Name</label><div class="fctl"><input data-tf="name" value="${esc(e.name)}" placeholder="kitchen-tablet"></div></div>
-          <div class="hint">Automations can send to it too: <code>targets: [${esc(e.name || "kitchen-tablet")}]</code>.</div>
-          <section class="grp">
+          <section class="grp hc">
+            ${SROW("Name", `Automations can send to it too: <code>targets: [${esc(e.name || "kitchen-tablet")}]</code>`,
+              `<input data-tf="name" value="${esc(e.name)}" placeholder="kitchen-tablet">`)}
+          </section>
+          <section class="grp hc">
             <h4>Devices &amp; Logins</h4>
-            <div class="incl">${box("everyone", "1", "Every screen (any login, any device)", t.everyone)}</div>
-            ${t.everyone ? "" : `<div class="frow"><label>Screens</label><div class="fctl">${this._combo("t:who", "Search logins and devices…")}</div></div>
-            <div class="hint">The screens of these logins (any device) and these devices (any login). Name devices on the Devices tab.</div>`}
-            <div class="frow"><label>Card IDs</label><div class="fctl">${this._combo("t:cards", "Type a card ID, e.g. wall-left")}</div></div>
-            <div class="hint">A card with <code>target: wall-left</code> shows only the targets that list <code>wall-left</code>, whatever screen it's on.</div>
-            <div class="incl" style="margin-top:8px">${box("banners", "1", "Also show them as banners and popups on these screens (each alert's Show as)", t.banners !== false)}</div>
-            <div class="hint">Off: they only show in cards. On a view with a card showing them, the card shows them instead (a setting on the card); critical ones still show.</div>
+            ${SROW("Every screen", "Any login, on any device", tgl("everyone", t.everyone, "Every screen"))}
+            ${t.everyone ? "" : SROW("Screens", "These logins (any device) and these devices (any login). Name devices on the Devices tab.", this._combo("t:who", "Search logins and devices…"))}
+            ${SROW("Card IDs", "A card with <code>target: wall-left</code> shows the targets that list <code>wall-left</code>, on any screen.", this._combo("t:cards", "Type a card ID, e.g. wall-left"))}
+            ${SROW("Banners and popups", "Also show these alerts over the page on these screens (each alert's Show as). Off: only in cards.", tgl("banners", t.banners !== false, "Banners and popups"))}
           </section>
-          <section class="grp">
-            <h4>Alerts <span class="muted">· ${count}</span></h4>
-            ${this._combo("t:alerts", (st.groups || []).length ? "Search alerts and collections…" : "Search alerts…")}
-            <div class="hint">${(st.groups || []).length ? "A collection (🗂️) takes every alert in it, now and later. Put alerts in collections on the Alerts tab." : "Tip: put alerts in collections on the Alerts tab (safety, doors…), then pick a whole collection here."}</div>
+          <section class="grp hc">
+            <h4>Alerts <span class="sub-n">· ${count}</span></h4>
+            ${SROW("Alerts", (st.groups || []).length ? "Single alerts, or a whole collection (🗂️): every alert in it, now and later." : "The alerts this target shows.",
+              this._combo("t:alerts", (st.groups || []).length ? "Search alerts and collections…" : "Search alerts…"), true)}
           </section>
-          <section class="grp">
+          <section class="grp hc">
             <h4>Speakers and phones</h4>
             ${this._outputsHtml(t)}
-            <div class="hint">Every alert in this target speaks on its speakers and pushes to its phones when it starts (the
-              words are the alert's, Alerts tab). An alert in several targets goes to each once. To push only some alerts,
-              make a target with just those alerts and the phone, and no screens.</div>
           </section>
-          <div class="hint" style="margin-top:14px">The cards showing this target: how they look and behave. When a screen has several
-            targets, the most specific one's apply (card ID, then device, then login, then every screen).</div>
-          ${CARD_PARTS.map(([k, title]) => `<section class="grp"><h4>${title}</h4><div class="te-ed" data-part="${k}"></div></section>`).join("")}
+          <div class="sintro">How the cards showing this target look and behave. When a screen has several targets, the most
+            specific one's settings apply (card ID, then device, then login, then every screen).</div>
+          ${CARD_PARTS.map(([k, title]) => `<section class="grp hc"><h4>${title}</h4><div class="te-ed" data-part="${k}"></div></section>`).join("")}
         </div>
         <div class="side">
           <div class="pv-head">Preview</div>
@@ -923,10 +924,10 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const spk = t.speakers || [];
     const eng = spk.find((x) => x.entity)?.engine || "", ntype = spk.find((x) => x.notify_service)?.notify_type || "";
     return `
-      <div class="frow"><label>Phones</label><div class="fctl">${this._combo("t:phones", "Search phones…")}</div></div>
-      <div class="frow"><label>Speakers</label><div class="fctl">${this._combo("t:speakers", "Search media players and notify services…")}</div></div>
-      ${spk.some((x) => x.entity) ? `<div class="frow"><label>Voice</label><div class="fctl"><select data-to="engine"><option value="">The first text-to-speech engine</option>${engines.map(([v, l]) => `<option value="${esc(v)}" ${eng === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div></div>` : ""}
-      ${spk.some((x) => x.notify_service) ? `<div class="frow"><label>Announce as</label><div class="fctl"><select data-to="ntype"><option value="">tts</option><option value="announce" ${ntype === "announce" ? "selected" : ""}>announce</option></select></div></div>` : ""}`;
+      ${SROW("Phones", "Each alert in this target pushes to these phones (Companion app) when it starts.", this._combo("t:phones", "Search phones…"))}
+      ${SROW("Speakers", "Each alert is spoken here when it starts: media players, or notify services such as Alexa.", this._combo("t:speakers", "Search media players and notify services…"))}
+      ${spk.some((x) => x.entity) ? SROW("Voice", "The text-to-speech engine for the media players.", `<select data-to="engine"><option value="">The first text-to-speech engine</option>${engines.map(([v, l]) => `<option value="${esc(v)}" ${eng === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`) : ""}
+      ${spk.some((x) => x.notify_service) ? SROW("Announce as", "How notify services speak (Alexa: announce plays a chime first).", `<select data-to="ntype"><option value="">tts</option><option value="announce" ${ntype === "announce" ? "selected" : ""}>announce</option></select>`) : ""}`;
   }
 
   /** The target editor's chip pickers (fields "t:…"): what's chosen, as option values. */
@@ -1837,6 +1838,45 @@ const STYLE = `
   .seg button + button { border-left: 1px solid var(--eap-c-line); }
   .seg button.on { background: var(--ltek-c-accent); color: var(--ltek-c-on-accent); }
   .combo { position: relative; width: 100%; }
+  /* ── v2 (the Targets tab first): Home Assistant's own look. Sections are HA cards, settings are rows with a title,
+     a one-line description and the control beside them, normal text size, one level of framing ── */
+  .v2 { font-size: 14px; }
+  .v2 .form { background: none; border: 0; padding: 0; }
+  .v2 .toolbar { border-bottom: 0; }
+  .v2 .hc { background: var(--ha-card-background, var(--card-background-color)); border-radius: var(--ha-card-border-radius, 12px);
+    box-shadow: var(--ha-card-box-shadow, none); border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color));
+    margin: 0 0 16px; padding: 0; overflow: visible; }
+  .v2 section.grp.sub, .v2 section.grp.sub.open { padding: 0; margin: 0 0 16px; border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color)); }
+  .v2 section.grp.sub.open { box-shadow: inset 3px 0 0 var(--accent-color, var(--primary-color)), var(--ha-card-box-shadow, 0 0 0 transparent); }
+  .v2 section.grp.sub + section.grp.sub { border-top-color: var(--ha-card-border-color, var(--divider-color)); }
+  .v2 section.grp > h4, .v2 section.grp.sub > .sub-h, .v2 section.grp.sub.open > .sub-h { font-size: 20px; font-weight: 400; text-transform: none;
+    letter-spacing: 0; color: var(--ha-card-header-color, var(--primary-text-color)); padding: 14px 16px; margin: 0; }
+  .v2 .sub-n { color: var(--secondary-text-color); font-size: 14px; }
+  .v2 .srow { display: grid; grid-template-columns: minmax(180px, 34%) minmax(0, 1fr); gap: 6px 24px; align-items: center;
+    padding: 14px 16px; min-height: 44px; border-top: 1px solid var(--divider-color); }
+  .v2 section.grp > .srow:first-child { border-top: 0; }
+  .v2 .srow.wide { grid-template-columns: 1fr; }
+  .v2 .stitle { font-size: 14px; color: var(--primary-text-color); }
+  .v2 .sdesc { font-size: 13px; color: var(--secondary-text-color); margin-top: 2px; line-height: 1.35; }
+  .v2 .sctl { min-width: 0; }
+  .v2 .sctl > input, .v2 .sctl > select { font-size: 14px; padding: 8px 10px; }
+  .v2 .sintro { font-size: 13px; color: var(--secondary-text-color); margin: 8px 4px 12px; }
+  .v2 .te-ed { padding: 0 16px 12px; }
+  .v2 .list.hc { gap: 0; }
+  .v2 .list.hc > .item { background: none; border: 0; border-radius: 0; border-top: 1px solid var(--divider-color); padding: 14px 16px; min-height: 44px; }
+  .v2 .list.hc > .item:first-child { border-top: 0; }
+  .v2 .item .name { font-size: 16px; font-weight: 400; }
+  .v2 .item .muted { font-size: 13px; }
+  .v2 .row-head .muted { font-size: 14px; }
+  /* a switch, as Home Assistant's */
+  .tgl { position: relative; display: inline-block; width: 36px; height: 20px; flex: none; cursor: pointer; }
+  .tgl input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .tgl span { position: absolute; inset: 3px 0; border-radius: 7px; background: color-mix(in srgb, var(--switch-unchecked-track-color, var(--disabled-color, #9e9e9e)) 50%, transparent); transition: background .15s; }
+  .tgl span::after { content: ""; position: absolute; top: -3px; left: 0; width: 20px; height: 20px; border-radius: 50%;
+    background: var(--switch-unchecked-button-color, #fafafa); box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: transform .15s, background .15s; }
+  .tgl input:checked + span { background: color-mix(in srgb, var(--switch-checked-track-color, var(--primary-color)) 55%, transparent); }
+  .tgl input:checked + span::after { transform: translateX(16px); background: var(--switch-checked-button-color, var(--primary-color)); }
+  .tgl input:focus-visible + span { outline: 2px solid var(--primary-color); outline-offset: 2px; }
   .iacts { display: inline-flex; align-items: center; gap: 12px; flex: none; }
   .ibtn { background: none; border: 0; padding: 4px; line-height: 0; border-radius: 6px; cursor: pointer; color: var(--secondary-text-color, #aaa); }
   .ibtn ha-icon { --mdc-icon-size: 24px; }
