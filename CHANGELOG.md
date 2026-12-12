@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.12.44
+
+- **The new look on every tab:** Popups, Styles, Alerts, Rule Sets, Devices, Activity and Settings now look like the Targets tab and House Modes' pages. Each tab, and each popup and style editor, is a card in your theme with a large title and a short introduction; its parts are rounded boxes with a › chevron, an accent-coloured title and a summary; settings are rows with their name and a one-line description beside the control; lists are one box with a line between rows; text is Home Assistant's normal size.
+- **Quieter alert rows** on the Alerts tab: a coloured dot for the priority before the name, and the rest (what it watches, priority, style, collections, options) as one line of plain text under it, instead of a row of coloured chips.
+
 ## v2026.12.12.43
 
 - **Targets tab, subsections as in House Modes:** a target's editor is two cards: the target (its name as the title, a short introduction, then Devices & Logins, Alerts, and Speakers and phones) and Its cards (Card look, Cycling, Card controls, Snooze, History, All clear). Each subsection is a rounded box inside its card with a › chevron, an accent-coloured title and a short summary (for example "2 screen(s) · 1 card ID(s)" or "3 alerts"); an open one has an accent-coloured border.

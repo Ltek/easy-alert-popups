@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.12.103
+// Version: v2026.12.12.104
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.12.103";
+const CARD_VERSION = "2026.12.12.104";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -1762,6 +1762,7 @@ const ET = {
     alert_disable: "Switch this alert off",
     alert_duplicate: "Duplicate alert",
     alert_edit: "Edit",
+    alert_meta_summary: "summary slide",
     alert_edit_close: "Close the editor",
     ruleset_duplicate: "Duplicate rule set",
     copy_suffix: "(copy)",
@@ -9099,8 +9100,11 @@ class EasyAlertCardEditor extends LitElement {
            @drop="${(e) => { e.preventDefault(); const from = this._dragFrom; this._dragFrom = null; this._dragOver = null; if (from != null) this._moveAlert(from, index); }}">
       <div class="${`alert-item${isEditing ? " is-editing" : ""}`}">
         <div class="alert-summary-text">
-          <div class="alert-entity-label">${this._modeIcon(mode)} ${alert.name || html`${this._t("alert_num")} ${index + 1}: ${entityLabel}`}${this.libraryMode === "alerts" ? this._alertChips(alert) : ""}</div>
-          ${alert.name ? html`<div class="alert-msg-label">${entityLabel}</div>` : (msgSnippet ? html`<div class="alert-msg-label">${msgSnippet}</div>` : "")}
+          ${this.libraryMode === "alerts" ? html`
+          <div class="alert-entity-label">${this._libDot(alert)}<span>${alert.name || entityLabel}</span></div>
+          <div class="alert-msg-label">${alert.name ? html`${entityLabel} · ` : ""}${this._libMeta(alert)}</div>` : html`
+          <div class="alert-entity-label">${this._modeIcon(mode)} ${alert.name || html`${this._t("alert_num")} ${index + 1}: ${entityLabel}`}</div>
+          ${alert.name ? html`<div class="alert-msg-label">${entityLabel}</div>` : (msgSnippet ? html`<div class="alert-msg-label">${msgSnippet}</div>` : "")}`}
           ${this.libraryMode === "alerts" ? "" : this._alertChips(alert)}
         </div>
         <div class="alert-actions">
@@ -10339,7 +10343,30 @@ class EasyAlertCardEditor extends LitElement {
       || String(alerts[x]?.name || alerts[x]?.message || "").localeCompare(String(alerts[y]?.name || alerts[y]?.message || "")));
   }
 
+  /** The Alerts tab's quiet row (as Home Assistant's lists): a coloured dot for the priority before the name, and
+   *  the rest as plain text on the second line (what it watches · its style · its collections · options). */
+  _libDot(alert) {
+    const v = String(alert.priority || "info").toLowerCase();
+    const c = { critical: "var(--error-color, #f44336)", warning: "var(--warning-color, #ff9800)", info: "var(--info-color, #2196f3)", low: "var(--disabled-color, #9e9e9e)" }[v] || "var(--info-color, #2196f3)";
+    return html`<span class="eac-pdot" style="background:${c}" title="${this._t(`priority_${v}`)}"></span>`;
+  }
+  _libMeta(alert) {
+    const sh = globalThis.__easyAlertShared, pre = sh?.presetStyles?.() || [];
+    const st = alert.style ? sh?.style?.(alert.style) : null;
+    const p = pre.find((x) => x.id === (st?.look || alert.style));
+    const out = [this._t(`priority_${String(alert.priority || "info").toLowerCase()}`)];
+    out.push(alert.style ? (sh?.styles?.().includes(alert.style) ? alert.style : p?.name || alert.style) + (p ? ` (${p.kind})` : "") : this._t("style_default"));
+    if (alert.popup) out.push(`popup ${alert.popup}`);
+    else if (alert.overlay === false) out.push(this._t("show_as_none"));
+    if ((alert.groups || []).length) out.push(alert.groups.join(", "));
+    if (alert.group) out.push(this._t("alert_meta_summary"));
+    if (alert.persistent) out.push(this._t("alert_chip_persistent").toLowerCase());
+    if (alert.trigger_delay) out.push(`${alert.trigger_delay}s delay`);
+    return out.join(" · ");
+  }
+
   _alertChips(alert) {
+    if (this.libraryMode === "alerts") return "";
     const chips = [];
     const pr = typeof alert.priority === "string" ? alert.priority.toLowerCase() : "";
     if (["critical", "warning", "info", "low"].includes(pr) || this.libraryMode === "alerts") {
@@ -13033,7 +13060,10 @@ class EasyAlertCardEditor extends LitElement {
       .eac-row--lib .alert-entity-label .rs-chips { display: inline-flex; margin: 0; }
       .alert-actions { gap: 12px !important; align-items: center; }
       .eac-act ha-icon { --mdc-icon-size: 24px !important; }
-      .alert-item { cursor: default; } .eac-icon-pv { --mdc-icon-size: 22px; flex: none; }
+      .alert-item { cursor: default; }
+      .eac-pdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; margin-right: 8px; }
+      .eac-row--lib .alert-entity-label { font-size: 15px; font-weight: 500; }
+      .eac-row--lib .alert-msg-label { font-size: 13px; color: var(--secondary-text-color); white-space: normal; } .eac-icon-pv { --mdc-icon-size: 22px; flex: none; }
       .native-select:focus {
         outline: none;
         border-color: var(--primary-color, #03a9f4);
