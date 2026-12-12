@@ -64,7 +64,7 @@ export function designToast(o) {
   const tvBg = K.cf === "ead-c-tv" ? ' style="background-color:rgba(var(--c),.08)"' : "";
   const icon = o.icon ? `<span class="ead-ic">${o.icon}</span>`
     : D.i ? `<span class="ead-ic"><ha-icon icon="${D.i}"></ha-icon></span>`
-    : `<span class="ead-ic ead-emoji">${o.themeIcon || "🔔"}</span>`;
+    : o.themeIcon ? `<span class="ead-ic ead-emoji">${o.themeIcon}</span>` : `<span class="ead-ic"><ha-icon icon="mdi:bell"></ha-icon></span>`;
   const el = document.createElement("div");
   el.className = `ead${o.light ? " ead-light" : ""}`;
   el.dataset.r = D.r;

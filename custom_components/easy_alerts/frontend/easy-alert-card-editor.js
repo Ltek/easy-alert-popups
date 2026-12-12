@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.12.105
+// Version: v2026.12.12.106
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.12.105";
+const CARD_VERSION = "2026.12.12.106";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -6606,6 +6606,8 @@ if (!customElements.get("eac-icon")) customElements.define("eac-icon", class ext
 });
 
 // The Alerts tab of Easy Alerts & Popups: a style is the look (no priority), targets say who and where
+// A label's leading emoji (with its variation selector / joiners and the space after it)
+const _EMOJI_LEAD = /^(?:(?:\p{Extended_Pictographic}|[\u2190-\u21FF\u2B00-\u2BFF\u2300-\u23FF])[\uFE0F\u200D]*)+\s*/u;
 const ET_LIB = {
   priority_auto: "Default ({x})",
   priority_help: "Sets the badge, the sound and the spoken words, how long a notification can still show, and which banner or popup gives way: a higher one isn't replaced by a lower one. The style sets only the look.",
@@ -6970,8 +6972,9 @@ class EasyAlertCardEditor extends LitElement {
   // Translation helper
   // -------------------------------------------------------------------------
   _t(key) {
-    if (this.libraryMode === "alerts" && ET_LIB[key]) return ET_LIB[key];
-    return (ET[this._lang] && ET[this._lang][key]) || ET.en[key] || key;
+    const v = (this.libraryMode === "alerts" && ET_LIB[key]) || (ET[this._lang] && ET[this._lang][key]) || ET.en[key] || key;
+    // Labels carry no emoji of their own (2026.12.12.46): the page draws Material Design Icons where they belong
+    return typeof v === "string" ? v.replace(_EMOJI_LEAD, "") : v;
   }
 
   /** Returns a translated label for a theme option entry */
@@ -7012,7 +7015,7 @@ class EasyAlertCardEditor extends LitElement {
     const lang = this._lang || "en";
     const g = THEME_GROUP_I18N[cat];
     const name = g ? (g[lang] || g.en) : cat;
-    return `${emoji} ${name}`;
+    return name; // (no emoji: MDI only, 2026.12.12.46)
   }
 
   // -------------------------------------------------------------------------
@@ -7057,14 +7060,14 @@ class EasyAlertCardEditor extends LitElement {
       ${this._embedded ? "" : html`<div class="hub-header"><span class="hub-title">Easy Alert Card</span></div>`}
 
       ${this.targetMode ? "" : html`<details class="eac-subpanel eac-quickstart">
-        <summary>🚀 ${this._t("quick_start_title")}</summary>
+        <summary><ha-icon class="eac-mi" icon="mdi:rocket-launch-outline"></ha-icon> ${this._t("quick_start_title")}</summary>
         <div class="eac-subpanel-body helper-text eac-qs-body">${this._t("quick_start_body").split("\n").map((l) => html`<p>${l}</p>`)}</div>
       </details>
       ${this._renderImportPanel()}`}
       ${this.targetMode ? "" : html`
       <!-- Alerts — full width -->
       <button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("alerts")}">
-        <span class="hub-tile-icon">🚨</span>
+        <span class="hub-tile-icon"><ha-icon class="eac-mi" icon="mdi:alert-outline"></ha-icon></span>
         <div class="hub-tile-text">
           <span class="hub-tile-label">${this._t("tab_alerts")}</span>
           <span class="hub-tile-desc">${this._t("hub_desc_alerts")}</span>
@@ -7074,7 +7077,7 @@ class EasyAlertCardEditor extends LitElement {
 
       <!-- Rule sets — full width -->
       <button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("rulesets")}">
-        <span class="hub-tile-icon">🧩</span>
+        <span class="hub-tile-icon"><ha-icon class="eac-mi" icon="mdi:puzzle-outline"></ha-icon></span>
         <div class="hub-tile-text">
           <span class="hub-tile-label">${this._t("tab_rulesets")}</span>
           <span class="hub-tile-desc">${this._t("hub_desc_rulesets")}</span>
@@ -7084,7 +7087,7 @@ class EasyAlertCardEditor extends LitElement {
 
       <div class="hub-list">
       ${this.targetMode ? "" : html`<button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("layout")}">
-        <span class="hub-tile-icon">🎨</span>
+        <span class="hub-tile-icon"><ha-icon class="eac-mi" icon="mdi:palette-outline"></ha-icon></span>
         <div class="hub-tile-text">
           <span class="hub-tile-label">${this._t("tab_layout")}</span>
           <span class="hub-tile-desc">${this._t("hub_desc_layout")}</span>
@@ -7092,7 +7095,7 @@ class EasyAlertCardEditor extends LitElement {
         ${Object.keys(cfg.theme_styles || {}).length ? html`<span class="hub-badge hub-badge--alerts">${Object.keys(cfg.theme_styles).length}</span>` : ""}
       </button>`}
       <button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("general")}">
-        <span class="hub-tile-icon">⚙️</span>
+        <span class="hub-tile-icon"><ha-icon class="eac-mi" icon="mdi:cog-outline"></ha-icon></span>
         <div class="hub-tile-text">
           <span class="hub-tile-label">${this._t("tab_general")}</span>
           <span class="hub-tile-desc">${this._t("hub_desc_general")}</span>
@@ -7100,7 +7103,7 @@ class EasyAlertCardEditor extends LitElement {
         
       </button>
       <button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("history")}">
-        <span class="hub-tile-icon">📋</span>
+        <span class="hub-tile-icon"><ha-icon class="eac-mi" icon="mdi:history"></ha-icon></span>
         <div class="hub-tile-text">
           <span class="hub-tile-label">${this._t("tab_history")}</span>
           <span class="hub-tile-desc">${this._t("hub_desc_history")}</span>
@@ -7108,7 +7111,7 @@ class EasyAlertCardEditor extends LitElement {
         
       </button>
       ${this.targetMode ? "" : html`<button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("overlay")}">
-        <span class="hub-tile-icon">🔔</span>
+        <span class="hub-tile-icon"><ha-icon class="eac-mi" icon="mdi:message-alert-outline"></ha-icon></span>
         <div class="hub-tile-text">
           <span class="hub-tile-label">${this._t("tab_overlay")}</span>
           <span class="hub-tile-desc">${this._t("hub_desc_overlay")}</span>
@@ -7116,7 +7119,7 @@ class EasyAlertCardEditor extends LitElement {
         ${overlayOn && cfg.overlay_content !== "card" ? html`<span class="hub-badge hub-badge--on">ON</span>` : ""}
       </button>`}
       ${this.profileMode ? "" : html`<button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("popups")}">
-        <span class="hub-tile-icon">🪟</span>
+        <span class="hub-tile-icon"><ha-icon class="eac-mi" icon="mdi:window-maximize"></ha-icon></span>
         <div class="hub-tile-text">
           <span class="hub-tile-label">${this._t("tab_popups")}</span>
           <span class="hub-tile-desc">${this._t("hub_desc_popups")}</span>
@@ -7124,7 +7127,7 @@ class EasyAlertCardEditor extends LitElement {
         ${overlayOn && cfg.overlay_content === "card" ? html`<span class="hub-badge hub-badge--on">ON</span>` : ""}
       </button>`}
       <button class="hub-tile hub-tile--wide" @click="${() => this._sectionChanged("allclear")}">
-        <span class="hub-tile-icon">✅</span>
+        <span class="hub-tile-icon"><ha-icon class="eac-mi" icon="mdi:check-circle-outline"></ha-icon></span>
         <div class="hub-tile-text">
           <span class="hub-tile-label">${this._t("tab_allclear")}</span>
           <span class="hub-tile-desc">${this._t("hub_desc_allclear")}</span>
@@ -7170,14 +7173,14 @@ class EasyAlertCardEditor extends LitElement {
     const n = found ? (found.alerts || []).length : 0;
     return html`
       <details class="eac-subpanel eac-import" ?open="${!!st.open}" @toggle="${(e) => { st.open = e.target.open; }}">
-        <summary>📥 ${this._t("import_title")}</summary>
+        <summary><ha-icon class="eac-mi" icon="mdi:import"></ha-icon> ${this._t("import_title")}</summary>
         <div class="eac-subpanel-body">
           <div class="helper-text">${this._t("import_help")}</div>
           <ha-yaml-editor .hass="${this._hass}" .defaultValue="${st.value || ""}"
             @value-changed="${(e) => { st.value = e.detail?.isValid === false ? null : e.detail.value; st.invalid = e.detail?.isValid === false; st.confirm = false; st.done = false; this.requestUpdate(); }}"></ha-yaml-editor>
-          ${st.done ? html`<div class="rs-notice">✓ ${this._t("import_done")}</div>` : ""}
-          ${st.invalid ? html`<div class="rs-warning">⚠ ${this._t("import_invalid")}</div>`
-            : st.value && !found ? html`<div class="rs-warning">⚠ ${this._t("import_not_found")}</div>`
+          ${st.done ? html`<div class="rs-notice"><ha-icon class="eac-mi" icon="mdi:check"></ha-icon> ${this._t("import_done")}</div>` : ""}
+          ${st.invalid ? html`<div class="rs-warning"><ha-icon class="eac-mi" icon="mdi:alert-outline"></ha-icon> ${this._t("import_invalid")}</div>`
+            : st.value && !found ? html`<div class="rs-warning"><ha-icon class="eac-mi" icon="mdi:alert-outline"></ha-icon> ${this._t("import_not_found")}</div>`
             : found ? html`<div class="helper-text">${this._t("import_found").replace("{n}", n)}</div>` : ""}
           ${st.confirm ? html`
             <span class="eac-confirm">
@@ -7280,7 +7283,7 @@ class EasyAlertCardEditor extends LitElement {
           class="native-select"
           @change="${(e) => handler(e.target.value)}"
         >
-          ${mine.length ? html`<optgroup label="⭐ ${this._t("themes_mine")}">
+          ${mine.length ? html`<optgroup label="${this._t("themes_mine")}">
             ${mine.map(([id]) => html`<option value="${id}" ?selected="${currentValue === id}">${this._themeLabel({ value: id })}</option>`)}
           </optgroup>` : ""}
           ${groups.map((g) => html`
@@ -7407,7 +7410,7 @@ class EasyAlertCardEditor extends LitElement {
         ${["used", "custom", "presets", "builtin"].map((f) => html`<button role="tab" class="eac-seg-btn ${filter === f ? "is-on" : ""}"
           aria-selected="${filter === f}" @click="${() => { this._themeFilter = f; this.requestUpdate(); }}">${this._t("themes_filter_" + f)}</button>`)}
       </div>
-      ${this._themePreview ? html`<div class="rs-notice">🔍 ${this._t("theme_previewing").replace("{name}", nameOf(this._themePreview))}</div>` : ""}
+      ${this._themePreview ? html`<div class="rs-notice"><ha-icon class="eac-mi" icon="mdi:magnify"></ha-icon> ${this._t("theme_previewing").replace("{name}", nameOf(this._themePreview))}</div>` : ""}
       ${groups.map(([cat, emoji, items]) => html`
         <div class="rs-section-title">${cat === "timer" ? `⏱️ ${this._t("timer_theme_category")}` : this._groupLabel(cat, emoji)}</div>
         <div class="eac-theme-list">${items.map((v) => this._renderThemeRow(v, nameOf(v), used.get(v) || 0, !!customs[v]))}</div>`)}
@@ -7638,14 +7641,14 @@ class EasyAlertCardEditor extends LitElement {
     const group = (id, icon, titleKey, content) => only ? (only === id ? content : "") : html`
       <details class="eac-subpanel eac-gd" ?open="${open.has(id)}"
         @toggle="${(e) => { if (e.target.open) open.add(id); else open.delete(id); }}">
-        <summary>${icon} ${this._t(titleKey)}${MOD[id] ? html`<ha-icon class="sec-changed" icon="mdi:pencil" title="${this._t("theme_customized")}"></ha-icon>` : ""}</summary>
+        <summary><ha-icon class="eac-mi" icon="${icon}"></ha-icon> ${this._t(titleKey)}${MOD[id] ? html`<ha-icon class="sec-changed" icon="mdi:pencil" title="${this._t("theme_customized")}"></ha-icon>` : ""}</summary>
         <div class="eac-subpanel-body">${content}</div>
       </details>`;
     return html`
       ${only ? "" : html`${this._renderSectionHeader("tab_general")}
       <div class="helper-text">${this._t("global_defaults_help")}</div>`}
       <div class="eac-gd-list">
-        ${group("look", "🖼️", "layout_defaults_look", html`
+        ${group("look", "mdi:image-outline", "layout_defaults_look", html`
       <div class="form-row">
         <div class="form-row-inline">
           <div class="eac-ff">
@@ -7812,7 +7815,7 @@ class EasyAlertCardEditor extends LitElement {
       </div>
 
         `)}
-        ${group("cycling", "🔄", "section_cycling", html`
+        ${group("cycling", "mdi:sync", "section_cycling", html`
       <div class="form-row">
         <eac-input
           .label="${this._t("cycle_interval")}"
@@ -7849,7 +7852,7 @@ class EasyAlertCardEditor extends LitElement {
       </div>
 
         `)}
-        ${group("controls", "🎛️", "section_card_controls", html`
+        ${group("controls", "mdi:tune-variant", "section_card_controls", html`
       <div class="form-row">
         <div class="form-row-inline">
           <div class="eac-ff">
@@ -7902,7 +7905,7 @@ class EasyAlertCardEditor extends LitElement {
       </div>
 
         `)}
-        ${group("snooze", "💤", "section_snooze", html`
+        ${group("snooze", "mdi:sleep", "section_snooze", html`
       <div class="form-row">
         <div class="native-select-wrap">
           <label class="native-select-label">${this._t("snooze_default_duration")}</label>
@@ -7936,7 +7939,7 @@ class EasyAlertCardEditor extends LitElement {
         </div>
       </div>
         `)}
-        ${this.profileMode ? "" : group("voice", "🗣️", "section_voice_push", html`
+        ${this.profileMode ? "" : group("voice", "mdi:account-voice", "section_voice_push", html`
           <div class="rs-section-title">${this._t("section_tts")}</div>
       <div class="form-row">
         <div class="form-row-inline">
@@ -8341,7 +8344,7 @@ class EasyAlertCardEditor extends LitElement {
       <div class="tab-content">
         <div class="overlay-box ${on ? "overlay-box--active" : ""}">
           <div class="overlay-box-header">
-            <div class="overlay-box-icon">${pop ? "🪟" : "🔔"}</div>
+            <div class="overlay-box-icon"><ha-icon icon="${pop ? "mdi:window-maximize" : "mdi:message-alert-outline"}"></ha-icon></div>
             <div class="overlay-box-text">
               <div class="overlay-box-title">${this._t(pop ? "section_popups" : "section_overlay")}</div>
               <div class="overlay-box-desc">${this._t(this.profileMode && !pop ? "profile_shows_on_help" : pop ? "popups_mode_help" : "overlay_mode_help")}</div>
@@ -8365,7 +8368,7 @@ class EasyAlertCardEditor extends LitElement {
             <ha-button @click="${() => this._testOverlay()}">▶ ${this._t("overlay_test")}</ha-button>
             <div class="helper-text">${this._t("overlay_test_help")}</div>
           </div>
-          <div class="overlay-how-it-works">💡 ${this._t("overlay_how_works")}</div>
+          <div class="overlay-how-it-works"><ha-icon class="eac-mi" icon="mdi:lightbulb-outline"></ha-icon> ${this._t("overlay_how_works")}</div>
           <div class="overlay-controls">
             ${this._renderBannerPicker(cfg)}
             ${this._ownLook(cfg) ? html`
@@ -8529,7 +8532,7 @@ class EasyAlertCardEditor extends LitElement {
               const v = e.detail.value;
               set("overlay_card", v && typeof v === "object" && !Array.isArray(v) && v.type ? v : undefined);
             }}"></ha-yaml-editor>
-          ${!cfg.overlay_card ? html`<div class="rs-warning">⚠ ${this._t("overlay_card_missing")}</div>` : ""}
+          ${!cfg.overlay_card ? html`<div class="rs-warning"><ha-icon class="eac-mi" icon="mdi:alert-outline"></ha-icon> ${this._t("overlay_card_missing")}</div>` : ""}
           <eac-input .label="${this._t("overlay_title")}" .value="${cfg.overlay_title || ""}" placeholder="{time}"
             @change="${(e) => set("overlay_title", String(e.target.value).trim() || undefined)}"></eac-input>
           <div class="helper-text">${this._t("overlay_title_help")}</div>
@@ -8611,7 +8614,7 @@ class EasyAlertCardEditor extends LitElement {
     return html`
       <div class="eac-kind-chips" role="group" aria-label="${this._t("style_kinds")}">
         ${["Modern", "Classic"].map((k) => html`<button type="button" class="eac-kind-chip ${kinds.has(k) ? "on" : ""}" aria-pressed="${kinds.has(k)}"
-          @click="${() => flip(k)}">${kinds.has(k) ? "✓ " : ""}${this._t(k === "Modern" ? "style_kind_modern" : "style_kind_classic")} <small>${count(k)}</small></button>`)}
+          @click="${() => flip(k)}">${kinds.has(k) ? html`<ha-icon class="eac-mi" icon="mdi:check"></ha-icon> ` : ""}${this._t(k === "Modern" ? "style_kind_modern" : "style_kind_classic")} <small>${count(k)}</small></button>`)}
       </div>
       <eac-picker .label="${this._t(a.popup ? "style_in_card" : "style")}" .options="${opts}" .value="${a.style || ""}"
         .placeholder="${this._t("style_search")}"
@@ -8886,6 +8889,13 @@ class EasyAlertCardEditor extends LitElement {
     });
   }
 
+  /** A preset's icon: the MDI icon of its first alert's modern look (its own emoji only if there's none). */
+  _presetIcon(t) {
+    const m = this._modernOf((t.alerts || []).find((a) => a.theme)?.theme);
+    const ic = m ? globalThis.__easyAlertShared?.presetStyles?.().find((p) => p.id === m)?.icon : "";
+    return ic ? html`<ha-icon icon="${ic}" style="--mdc-icon-size:24px;color:var(--primary-color,#03a9f4)"></ha-icon>` : t.icon;
+  }
+
   /** The modern (animated) style that matches a classic look, as a style id ("d:<id>" when the ids are shared). */
   _modernOf(theme) {
     if (!theme) return "";
@@ -8937,9 +8947,9 @@ class EasyAlertCardEditor extends LitElement {
           </div>
           <span class="filter-count-chevron">${open ? "▲" : "▼"}</span>
         </div>
-        ${toast ? html`<div class="rs-notice eac-tpl-toast">✓ ${this._t("templates_added").replace("{name}", toast.name)}</div>` : ""}
+        ${toast ? html`<div class="rs-notice eac-tpl-toast"><ha-icon class="eac-mi" icon="mdi:check"></ha-icon> ${this._t("templates_added").replace("{name}", toast.name)}</div>` : ""}
         ${open ? html`<div class="eac-tpl-list">
-          ${this._tplPreview && this._presets()[this._tplPreview] ? html`<div class="rs-notice">🔍 ${this._t("templates_previewing")
+          ${this._tplPreview && this._presets()[this._tplPreview] ? html`<div class="rs-notice"><ha-icon class="eac-mi" icon="mdi:magnify"></ha-icon> ${this._t("templates_previewing")
             .replace("{name}", this._presets()[this._tplPreview].nameByLang[lang] || this._presets()[this._tplPreview].nameByLang.en)}</div>` : ""}
           ${Object.entries(this._presets())
             .sort(([ka, a], [kb, b]) => (ka === "all_notifications" ? -1 : kb === "all_notifications" ? 1
@@ -8951,7 +8961,7 @@ class EasyAlertCardEditor extends LitElement {
             return html`
               <div class="eac-tpl-row ${m.possible === 0 && !m.needs && !m.notify ? "eac-tpl-row--none" : ""}">
                 <div class="eac-tpl-main">
-                  <span class="alert-icon-badge">${t.icon}</span>
+                  <span class="alert-icon-badge">${this._presetIcon(t)}</span>
                   <div class="alert-summary-text">
                     <div class="alert-entity-label">${t.nameByLang[lang] || t.nameByLang.en}${this._scopeChips(this._presetScopes(t))}${t.userPreset ? html` <span class="rs-chip rs-chip--static">${this._t("preset_from_theme")}</span>` : ""}</div>
                     <div class="alert-msg-label">${t.descByLang[lang] || t.descByLang.en}</div>
@@ -8960,7 +8970,7 @@ class EasyAlertCardEditor extends LitElement {
                         <a href="#" class="rs-chip rs-chip--static rs-chip--link" @click="${(e) => { e.preventDefault(); const n = new Set(this._filterPreviewOpen); if (n.has(listKey)) n.delete(listKey); else n.add(listKey); this._filterPreviewOpen = n; }}">
                           ${m.possible ? this._t("possible_count").replace("{n}", m.possible) : this._t("templates_no_match")} ${m.possible ? (listOpen ? "▲" : "▼") : ""}</a>
                         <span class="rs-chip rs-chip--static">${this._t("possible_active").replace("{n}", m.active)}</span>`}
-                      ${m.added >= 0 ? html`<a href="#" class="rs-chip rs-chip--static rs-chip--link rs-chip--accent" @click="${(e) => { e.preventDefault(); this._templatesOpen = false; this._editingIndex = m.added; this.requestUpdate(); }}">✓ ${this._t("templates_added_chip")}</a>` : ""}
+                      ${m.added >= 0 ? html`<a href="#" class="rs-chip rs-chip--static rs-chip--link rs-chip--accent" @click="${(e) => { e.preventDefault(); this._templatesOpen = false; this._editingIndex = m.added; this.requestUpdate(); }}"><ha-icon class="eac-mi" icon="mdi:check"></ha-icon> ${this._t("templates_added_chip")}</a>` : ""}
                     </div>
                   </div>
                   <div class="alert-actions">
@@ -9052,9 +9062,9 @@ class EasyAlertCardEditor extends LitElement {
           <button class="rs-btn rs-btn--add" title="${this._t(h)}" @click="${() => this._addAlert(m)}">${this._modeIcon(m)}<span>${this._t(k)}</span></button>`)}
       </div>
       ${this._renderTemplatesPanel()}
-      ${this._migratedCount ? html`<div class="rs-notice">🧩 ${this._t("migration_notice").replace("{n}", this._migratedCount)}
+      ${this._migratedCount ? html`<div class="rs-notice"><ha-icon class="eac-mi" icon="mdi:puzzle-outline"></ha-icon> ${this._t("migration_notice").replace("{n}", this._migratedCount)}
         <a href="#" class="rs-link" @click="${(e) => { e.preventDefault(); this._migratedCount = 0; this.requestUpdate(); }}">${this._t("notify_close")}</a></div>` : ""}
-      ${this._lookMigrated ? html`<div class="rs-notice">🎨 ${this._t("look_migration_notice").replace("{n}", this._lookMigrated.moved).replace("{m}", this._lookMigrated.made)}
+      ${this._lookMigrated ? html`<div class="rs-notice"><ha-icon class="eac-mi" icon="mdi:palette-outline"></ha-icon> ${this._t("look_migration_notice").replace("{n}", this._lookMigrated.moved).replace("{m}", this._lookMigrated.made)}
         <a href="#" class="rs-link" @click="${(e) => { e.preventDefault(); this._themeFilter = "custom"; this._lookMigrated = null; this._sectionChanged("layout"); }}">${this._t("look_migration_open")}</a>
         <a href="#" class="rs-link" @click="${(e) => { e.preventDefault(); this._lookMigrated = null; this.requestUpdate(); }}">${this._t("notify_close")}</a></div>` : ""}
       ${this._priorityMigrated ? html`<div class="rs-notice">↕ ${this._t("priority_migration_notice")}
@@ -9070,7 +9080,7 @@ class EasyAlertCardEditor extends LitElement {
 
       ${this.libraryMode === "alerts" ? "" : html`<div class="test-mode-box${this._config.test_mode ? " test-mode-box--active" : ""}">
         <div class="test-mode-box-header">
-          <span class="test-mode-box-icon">🧪</span>
+          <span class="test-mode-box-icon"><ha-icon class="eac-mi" icon="mdi:flask-outline"></ha-icon></span>
           <div class="test-mode-box-text">
             <div class="test-mode-box-title">${this._t("test_mode")}</div>
             <div class="test-mode-box-desc">${this._t("test_mode_desc")}</div>
@@ -9088,7 +9098,7 @@ class EasyAlertCardEditor extends LitElement {
 
   _renderAlertItem(alert, index) {
     const isEditing = this._editingIndex === index;
-    const rawIcon = alert.icon || (alert.style && globalThis.__easyAlertShared?.presetStyles?.().find((p) => p.id === (globalThis.__easyAlertShared?.style?.(alert.style)?.look || alert.style))?.icon) || _tmeta(alert.theme).icon || "🔔";
+    const rawIcon = alert.icon || (alert.style && globalThis.__easyAlertShared?.presetStyles?.().find((p) => p.id === (globalThis.__easyAlertShared?.style?.(alert.style)?.look || alert.style))?.icon) || _tmeta(alert.theme).icon || "mdi:bell";
     const icon = (rawIcon && /^[\w-]+:/.test(rawIcon))
       ? html`<ha-icon icon="${rawIcon}" style="--mdc-icon-size:1.2em;vertical-align:middle;"></ha-icon>`
       : rawIcon;
@@ -9202,7 +9212,7 @@ class EasyAlertCardEditor extends LitElement {
                 ` : ""}
 
                 <!-- ── TRIGGERS: what starts it ──────────────────────────────────── -->
-                <div class="section-divider" data-sec="triggers">⚡ ${this._t("triggers_section")}</div>
+                <div class="section-divider" data-sec="triggers"><ha-icon class="eac-mi" icon="mdi:lightning-bolt-outline"></ha-icon> ${this._t("triggers_section")}</div>
                 <!-- ── SELETTORE MODALITÀ ────────────────────────────────── -->
                 ${(() => {
                   const mode = this._getAlertMode(index, alert);
@@ -9235,8 +9245,8 @@ class EasyAlertCardEditor extends LitElement {
 
                 ${this._getAlertMode(index, alert) === "filter" ? html`
                   ${this._renderPossibleMatches(alert, index)}
-                  <div class="rs-warning">⚠ ${this._t("alert_quick_filter_left")}</div>
-                  <button class="rs-btn rs-btn--small" @click="${() => this._convertAlertToRuleSet(index)}">🧩 ${this._t("alert_convert_to_rule_set")}</button>
+                  <div class="rs-warning"><ha-icon class="eac-mi" icon="mdi:alert-outline"></ha-icon> ${this._t("alert_quick_filter_left")}</div>
+                  <button class="rs-btn rs-btn--small" @click="${() => this._convertAlertToRuleSet(index)}"><ha-icon class="eac-mi" icon="mdi:puzzle-outline"></ha-icon> ${this._t("alert_convert_to_rule_set")}</button>
                 ` : ""}
                 ${this._getAlertMode(index, alert) === "rs_entity" ? html`
                 <!-- on_change toggle (rule-set alerts; single-entity alerts pick "changes" in the condition) -->
@@ -9331,7 +9341,7 @@ class EasyAlertCardEditor extends LitElement {
                 </div>` : ""}
 
                 <!-- ── APPEARANCE: how it shows and what it says ─────────────────── -->
-                <div class="section-divider" data-sec="appearance">🎨 ${this._t("appearance_section")}</div>
+                <div class="section-divider" data-sec="appearance"><ha-icon class="eac-mi" icon="mdi:palette-outline"></ha-icon> ${this._t("appearance_section")}</div>
                 ${this.libraryMode === "alerts" ? html`
                 <div class="native-select-wrap">
                   <label class="native-select-label">${this._t("show_as")}</label>
@@ -9361,7 +9371,7 @@ class EasyAlertCardEditor extends LitElement {
                   .value="${alert.message || ""}"
                   @change="${(e) => this._alertMessageChanged(e.target.value, index)}"
                 ></eac-input>
-                <div class="helper-text">${this._getAlertMode(index, alert) === "rs_notify" ? `💬 ${this._t("notify_placeholders_help")}` : this._t("alert_message_help")}</div>
+                <div class="helper-text">${this._getAlertMode(index, alert) === "rs_notify" ? this._t("notify_placeholders_help") : this._t("alert_message_help")}</div>
 
 
 
@@ -9464,7 +9474,7 @@ class EasyAlertCardEditor extends LitElement {
 
                 <!-- ── MUSIC PLAYER OPTIONS ──────────────────────────────── -->
                 ${_tbase(alert.theme) === 'music' ? html`
-                  <div class="section-divider" data-sec="music">🎵 ${this._t("music_player_controls")}</div>
+                  <div class="section-divider" data-sec="music"><ha-icon class="eac-mi" icon="mdi:music"></ha-icon> ${this._t("music_player_controls")}</div>
                   <div>
                     <div class="eac-ff">
                       <ha-checkbox
@@ -9597,7 +9607,7 @@ class EasyAlertCardEditor extends LitElement {
                 </div>
                 <!-- Per-alert snooze duration override (hidden when persistent) -->
                 ${alert.persistent ? "" : html`
-                <div class="rs-section-title">💤 ${this._t("snooze_override_title")}</div>
+                <div class="rs-section-title"><ha-icon class="eac-mi" icon="mdi:sleep"></ha-icon> ${this._t("snooze_override_title")}</div>
                 <div class="native-select-wrap">
                   <select class="native-select"
                     @change="${(e) => {
@@ -9632,7 +9642,7 @@ class EasyAlertCardEditor extends LitElement {
                 ` : ""}
                 <!-- Group settings — visible for every multi-entity mode -->
                 ${this._getAlertMode(index, alert) !== "entity" ? html`
-                <div class="section-divider" data-sec="group">🗂️ ${this._t("group_section")}</div>
+                <div class="section-divider" data-sec="group"><ha-icon class="eac-mi" icon="mdi:view-carousel-outline"></ha-icon> ${this._t("group_section")}</div>
                 <div class="helper-text">${this._t("group_section_help")}</div>
                 <div class="form-row">
                   <div class="form-row-inline">
@@ -9690,8 +9700,8 @@ class EasyAlertCardEditor extends LitElement {
 
 
                 <!-- ── SOUND, SPEECH AND PUSH ─────────────────────────────────────── -->
-                <div class="section-divider" data-sec="announce">🔊 ${this._t("announce_section")}</div>
-                <div class="rs-section-title">🔊 ${this._t("alert_sound")}</div>
+                <div class="section-divider" data-sec="announce"><ha-icon class="eac-mi" icon="mdi:volume-high"></ha-icon> ${this._t("announce_section")}</div>
+                <div class="rs-section-title"><ha-icon class="eac-mi" icon="mdi:volume-high"></ha-icon> ${this._t("alert_sound")}</div>
                 <!-- Sound per alert -->
                 <div class="form-row">
                   <div class="form-row-inline">
@@ -9849,7 +9859,7 @@ class EasyAlertCardEditor extends LitElement {
 
                 <!-- Camera in overlay — hidden for music player theme -->
                 ${alert.theme !== 'music' ? html`
-                <div class="section-divider" data-sec="camera">${alert.camera_live ? "📹" : "📷"} ${this._t("alert_camera_entity")}</div>
+                <div class="section-divider" data-sec="camera"><ha-icon class="eac-mi" icon="${alert.camera_live ? "mdi:video-outline" : "mdi:camera-outline"}"></ha-icon> ${this._t("alert_camera_entity")}</div>
                 <div class="form-row">
                   <eac-entity
                     .hass="${this._hass}"
@@ -9888,14 +9898,14 @@ class EasyAlertCardEditor extends LitElement {
                 <!-- (User Visibility removed 2026.12.11.30: who sees an alert is set on the Targets tab) -->
 
                 <!-- Tap action / Hold action / Snooze action -->
-                <div class="section-divider" data-sec="actions">👆 ${this._t("tap_actions_section")}</div>
+                <div class="section-divider" data-sec="actions"><ha-icon class="eac-mi" icon="mdi:gesture-tap"></ha-icon> ${this._t("tap_actions_section")}</div>
                 ${this._renderActionConfig(alert, index, "tap_action",        this._t("tap_action_section"), { nested: true })}
                 ${this._renderActionConfig(alert, index, "double_tap_action", this._t("double_tap_action_section"), { nested: true })}
                 ${this._renderActionConfig(alert, index, "hold_action",       this._t("hold_action_section"), { nested: true })}
                 ${this._renderActionConfig(alert, index, "snooze_action", this._t("snooze_action_section"), { nested: true })}
 
                 <!-- ── AUTOMATION ───────────────────────────────────────── -->
-                <div class="section-divider" data-sec="automation">🔗 ${this._t("section_automation")}</div>
+                <div class="section-divider" data-sec="automation"><ha-icon class="eac-mi" icon="mdi:link-variant"></ha-icon> ${this._t("section_automation")}</div>
                 <div class="form-row">
                   <eac-entity
                     .hass="${this._hass}"
@@ -10383,26 +10393,15 @@ class EasyAlertCardEditor extends LitElement {
     if (this.libraryMode === "alerts") return "";
     const chips = [];
     const pr = typeof alert.priority === "string" ? alert.priority.toLowerCase() : "";
-    if (["critical", "warning", "info", "low"].includes(pr) || this.libraryMode === "alerts") {
-      const v = pr || "info", ic = { critical: "🔴", warning: "🟠", info: "🔵", low: "⚪" }[v] || "🔵";
-      chips.push(`${ic} ${this._t(`priority_${v}`)}`);
-    }
-    if (this.libraryMode === "alerts") {
-      const sh = globalThis.__easyAlertShared, pre = sh?.presetStyles?.() || [];
-      const st = alert.style ? sh?.style?.(alert.style) : null;
-      const p = pre.find((x) => x.id === (st?.look || alert.style));
-      chips.push(`🎨 ${alert.style ? (sh?.styles?.().includes(alert.style) ? alert.style : p?.name || alert.style) : this._t("style_default")}${p ? ` · ${p.kind}` : ""}`);
-      if (alert.popup) chips.push(`🪟 ${alert.popup}`);
-      else if (alert.overlay === false) chips.push(`🚫 ${this._t("show_as_none")}`);
-      if ((alert.groups || []).length) chips.push(`🗂️ ${alert.groups.join(", ")}`);
-    }
-    if (alert.group) chips.push(`🗂️ ${this._t("alert_chip_group")}`);
-    if (alert.persistent) chips.push(`📌 ${this._t("alert_chip_persistent")}`);
-    if (alert.trigger_delay) chips.push(`⏳ ${alert.trigger_delay}s`);
-    if (alert.tts && this.libraryMode !== "alerts") chips.push("🗣️ TTS");
-    if (alert.push_notify && this.libraryMode !== "alerts") chips.push(`📱 ${this._t("alert_chip_push")}`);
+    if (["critical", "warning", "info", "low"].includes(pr)) chips.push(["", this._t(`priority_${pr}`), pr]);
+
+    if (alert.group) chips.push(["mdi:view-carousel-outline", this._t("alert_chip_group")]);
+    if (alert.persistent) chips.push(["mdi:pin-outline", this._t("alert_chip_persistent")]);
+    if (alert.trigger_delay) chips.push(["mdi:timer-sand", `${alert.trigger_delay}s`]);
+    if (alert.tts) chips.push(["mdi:account-voice", "TTS"]);
+    if (alert.push_notify) chips.push(["mdi:cellphone-message", this._t("alert_chip_push")]);
     if (!chips.length) return "";
-    return html`<div class="rs-chips rs-chips--summary">${chips.map((c) => html`<span class="rs-chip rs-chip--static">${c}</span>`)}</div>`;
+    return html`<div class="rs-chips rs-chips--summary">${chips.map(([ic, t, pr]) => html`<span class="rs-chip rs-chip--static">${pr ? this._libDot({ priority: pr }) : html`<ha-icon class="eac-mi" icon="${ic}"></ha-icon>`}${t}</span>`)}</div>`;
   }
 
   /** Display name for an alert's rule_set value (id, inline object, or missing id). */
@@ -10585,8 +10584,8 @@ class EasyAlertCardEditor extends LitElement {
       const src = Array.isArray(rs.notification_source) ? rs.notification_source : [];
       out.push(chip(src.length ? n("ruleset_chip_sources", src.length) : this._t("notify_src_all")));
       const dst = Array.isArray(rs.notification_destination) ? rs.notification_destination : [];
-      if (!dst.length) out.push(chip(`🌐 ${this._t("notify_dest_all")}`));
-      if (dst.includes("mobile_app")) out.push(chip(`📱 ${this._t("notify_dest_all_mobile")}`));
+      if (!dst.length) out.push(chip(this._t("notify_dest_all")));
+    if (dst.includes("mobile_app")) out.push(chip(this._t("notify_dest_all_mobile")));
       if (dst.includes("persistent")) out.push(chip(this._t("notify_dest_persistent")));
       const others = dst.filter((d) => d !== "mobile_app" && d !== "persistent").length;
       if (others) out.push(chip(n("ruleset_chip_destinations", others)));
@@ -10659,13 +10658,13 @@ class EasyAlertCardEditor extends LitElement {
           </div>
           ${this._renderRsPreview(rs, `rs_${si}`, si)}
           ${isN ? this._renderNotificationOptions(rs, si) : ""}
-          ${isN ? html`<div class="rs-section-title">🔎 ${this._t("notify_conditions")}</div>
+          ${isN ? html`<div class="rs-section-title"><ha-icon class="eac-mi" icon="mdi:magnify"></ha-icon> ${this._t("notify_conditions")}</div>
             <div class="helper-text">${this._t("notify_conditions_help")}</div>` : ""}
           <div class="rs-add-row">
             <button class="rs-btn" @click="${() => addGroup("include")}">+ ${this._t("ruleset_add_include")}</button>
             <button class="rs-btn" @click="${() => addGroup("exclude")}">+ ${this._t("ruleset_add_exclude")}</button>
           </div>
-          ${!hasInclude ? html`<div class="rs-warning">⚠ ${this._t("ruleset_no_include")}</div>` : ""}
+          ${!hasInclude ? html`<div class="rs-warning"><ha-icon class="eac-mi" icon="mdi:alert-outline"></ha-icon> ${this._t("ruleset_no_include")}</div>` : ""}
           ${groups.map((g, gi) => this._renderRsGroup(si, g || {}, gi))}
         </div>
       </div>
@@ -10709,12 +10708,12 @@ class EasyAlertCardEditor extends LitElement {
   _renderRsUsage(rs, si) {
     if (this.libraryMode) {
       const ps = this.libraryUses?.[rs.id] || [];
-      return html`<div class="rs-section-title">🚨 ${this._t("lib_used_by")}</div>
+      return html`<div class="rs-section-title"><ha-icon class="eac-mi" icon="mdi:alert-outline"></ha-icon> ${this._t("lib_used_by")}</div>
         <div class="helper-text">${ps.length ? ps.join(", ") : this._t("lib_unused")}</div>`;
     }
     const users = (this._config.alerts || []).map((a, i) => ({ a, i })).filter(({ a }) => a && a.rule_set === rs.id);
     return html`
-      <div class="rs-section-title">🚨 ${this._t("rs_alerts_using")}</div>
+      <div class="rs-section-title"><ha-icon class="eac-mi" icon="mdi:alert-outline"></ha-icon> ${this._t("rs_alerts_using")}</div>
       ${users.length ? html`<div class="rs-chips">
         ${users.map(({ a, i }) => html`<a href="#" class="rs-chip rs-chip--link" @click="${(e) => {
           e.preventDefault(); this._rsReturnTo = -1; this._sectionChanged("alerts"); this._editingIndex = i;
@@ -10729,17 +10728,17 @@ class EasyAlertCardEditor extends LitElement {
     return html`
       ${this._renderRsRecent(si)}
       <div class="rs-notify-box">
-        <div class="rs-section-title">📤 ${this._t("notify_source")}</div>
+        <div class="rs-section-title"><ha-icon class="eac-mi" icon="mdi:export"></ha-icon> ${this._t("notify_source")}</div>
         <div class="helper-text">${this._t("notify_source_help")}</div>
         ${this._renderAnyOnly(si, "notification_source", "notify_src_all", "notify_src_only")}
         ${this._rsOnly(si, "notification_source") ? this._renderSourcePicker(rs, si) : ""}
       </div>
       <div class="rs-notify-box">
-        <div class="rs-section-title">📥 ${this._t("notify_destination")}</div>
+        <div class="rs-section-title"><ha-icon class="eac-mi" icon="mdi:import"></ha-icon> ${this._t("notify_destination")}</div>
         <div class="helper-text">${this._t("notify_destination_help")}</div>
         ${this._renderDestinationPicker(rs, si)}
       </div>
-      ${!isAdmin ? html`<div class="rs-warning">⚠ ${this._t("notifications_admin_only")}</div>` : ""}
+      ${!isAdmin ? html`<div class="rs-warning"><ha-icon class="eac-mi" icon="mdi:alert-outline"></ha-icon> ${this._t("notifications_admin_only")}</div>` : ""}
       <eac-input
         type="number"
         .label="${this._t("notifications_retention")}"
@@ -10871,14 +10870,14 @@ class EasyAlertCardEditor extends LitElement {
       .sort((a, b) => a.label.localeCompare(b.label));
     return html`
       ${this._rsChips(si, "notification_source", (v) => this._entityName(v))}
-      ${!picked.length ? html`<div class="rs-warning">⚠ ${this._t("notify_src_pick_one")}</div>` : ""}
+      ${!picked.length ? html`<div class="rs-warning"><ha-icon class="eac-mi" icon="mdi:alert-outline"></ha-icon> ${this._t("notify_src_pick_one")}</div>` : ""}
       ${this._rsAddSelect(si, "notification_source", "notify_src_automation", ofDomain("automation"), false)}
       ${this._rsAddSelect(si, "notification_source", "notify_src_script", ofDomain("script"), false)}
       ${seenOnly.length ? this._rsCollapsible(`seen_${si}`, this._t("notify_seen_sending"), seenOnly.length,
         seenOnly.map((s) => this._rsCheck(si, "notification_source", s.entity_id, this._entityName(s.entity_id)))) : ""}
       <div class="rs-scan-row">
         <button class="rs-btn rs-btn--small" ?disabled="${!isAdmin || ATC_SCAN.status === "running"}"
-          @click="${() => { this._rsScanHidden = false; this._scanNotifications(); }}">🔍 ${this._t(ATC_SCAN.status === "done" ? "notify_rescan" : "notify_scan")}</button>
+          @click="${() => { this._rsScanHidden = false; this._scanNotifications(); }}"><ha-icon class="eac-mi" icon="mdi:magnify"></ha-icon> ${this._t(ATC_SCAN.status === "done" ? "notify_rescan" : "notify_scan")}</button>
         <span class="helper-text">${ATC_SCAN.status === "running"
           ? this._t("notify_scan_running").replace("{done}", ATC_SCAN.done).replace("{total}", ATC_SCAN.total)
           : ATC_SCAN.status === "done"
@@ -10921,10 +10920,10 @@ class EasyAlertCardEditor extends LitElement {
       <span class="eac-ff-label">${label}</span></div>`;
     return html`
       ${!all ? this._rsChips(si, key, (v) => this._destName(v)) : ""}
-      ${!all && !picked.length ? html`<div class="rs-warning">⚠ ${this._t("notify_dest_pick_one")}</div>` : ""}
+      ${!all && !picked.length ? html`<div class="rs-warning"><ha-icon class="eac-mi" icon="mdi:alert-outline"></ha-icon> ${this._t("notify_dest_pick_one")}</div>` : ""}
       <div class="rs-dest-boxes">
-        ${box(`🌐 ${this._t("notify_dest_all")}`, all, false, setAll)}
-        ${box(`📱 ${this._t("notify_dest_all_mobile")}`, allMobile, all, setAllMobile)}
+        ${box(this._t("notify_dest_all"), all, false, setAll)}
+        ${box(this._t("notify_dest_all_mobile"), allMobile, all, setAllMobile)}
         ${box(this._t("notify_dest_persistent"), bell, all, setBell)}
       </div>
       ${this._rsAddSelect(si, key, "notify_dest_mobile", d.mobile, allMobile)}
@@ -10956,7 +10955,7 @@ class EasyAlertCardEditor extends LitElement {
           if (next.has(key)) next.delete(key); else next.add(key);
           this._filterPreviewOpen = next;
         }}">
-          <span>🕘 ${this._t("notify_recent")} (<b>${items.length}</b>)</span>
+          <span><ha-icon class="eac-mi" icon="mdi:history"></ha-icon> ${this._t("notify_recent")} (<b>${items.length}</b>)</span>
           <span class="filter-count-chevron">${open ? "▲" : "▼"}</span>
         </button>
         ${open ? (items.length ? html`
@@ -11289,18 +11288,18 @@ class EasyAlertCardEditor extends LitElement {
             this._updateAlert(index, { rule_set: v || undefined });
           }}">
             <option value="" ?selected="${!ref}">—</option>
-            ${ofKind.map(({ rs }) => html`<option value="${rs.id}" ?selected="${!inline && String(ref) === String(rs.id)}">${notify ? "💬" : "🧩"} ${rs.name || rs.id}</option>`)}
+            ${ofKind.map(({ rs }) => html`<option value="${rs.id}" ?selected="${!inline && String(ref) === String(rs.id)}">${rs.name || rs.id}</option>`)}
             ${inline ? html`<option value="__inline__" selected>${this._t("alert_rule_set_inline")}</option>` : ""}
             ${missing ? html`<option value="${ref}" selected>⚠ ${ref}</option>` : ""}
           </select>
         </div>
         <div class="rs-add-row">
-          ${defIndex >= 0 ? html`<button class="rs-btn rs-btn--small" @click="${() => this._openRuleSetFromAlert(index, defIndex)}">✏️ ${this._t("alert_rule_set_edit")}</button>` : ""}
+          ${defIndex >= 0 ? html`<button class="rs-btn rs-btn--small" @click="${() => this._openRuleSetFromAlert(index, defIndex)}"><ha-icon class="eac-mi" icon="mdi:pencil-outline"></ha-icon> ${this._t("alert_rule_set_edit")}</button>` : ""}
           <button class="rs-btn rs-btn--small" @click="${() => this._newRuleSetForAlert(index, notify ? "notifications" : "entities")}">+ ${this._t(notify ? "ruleset_add_notify" : "ruleset_add")}</button>
         </div>
-        ${missing ? html`<div class="rs-warning">⚠ ${this._t("alert_rule_set_missing")}</div>` : ""}
+        ${missing ? html`<div class="rs-warning"><ha-icon class="eac-mi" icon="mdi:alert-outline"></ha-icon> ${this._t("alert_rule_set_missing")}</div>` : ""}
         ${!ref && !ofKind.length ? html`<div class="helper-text">${this._t(notify ? "alert_no_notify_sets" : "alert_no_entity_sets")}</div>` : ""}
-        ${quickLeft.length ? html`<div class="rs-warning">⚠ ${this._t("alert_quick_left").replace("{fields}", quickLeft.join(", "))}
+        ${quickLeft.length ? html`<div class="rs-warning"><ha-icon class="eac-mi" icon="mdi:alert-outline"></ha-icon> ${this._t("alert_quick_left").replace("{fields}", quickLeft.join(", "))}
           <a href="#" class="rs-link" @click="${(e) => { e.preventDefault(); this._updateAlert(index, Object.fromEntries(quickLeft.map((k) => [k, undefined]))); }}">${this._t("alert_quick_remove")}</a></div>` : ""}
         ${def ? (notify ? this._renderRsPreview(def, `alert_rs_${index}`) : this._renderPossibleMatches(alert, index)) : ""}
         <div class="helper-text">${this._t(notify ? "rs_notify_conditions_where" : "rs_entity_conditions_where")}</div>
@@ -13082,6 +13081,10 @@ class EasyAlertCardEditor extends LitElement {
       .alert-actions { gap: 12px !important; align-items: center; }
       .eac-act ha-icon { --mdc-icon-size: 24px !important; }
       .alert-item { cursor: default; }
+      .eac-mi { --mdc-icon-size: 18px; vertical-align: -3px; color: inherit; }
+      .hub-tile-icon .eac-mi, .overlay-box-icon ha-icon, .test-mode-box-icon .eac-mi { --mdc-icon-size: 28px; color: var(--primary-color, #03a9f4); }
+      .rs-chip .eac-mi, .rs-chip .eac-pdot { --mdc-icon-size: 14px; margin-right: 4px; }
+      .rs-chip .eac-pdot { width: 8px; height: 8px; }
       .eac-pdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; margin-right: 8px; }
       .eac-row--lib .alert-entity-label { font-size: 15px; font-weight: 500; }
       .eac-row--lib .alert-msg-label { font-size: 13px; color: var(--secondary-text-color); white-space: normal; } .eac-icon-pv { --mdc-icon-size: 22px; flex: none; }

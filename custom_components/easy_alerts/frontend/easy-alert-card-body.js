@@ -2,7 +2,7 @@
  * Easy Alert Card (Ltek): the card itself (the alert list on a dashboard)
  * Loaded by easy-alert-card.js where it's needed; it takes the shared code from there.
  */
-// Version: v2026.12.12.105
+// Version: v2026.12.12.106
 const { _atcPlaySound, _ATC_SRV, _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
 
 // ---------------------------------------------------------------------------
@@ -2056,7 +2056,7 @@ class EasyAlertCard extends LitElement {
     if (!this._srvKept) return;
     const ids = this._srvIds || new Set();
     const hist = (_ATC_SRV.h || []).filter((e) => !e.alert || ids.has(e.alert)); // entries from before ids: every card
-    this._history = _atcPruneHistory(hist.map((e) => ({ icon: (THEME_META[e.theme] || {}).icon || "🔔", ...e })), this._config);
+    this._history = _atcPruneHistory(hist.map((e) => ({ icon: (THEME_META[e.theme] || {}).icon || "mdi:bell", ...e })), this._config);
     this._persistentLatched = new Set(_ATC_SRV.l || []);
     this._triggerStates = new Map(Object.entries(_ATC_SRV.t || {}));
   }
@@ -2100,7 +2100,7 @@ class EasyAlertCard extends LitElement {
       ts: Date.now(),
       message: this._resolveMessage(historyAlert) || "",
       theme: alert.theme || "emergency",
-      icon: (THEME_META[alert.theme] || {}).icon || "🔔",
+      icon: (THEME_META[alert.theme] || {}).icon || "mdi:bell",
       entity: alert.entity || "",
       entityName: entityName || null,
       entityState: entityState || null,
@@ -2342,7 +2342,7 @@ class EasyAlertCard extends LitElement {
       const themeMeta = THEME_META[group.theme] || {};
       const icon = group.icon
         ? (/^[\w-]+:/.test(group.icon) ? html`<ha-icon icon="${group.icon}" class="eac-ha-icon"></ha-icon>` : group.icon)
-        : (themeMeta.icon || "🔔");
+        : (themeMeta.icon || html`<ha-icon icon="mdi:bell" class="eac-ha-icon"></ha-icon>`);
       const names = group._memberNames || [];
       const preview = names.join(" · ");
       return html`
@@ -2544,7 +2544,7 @@ class EasyAlertCard extends LitElement {
             <div class="eac-history-empty">${this._t("history_empty")}</div>
           ` : _atcShownHistory(this._history, this._config).map((entry) => html`
             <div class="eac-history-entry">
-              <span class="eac-history-icon">${entry.icon}</span>
+              <span class="eac-history-icon">${/^[\w-]+:/.test(String(entry.icon || "")) ? html`<ha-icon icon="${entry.icon}"></ha-icon>` : entry.icon}</span>
               <div class="eac-history-body">
                 <div class="eac-history-msg">${entry.message}</div>
                 ${entry.entityName ? html`
@@ -3176,7 +3176,7 @@ class EasyAlertCard extends LitElement {
     }
 
     // Theme emoji fallback → generic bell
-    return themeMeta.icon || "🔔";
+    return themeMeta.icon || html`<ha-icon icon="mdi:bell" class="eac-ha-icon"></ha-icon>`;
   }
 
   /** Returns the badge label for an alert, respecting show_badge and badge_label overrides.
@@ -5108,7 +5108,7 @@ class EasyAlertCard extends LitElement {
         return html`
           <div class="eac-card-root">
             <div class="eac-placeholder">
-              <span class="eac-placeholder-icon">🔔</span>
+              <span class="eac-placeholder-icon"><ha-icon icon="mdi:bell-outline"></ha-icon></span>
               <span class="eac-placeholder-text">Easy Alert Card</span>
             </div>
           </div>`;

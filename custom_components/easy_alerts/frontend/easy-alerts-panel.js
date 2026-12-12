@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.12.45
+// Version: v2026.12.12.46
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -610,7 +610,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         <button class="btn" data-act="io-import" title="Adds alerts (and their styles, rule sets, popups) from an export file; you choose what to do with a name already in use">Import</button>
         <button class="btn ${saved ? "saved" : "accent"}" data-act="alerts-save" id="asavebtn" ${ae ? "" : "disabled"}>${saved ? "Saved" : "Save"}</button>
       </div>
-      ${(st.groups || []).length ? `<div class="libuse">${st.groups.map((g) => `<span class="chip">🗂️ ${esc(g)} <span class="muted">· ${(st.alerts || []).filter((a) => (a.groups || []).includes(g)).length}</span></span>`).join("")}</div>` : ""}
+      ${(st.groups || []).length ? `<div class="libuse">${st.groups.map((g) => `<span class="chip"><ha-icon class="mi" icon="mdi:folder-outline"></ha-icon>${esc(g)} <span class="muted">· ${(st.alerts || []).filter((a) => (a.groups || []).includes(g)).length}</span></span>`).join("")}</div>` : ""}
       ${unused.length ? `<div class="hint warn">Not in any target yet, so no screen shows them: ${unused.map((a) => esc(a.name || a.id)).join(", ")}.</div>` : ""}
       <div class="editor ${this._narrow ? "narrow" : ""}">
         <div class="form"><section class="grp grp-ed hc"><div id="ae-ed"></div></section></div>
@@ -904,7 +904,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
           </section>
           <section class="grp">
             <h4>Alerts <span class="sub-n">${count} alert${count === 1 ? "" : "s"}</span></h4>
-            ${SROW("Alerts", (st.groups || []).length ? "Single alerts, or a whole collection (🗂️): every alert in it, now and later." : "The alerts this target shows.",
+            ${SROW("Alerts", (st.groups || []).length ? "Single alerts, or a whole collection: every alert in it, now and later." : "The alerts this target shows.",
               this._combo("t:alerts", (st.groups || []).length ? "Search alerts and collections…" : "Search alerts…"), true)}
           </section>
           <section class="grp">
@@ -966,8 +966,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
   _tOptions(f) {
     const h = this._hass, st = this._state;
     if (f === "t:who") {
-      const users = (this._users || []).map((u) => ({ value: "u:" + u.value, label: "👤 " + u.label, hint: `login · ${u.hint || ""}` }));
-      const devs = (st.devices || []).map((d) => ({ value: "d:" + (d.label || d.id), label: "📱 " + (d.label || d.name || "Unnamed device"),
+      const users = (this._users || []).map((u) => ({ value: "u:" + u.value, icon: "mdi:account-outline", label: u.label, hint: `login · ${u.hint || ""}` }));
+      const devs = (st.devices || []).map((d) => ({ value: "d:" + (d.label || d.id), icon: "mdi:tablet-cellphone", label: (d.label || d.name || "Unnamed device"),
         hint: `device${d.label ? "" : " (unnamed)"} · ${d.user || "?"} · ${d.open ? "open now" : ago(d.last_seen)}` }));
       return [...users, ...devs.filter((d) => !d.hint.includes("unnamed")), ...devs.filter((d) => d.hint.includes("unnamed"))];
     }
@@ -978,19 +978,19 @@ class EasyAlertPopupsPanel extends HTMLElement {
     }
     if (f === "t:alerts") {
       const al = st.alerts || [];
-      const groups = (st.groups || []).map((g) => ({ value: "g:" + g, label: "🗂️ " + g, hint: `collection · ${al.filter((a) => (a.groups || []).includes(g)).length} alert(s)` }));
+      const groups = (st.groups || []).map((g) => ({ value: "g:" + g, icon: "mdi:folder-outline", label: g, hint: `collection · ${al.filter((a) => (a.groups || []).includes(g)).length} alert(s)` }));
       const inG = new Set(al.filter((a) => (a.groups || []).some((g) => (this._te?.t?.groups || []).includes(g))).map((a) => a.id));
       return [...groups, ...al.map((a) => ({ value: "a:" + a.id, label: a.name || a.message || a.id,
         hint: [a.priority || "info", inG.has(a.id) ? "already in a collection you picked" : ""].filter(Boolean).join(" · ") }))];
     }
     const notify = Object.keys(h?.services?.notify || {}).sort();
-    if (f === "t:phones") return notify.filter((x) => x.startsWith("mobile_app_")).map((x) => ({ value: x, label: "📱 " + x.replace(/^mobile_app_/, ""), hint: `notify.${x}` }));
+    if (f === "t:phones") return notify.filter((x) => x.startsWith("mobile_app_")).map((x) => ({ value: x, icon: "mdi:cellphone", label: x.replace(/^mobile_app_/, ""), hint: `notify.${x}` }));
     if (f === "t:speakers") {
       const players = Object.values(h?.states || {}).filter((x) => x.entity_id.startsWith("media_player."))
-        .map((x) => ({ value: "e:" + x.entity_id, label: "🔊 " + (x.attributes.friendly_name || x.entity_id), hint: x.entity_id }))
+        .map((x) => ({ value: "e:" + x.entity_id, icon: "mdi:speaker", label: (x.attributes.friendly_name || x.entity_id), hint: x.entity_id }))
         .sort((a, b) => a.label.localeCompare(b.label));
       const others = notify.filter((x) => !x.startsWith("mobile_app_") && !["notify", "persistent_notification", "send_message"].includes(x))
-        .map((x) => ({ value: "n:" + x, label: "📣 notify." + x, hint: "a notify service (Alexa Media Player…)" }));
+        .map((x) => ({ value: "n:" + x, icon: "mdi:bullhorn-outline", label: "notify." + x, hint: "a notify service (Alexa Media Player…)" }));
       return [...players, ...others];
     }
     return [];
@@ -1250,10 +1250,11 @@ data:
     const v = tf ? this._tGet(field) : this._edit.popup[field];
     const chosen = multi ? (v || []) : (v ? [v] : []);
     const opts = tf ? this._tOptions(field) : this._options(field);
-    const label = (val) => opts.find((o) => o.value === val)?.label || (tf ? String(val).replace(/^[a-z]:/, "") : val);
+    const plain = (val) => opts.find((x) => x.value === val)?.label || (tf ? String(val).replace(/^[a-z]:/, "") : val);
+    const label = (val) => { const o = opts.find((x) => x.value === val); return `${o?.icon ? `<ha-icon class="mi" icon="${o.icon}"></ha-icon>` : ""}${esc(o?.label || (tf ? String(val).replace(/^[a-z]:/, "") : val))}`; };
     return `<div class="combo" data-field="${field}">
-      ${multi ? `<div class="chips">${chosen.map((c) => `<span class="chip">${esc(label(c))}<button data-act="unpick" data-field="${field}" data-v="${esc(c)}">✕</button></span>`).join("")}</div>` : ""}
-      <input class="combo-in" data-q="${field}" value="${esc(multi ? (this._q[field] || "") : (this._q[field] ?? (v ? label(v) : "")))}" placeholder="${esc(ph)}" autocomplete="off">
+      ${multi ? `<div class="chips">${chosen.map((c) => `<span class="chip">${label(c)}<button data-act="unpick" data-field="${field}" data-v="${esc(c)}">✕</button></span>`).join("")}</div>` : ""}
+      <input class="combo-in" data-q="${field}" value="${esc(multi ? (this._q[field] || "") : (this._q[field] ?? (v ? plain(v) : "")))}" placeholder="${esc(ph)}" autocomplete="off">
       <div class="combo-list" data-list="${field}"></div>
     </div>`;
   }
@@ -1271,7 +1272,7 @@ data:
       opts = opts.filter((o) => `${o.label} ${o.hint || ""} ${o.value}`.toLowerCase().includes(q));
     }
     const custom = q && !opts.some((o) => o.value.toLowerCase() === q) && ["view", "users", "devices", "phones", "t:cards", "t:phones"].includes(field);
-    list.innerHTML = opts.slice(0, 60).map((o) => `<div class="opt" data-pick="${esc(o.value)}" data-field="${field}"><b>${esc(o.label)}</b>${o.hint ? `<small>${esc(o.hint)}</small>` : ""}</div>`).join("")
+    list.innerHTML = opts.slice(0, 60).map((o) => `<div class="opt" data-pick="${esc(o.value)}" data-field="${field}"><b>${o.icon ? `<ha-icon class="mi" icon="${o.icon}"></ha-icon>` : ""}${esc(o.label)}</b>${o.hint ? `<small>${esc(o.hint)}</small>` : ""}</div>`).join("")
       + (custom ? `<div class="opt" data-pick="${esc(this._q[field].trim())}" data-field="${field}"><b>Use “${esc(this._q[field].trim())}”</b><small>not in the list</small></div>` : "")
       + (!opts.length && !custom ? `<div class="opt none">${q ? "Nothing matches" : "Nothing to choose"}</div>` : "");
     list.classList.add("open");
@@ -1296,7 +1297,8 @@ data:
 
   _renderActivity() {
     const st0 = this._state, act = st0.activity || [], sn = st0.snoozes || [];
-    const icon = { show: "▶", close: "■", closed: "✕", snooze: "💤", snoozed: "💤" };
+    const icon = { show: "mdi:send-outline", close: "mdi:stop-circle-outline", closed: "mdi:close-circle-outline", snooze: "mdi:sleep", snoozed: "mdi:sleep",
+      migration: "mdi:swap-horizontal", import: "mdi:import", restore: "mdi:backup-restore" };
     const line = (a) => {
       if (a.kind === "show") return `Sent <b>${esc(a.popup_id || "")}</b> ${a.title ? `“${esc(a.title)}” ` : ""}to ${a.screens ?? 0} screen(s)${(a.targets || []).length ? ` (${esc(a.targets.map((x) => this._devName(x)).join(", "))})` : ""}${(a.phones || []).length ? `, phones: ${esc(a.phones.join(", "))}` : ""}${a.reason ? `<div class="muted">${esc(a.reason)}</div>` : ""}`;
       if (a.kind === "close") return `Closed by an action${a.popup_id ? ` (<b>${esc(a.popup_id)}</b>)` : ""} on ${a.screens ?? 0} screen(s)`;
@@ -1324,7 +1326,7 @@ data:
       <div class="muted">Every notify call and bell notification (the last 200, since Home Assistant started), which
         automation sent it, and what became of it: merged, kept as a copy, or a new notification (each new one can be a
         banner). Several from one run? Turn on “One alert per automation run” in the alert's notification rule set.</div>
-      ${(st0.notify_log || []).length ? `<div class="list">${st0.notify_log.map((n) => `<div class="item"><div class="ico">${n.kind === "persistent" ? "🔔" : "📱"}</div><div class="grow">
+      ${(st0.notify_log || []).length ? `<div class="list">${st0.notify_log.map((n) => `<div class="item"><div class="ico"><ha-icon icon="${n.kind === "persistent" ? "mdi:bell-outline" : "mdi:cellphone-message"}"></ha-icon></div><div class="grow">
         <div class="name">${esc(n.title ? `${n.title}: ` : "")}${esc(n.message || "")}</div>
         <div class="muted">${esc([(n.to || []).join(", ") || (n.kind === "persistent" ? "the bell" : ""), (n.sent_by || []).join(", ") || "sender unknown", n.run ? `run …${n.run}` : "", n.tag ? `tag ${n.tag}` : "", n.id || ""].filter(Boolean).join(" · "))}</div>
         <div class="muted">→ ${esc(n.result || "")}</div></div><div class="muted nowrap">${esc(ago(Math.round(n.t)))}</div></div>`).join("")}</div>`
@@ -1332,14 +1334,14 @@ data:
       <h3>Banners shown on screens</h3>
       <div class="muted">Each alert banner a screen showed (the last 300, since Home Assistant started): the screen, the alert, what it
         matched and why. Two lines for one notification on one screen is a bug: please send the diagnostics.</div>
-      ${(st0.banner_log || []).length ? `<div class="list">${st0.banner_log.map((b) => `<div class="item"><div class="ico">▭</div><div class="grow">
+      ${(st0.banner_log || []).length ? `<div class="list">${st0.banner_log.map((b) => `<div class="item"><div class="ico"><ha-icon icon="mdi:message-alert-outline"></ha-icon></div><div class="grow">
         <div class="name">${esc(b.alert || "?")}${b.message ? ` <span class="muted">“${esc(b.message)}”</span>` : ""}</div>
         <div class="muted">${esc([b.device || "unnamed device", b.user, b.entity, b.source === "targets" ? "" : b.source, b.view].filter(Boolean).join(" · "))}</div>
         ${b.why ? `<div class="muted">→ ${esc(b.why)}</div>` : ""}</div><div class="muted nowrap">${esc(ago(Math.round(b.t)))}</div></div>`).join("")}</div>`
         : `<div class="muted">None since Home Assistant started.</div>`}
       <h3>History <button class="btn small" data-act="reload">Refresh</button>${act.length ? ` <button class="btn small" data-act="clear-history">Clear</button>` : ""}</h3>
       <div class="muted">Every popup and banner sent, closed and snoozed (the last ${HISTORY_KEPT}), kept across restarts.</div>
-      ${act.length ? `<div class="list">${act.map((a) => `<div class="item"><div class="ico">${icon[a.kind] || "•"}</div><div class="grow">${line(a)}</div><div class="muted nowrap">${esc(ago(a.t))}</div></div>`).join("")}</div>`
+      ${act.length ? `<div class="list">${act.map((a) => `<div class="item"><div class="ico"><ha-icon icon="${icon[a.kind] || "mdi:circle-small"}"></ha-icon></div><div class="grow">${line(a)}</div><div class="muted nowrap">${esc(ago(a.t))}</div></div>`).join("")}</div>`
         : `<div class="muted">Nothing yet.</div>`}</div>`;
   }
 
@@ -1924,6 +1926,9 @@ const STYLE = `
   .tgl input:checked + span { background: color-mix(in srgb, var(--switch-checked-track-color, var(--primary-color)) 55%, transparent); }
   .tgl input:checked + span::after { transform: translateX(16px); background: var(--switch-checked-button-color, var(--primary-color)); }
   .tgl input:focus-visible + span { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  .mi { --mdc-icon-size: 16px; margin-right: 4px; vertical-align: -3px; color: var(--secondary-text-color); }
+  .opt .mi { --mdc-icon-size: 18px; }
+  .ico ha-icon { --mdc-icon-size: 20px; color: var(--secondary-text-color); }
   .iacts { display: inline-flex; align-items: center; gap: 12px; flex: none; }
   .ibtn { background: none; border: 0; padding: 4px; line-height: 0; border-radius: 6px; cursor: pointer; color: var(--secondary-text-color, #aaa); }
   .ibtn ha-icon { --mdc-icon-size: 24px; }

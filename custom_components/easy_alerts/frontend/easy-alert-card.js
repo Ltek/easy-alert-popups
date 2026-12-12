@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.12.105
+// Version: v2026.12.12.106
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.12.105";
+const CARD_VERSION = "2026.12.12.106";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -4317,7 +4317,7 @@ const _ATC_OVERLAY = (() => {
     const meta = THEME_META[d.theme] || {};
     const cat = pcat;
     const tLang = T[(hass?.language || "en").split("-")[0]] || T.en;
-    const rawIcon = String(d.icon || meta.icon || "🔔");
+    const rawIcon = String(d.icon || meta.icon || "mdi:bell");
     const iconImg = /^(https?:\/\/|\/)/i.test(rawIcon) ? rawIcon : null; // a picture (a source's logo)
     const icon = iconImg ? `<img src="${_ovEsc(iconImg)}" alt="">`
       : /^[\w-]+:/.test(rawIcon) ? `<ha-icon icon="${rawIcon.replace(/"/g, "")}"></ha-icon>` : _ovEsc(rawIcon);
@@ -4342,7 +4342,7 @@ const _ATC_OVERLAY = (() => {
     const meta = THEME_META[d.theme] || {};
     const cat = _atcPrioWord(d.priority) || meta.category || "info";
     const tLang = T[(hass?.language || "en").split("-")[0]] || T.en;
-    const rawIcon = String(d.icon || meta.icon || "🔔");
+    const rawIcon = String(d.icon || meta.icon || "mdi:bell");
     const iconImg = /^(https?:\/\/|\/)/i.test(rawIcon) ? rawIcon : null;
     const icon = iconImg ? `<img src="${_ovEsc(iconImg)}" alt="">`
       : /^[\w-]+:/.test(rawIcon) ? `<ha-icon icon="${rawIcon.replace(/"/g, "")}"></ha-icon>` : _ovEsc(rawIcon);
@@ -4508,7 +4508,7 @@ const _ATC_OVERLAY = (() => {
       .filter(([eid, es]) => !_ovTooOld(reg.config, a, es) && !_ovWasShown(_ovNotifKey(eid, es)) && !_ovMuted(hass, a, eid));
     if (!matches.length) return [];
     const cat     = _atcCat(a);
-    const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "🔔";
+    const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "mdi:bell";
     const icon    = /^[\w-]+:/.test(rawIcon)
       ? `<ha-icon icon="${rawIcon}"${a.icon_color ? ` style="color:${a.icon_color}"` : ""}></ha-icon>` : rawIcon;
     const badge   = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
@@ -4888,7 +4888,7 @@ const _ATC_OVERLAY = (() => {
             if (reg.config.overlay_min_priority != null && (_atcNumPrio(a.priority) ?? 3) > reg.config.overlay_min_priority) continue;
             if (_atcIsFilterAlert(a)) { items.push(..._ovFilterRotationItems(hass, a, i, reg, tLang)); newBases.add(i); continue; }
             const cat     = _atcCat(a);
-            const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "🔔";
+            const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "mdi:bell";
             const icon    = (rawIcon && /^[\w-]+:/.test(rawIcon))
               ? `<ha-icon icon="${rawIcon}"${a.icon_color ? ` style="color:${a.icon_color}"` : ""}></ha-icon>`
               : rawIcon;
@@ -4993,7 +4993,7 @@ const _ATC_OVERLAY = (() => {
               let filterSecondary = "";
               if (a.show_filter_name !== false) filterSecondary = a.show_filter_state ? `${fname}: ${fstate}` : fname;
               const cat     = _atcCat(a);
-              const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "🔔";
+              const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "mdi:bell";
               const icon    = (rawIcon && /^[\w-]+:/.test(rawIcon))
                 ? `<ha-icon icon="${rawIcon}"${a.icon_color ? ` style="color:${a.icon_color}"` : ""}></ha-icon>` : rawIcon;
               const tLang  = T[reg.lang] || T.en;
@@ -5030,7 +5030,7 @@ const _ATC_OVERLAY = (() => {
           }
           _bannerReport(reg, id, a, a.entity, isFirst ? "on when the page opened" : "it started");
           const cat     = _atcCat(a);
-          const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "🔔";
+          const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "mdi:bell";
           const icon    = (rawIcon && /^[\w-]+:/.test(rawIcon))
             ? `<ha-icon icon="${rawIcon}"${a.icon_color ? ` style="color:${a.icon_color}"` : ""}></ha-icon>`
             : rawIcon;
@@ -5130,7 +5130,7 @@ const _ATC_OVERLAY = (() => {
         const tLang = T[lang] || T.en;
         const alert = a || { theme: "emergency", icon: "🚨", message: sampleMsg || "Test" };
         const cat = _atcCat(alert);
-        const rawIcon = alert.icon || (THEME_META[alert.theme] || {}).icon || "🔔";
+        const rawIcon = alert.icon || (THEME_META[alert.theme] || {}).icon || "mdi:bell";
         const icon = /^[\w-]+:/.test(rawIcon)
           ? `<ha-icon icon="${rawIcon}"${alert.icon_color ? ` style="color:${alert.icon_color}"` : ""}></ha-icon>` : rawIcon;
         const badge = alert.show_badge === false ? "" : (alert.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));

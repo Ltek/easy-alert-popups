@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.12.46
+
+- **Material Design Icons instead of emoji** for the page's own controls and labels, so they take your theme's colour and look the same on every device: the alert editor's section headings (Triggers, Appearance, Sound…), the card editor's tiles, Global Defaults groups, warnings and notices, the chips on alert rows, the Alert Presets list (each preset shows its modern look's icon), the Targets pickers and chips (logins, devices, collections, phones, speakers), and the Activity tab's lists. Labels and dropdown options no longer start with an emoji.
+- **The default alert icon is the bell icon** (`mdi:bell`) in banners, cards, the history list and the card's placeholder, instead of the 🔔 emoji.
+- Unchanged on purpose: an icon you chose for an alert or a style (an emoji stays an emoji), the classic looks' own emoji icons, and the ⭐ / 🐛 footer links.
+
 ## v2026.12.12.45
 
 - **Targets → Its cards:** the options in Card look, Cycling, Card controls, Snooze, History and All clear sit close together, with a line between them, instead of spread far apart.
