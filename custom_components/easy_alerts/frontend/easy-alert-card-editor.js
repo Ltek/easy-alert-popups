@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.12.99
+// Version: v2026.12.12.100
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.12.99";
+const CARD_VERSION = "2026.12.12.100";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2152,9 +2152,9 @@ const ET = {
     style_library: "Styles →",
     style_help: "Its whole look, in the card and as a banner, and how its banner behaves.",
     style_in_card_help: "A popup shows its view; this is the alert's look in a card.",
-    alert_groups: "Groups",
-    alert_groups_help: "Labels, comma separated: a target can take a whole group at once (Targets tab).",
-    alert_groups_known: "Groups so far:",
+    alert_groups: "Collections",
+    alert_groups_help: "Optional, comma separated (safety, doors): a target can pick a whole collection at once, and gets the alerts added to it later (Targets tab).",
+    alert_groups_known: "Collections so far:",
     banner_own_title: "This card's own look (older setting)",
     banner_own_help: "Set here before the banner library. Move it to the library to edit it there and use it on other cards too.",
     banner_move: "Move to the banner library",
@@ -10341,7 +10341,7 @@ class EasyAlertCardEditor extends LitElement {
       chips.push(`🎨 ${alert.style ? (sh?.styles?.().includes(alert.style) ? alert.style : p?.name || alert.style) : this._t("style_default")}${p ? ` · ${p.kind}` : ""}`);
       if (alert.popup) chips.push(`🪟 ${alert.popup}`);
       else if (alert.overlay === false) chips.push(`🚫 ${this._t("show_as_none")}`);
-      if ((alert.groups || []).length) chips.push(`🏷️ ${alert.groups.join(", ")}`);
+      if ((alert.groups || []).length) chips.push(`🗂️ ${alert.groups.join(", ")}`);
     }
     if (alert.group) chips.push(`🗂️ ${this._t("alert_chip_group")}`);
     if (alert.persistent) chips.push(`📌 ${this._t("alert_chip_persistent")}`);

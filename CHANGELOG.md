@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.12.38
+
+- **Groups are now called Collections** (🗂️), so they aren't confused with Home Assistant's groups and labels. Only the name changed: they're still optional, a target can pick a whole collection, and nothing needs redoing.
+
 ## v2026.12.12.37
 
 - **A target's card settings are one level deep:** instead of an "Its cards" section with Global Defaults, History and All Clear tiles that each opened another page (and Global Defaults' own sub-sections inside), the target editor has a section for each: **Card look**, **Cycling**, **Card controls**, **Snooze**, **History** and **All clear**, collapsible like the others.

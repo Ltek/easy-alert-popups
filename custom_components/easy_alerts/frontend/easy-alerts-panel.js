@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.12.37
+// Version: v2026.12.12.38
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -589,13 +589,13 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const unused = (st.alerts || []).filter((a) => !used[a.id]);
     return `
       <div class="toolbar">
-        <div class="muted grow">Every alert: what to watch, what it says, and how it shows (Show as). <b>Groups</b> label them, so a
+        <div class="muted grow">Every alert: what to watch, what it says, and how it shows (Show as). <b>Collections</b> (optional) bundle them, so a
           target can take many at once. Who sees them is set on the <a href="#" data-act="tab" data-v="targets">Targets</a> tab.</div>
         <button class="btn" data-act="alerts-export" data-v="one" title="Downloads the alert you have open, with its style, rule set and targets (to share or keep)">Export this alert</button>
         <button class="btn" data-act="alerts-export" data-v="all" title="Downloads every alert, with the styles, rule sets and targets they use">Export all</button>
         <button class="btn ${saved ? "saved" : "accent"}" data-act="alerts-save" id="asavebtn" ${ae ? "" : "disabled"}>${saved ? "Saved" : "Save"}</button>
       </div>
-      ${(st.groups || []).length ? `<div class="libuse">${st.groups.map((g) => `<span class="chip">${esc(g)} <span class="muted">· ${(st.alerts || []).filter((a) => (a.groups || []).includes(g)).length}</span></span>`).join("")}</div>` : ""}
+      ${(st.groups || []).length ? `<div class="libuse">${st.groups.map((g) => `<span class="chip">🗂️ ${esc(g)} <span class="muted">· ${(st.alerts || []).filter((a) => (a.groups || []).includes(g)).length}</span></span>`).join("")}</div>` : ""}
       ${unused.length ? `<div class="hint warn">Not in any target yet, so no screen shows them: ${unused.map((a) => esc(a.name || a.id)).join(", ")}.</div>` : ""}
       <div class="editor ${this._narrow ? "narrow" : ""}">
         <div class="form"><section class="grp grp-ed"><div id="ae-ed"></div></section></div>
@@ -762,7 +762,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       ${tg.length ? `<div class="list">${tg.map(([name, t]) => `
         <div class="item">
           <div class="grow"><div class="name">${esc(name)}</div>
-            <div class="muted">${esc(this._who(t))} · ${(t.ids || []).length} alert${(t.ids || []).length === 1 ? "" : "s"}${(t.groups || []).length ? ` (groups ${esc(t.groups.join(", "))})` : ""}${t.banners === false ? " · only in cards" : " · banners and popups too"}${(t.phones || []).length ? ` · ${t.phones.length} phone${t.phones.length === 1 ? "" : "s"}` : ""}${(t.speakers || []).length ? ` · ${t.speakers.length} speaker${t.speakers.length === 1 ? "" : "s"}` : ""}</div></div>
+            <div class="muted">${esc(this._who(t))} · ${(t.ids || []).length} alert${(t.ids || []).length === 1 ? "" : "s"}${(t.groups || []).length ? ` (collections ${esc(t.groups.join(", "))})` : ""}${t.banners === false ? " · only in cards" : " · banners and popups too"}${(t.phones || []).length ? ` · ${t.phones.length} phone${t.phones.length === 1 ? "" : "s"}` : ""}${(t.speakers || []).length ? ` · ${t.speakers.length} speaker${t.speakers.length === 1 ? "" : "s"}` : ""}</div></div>
           <button class="btn" data-act="tgt-edit" data-v="${esc(name)}">Edit</button>
         </div>`).join("")}</div>`
         : `<div class="empty">No targets yet, so no screen shows any alert. <button class="btn primary" data-act="tgt-new">${ICON.plus} New target</button></div>`}`;
@@ -798,8 +798,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
           </section>
           <section class="grp">
             <h4>Alerts <span class="muted">· ${count}</span></h4>
-            ${this._combo("t:alerts", (st.groups || []).length ? "Search alerts and groups…" : "Search alerts…")}
-            <div class="hint">${(st.groups || []).length ? "A group (🏷️) takes every alert labelled with it, now and later. Give alerts groups on the Alerts tab." : "Tip: give alerts groups on the Alerts tab (safety, doors…), then pick a whole group here."}</div>
+            ${this._combo("t:alerts", (st.groups || []).length ? "Search alerts and collections…" : "Search alerts…")}
+            <div class="hint">${(st.groups || []).length ? "A collection (🗂️) takes every alert in it, now and later. Put alerts in collections on the Alerts tab." : "Tip: put alerts in collections on the Alerts tab (safety, doors…), then pick a whole collection here."}</div>
           </section>
           <section class="grp">
             <h4>Speakers and phones</h4>
@@ -871,10 +871,10 @@ class EasyAlertPopupsPanel extends HTMLElement {
     }
     if (f === "t:alerts") {
       const al = st.alerts || [];
-      const groups = (st.groups || []).map((g) => ({ value: "g:" + g, label: "🏷️ " + g, hint: `group · ${al.filter((a) => (a.groups || []).includes(g)).length} alert(s)` }));
+      const groups = (st.groups || []).map((g) => ({ value: "g:" + g, label: "🗂️ " + g, hint: `collection · ${al.filter((a) => (a.groups || []).includes(g)).length} alert(s)` }));
       const inG = new Set(al.filter((a) => (a.groups || []).some((g) => (this._te?.t?.groups || []).includes(g))).map((a) => a.id));
       return [...groups, ...al.map((a) => ({ value: "a:" + a.id, label: a.name || a.message || a.id,
-        hint: [a.priority || "info", inG.has(a.id) ? "already in a group you picked" : ""].filter(Boolean).join(" · ") }))];
+        hint: [a.priority || "info", inG.has(a.id) ? "already in a collection you picked" : ""].filter(Boolean).join(" · ") }))];
     }
     const notify = Object.keys(h?.services?.notify || {}).sort();
     if (f === "t:phones") return notify.filter((x) => x.startsWith("mobile_app_")).map((x) => ({ value: x, label: "📱 " + x.replace(/^mobile_app_/, ""), hint: `notify.${x}` }));

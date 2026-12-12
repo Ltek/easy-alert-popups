@@ -25,7 +25,7 @@ Moving from [AlertTicker Card](https://github.com/djdevil/AlertTicker-Card)? See
 - 🪟 **Popups on every screen** — any cards, live cameras, or a dashboard view you design in the normal editor; for any login, admin or not
 - 🎨 **Styles** — one look per alert, in the card and as a banner: 79 modern animated designs (security, power and devices, appliances, levels) and 64 classic looks, or your own copies, with where the banner sits, how long it stays and what tapping it opens
 - 🚨 **Until acknowledged** — emergency banners that stay on every screen until someone acknowledges them, critical first, with a glow and pulse
-- 🔔 **Alerts** — what to watch, what it says, and how it shows (a banner, a popup or only in a card), in one list, with groups
+- 🔔 **Alerts** — what to watch, what it says, and how it shows (a banner, a popup or only in a card), in one list, with optional collections
 - 🎯 **Targets** — who sees which alerts (everyone, some logins, some devices, or a card with a card ID) and where they speak and push; banners show on any view, no card needed
 - 🧠 **Checked by Home Assistant** — every alert is matched once, on the server, the same on every screen; announcements and phone pushes are sent once
 - 📲 **Phones too** — a lock-screen notification with a camera snapshot next to the popup, from the same action
@@ -45,7 +45,7 @@ Moving from [AlertTicker Card](https://github.com/djdevil/AlertTicker-Card)? See
 - [The Easy Alerts & Popups page](#-the-easy-alerts--popups-page)
 - [Popups](#-popups) — show, fields, close, popups defined once
 - [Styles](#-styles) — looks, designs, banners until acknowledged
-- [Alerts](#-alerts) — Show as, groups, checked by Home Assistant
+- [Alerts](#-alerts) — Show as, collections, checked by Home Assistant
 - [Targets](#-targets) — who sees which alerts, cards, import
 - [Devices](#-devices)
 - [Camera shapes](#-camera-shapes)
@@ -144,7 +144,7 @@ Rendered from a demo house with made-up names (see [Development](#development)).
 | **Design** | One of the 79 modern animated looks, or the plain Info look. |
 | **Acknowledge** | A banner that stays on every screen until someone presses Acknowledge. |
 | **Alert** | A condition to watch (an entity's state, a rule set, a notification), what to say when it's on, its style and its Show as. |
-| **Group** | A label on alerts, so a target can take them all at once. |
+| **Collection** | An optional bundle of alerts (safety, doors), so a target can take them all at once, including ones added later. Not an HA group or label. |
 | **Show as** | Per alert: not shown (only in cards), a banner, or one of your popups. |
 | **Target** | Who sees which alerts (everyone, logins, devices or card IDs), its speakers and phones, and how its cards look. |
 | **Card ID** | A name a card can show instead of its screen's targets (`target: wall-left`). |
@@ -168,8 +168,8 @@ Rendered from a demo house with made-up names (see [Development](#development)).
 | **Snooze and close everywhere** | A popup's 💤 mutes it on every screen; closed on one screen = closed on all |
 | **Phones** | A lock-screen notification with a camera snapshot; tapping it opens the view |
 | **Kiosk Satellite** | Stops the screensaver and turns the screen on first |
-| **Alerts** | One list, each with groups, a style and a Show as (banner, popup or only in cards) |
-| **Targets** | Who sees which alerts (groups or single ones), and their speakers and phones; a screen gets every target it matches, each alert once |
+| **Alerts** | One list, each with optional collections, a style and a Show as (banner, popup or only in cards) |
+| **Targets** | Who sees which alerts (collections or single ones), and their speakers and phones; a screen gets every target it matches, each alert once |
 | **No card needed** | Banners and popups show on any view; a card shows alerts inside a view, and its view's banners give way to it |
 | **Checked by Home Assistant** | Rules, notification rule sets, templates and "on change" alerts matched on the server |
 | **Announcements and pushes** | Sent once by Home Assistant to the alert's targets' speakers and phones, however many screens are open |
@@ -191,7 +191,7 @@ Easy Alerts & Popups → **Configure** (⚙). Admins only.
 |---|---|
 | **Popups** | Your saved popups, each with **▶ Here** (this screen only), **Send** (to its own targets) and **Edit**. The editor picks a dashboard view from a searchable list or takes cards as YAML; picks targets, logins, devices and phones; and shows a live preview and the automation code to copy |
 | **Styles** | Your styles above the presets (classic looks and animated designs, one family at a time), with a banner and a card preview, **Show Preview** and **Test Send** |
-| **Alerts** | Every alert, edited with Easy Alert Card's own editor: condition, message, groups, style and Show as |
+| **Alerts** | Every alert, edited with Easy Alert Card's own editor: condition, message, collections, style and Show as |
 | **Targets** | Who sees which alerts, and how their cards look, with a card preview; **Import from dashboards** |
 | **Rule Sets** | The library every alert shares, and which alerts use each |
 | **Devices** | Every device that has connected: what it calls itself, its login, its card version, whether it's open now. Name it, **Test** it, set its banner timing, or **Forget** it |
@@ -419,7 +419,7 @@ The page's **Alerts** tab holds every alert, edited with Easy Alert Card's own e
 
 - **What to watch:** an entity, an entity rule set (many entities by area, label, class…) or a notification rule set.
 - **What it says:** its message, name, icon and priority (Information when it has none).
-- **Groups:** labels, comma separated (`safety, doors`), so a target can take them all at once.
+- **Collections:** optional, comma separated (`safety, doors`), so a target can take them all at once.
 - **Show as:** a banner, one of your popups, or not shown (it then only appears in cards).
 - **Style:** its look in the card and as a banner, and how its banner behaves. A popup alert's style is its look in a
   card; the popup shows its view.
@@ -467,7 +467,7 @@ use each set.
 A **target** says who sees which alerts. On the page's **Targets** tab, each target has:
 
 - **Devices & Logins:** every screen, or some logins and devices (named on the Devices tab), and / or **card IDs**, each picked from a search box and shown as chips.
-- **Alerts:** whole groups and / or single alerts.
+- **Alerts:** whole collections and / or single alerts.
 - **Banners and popups:** whether its alerts also show over the page on those screens (each alert's Show as), on
   any view, from the moment the screen opens Home Assistant. Off: they only show in cards.
 - **Speakers and phones:** every alert in the target speaks on its speakers and pushes to its phones when it starts
@@ -519,7 +519,7 @@ became styles; an alert whose theme and banner style didn't match got a style ma
 different. In 2026.12.11.30: a style's priority moved onto its alerts, each alert's User Visibility became a target
 with those logins (admins / non-admins: the logins that were at the time), and each alert's speaker and phone moved to
 its targets; the Activity tab lists where an alert now reaches a phone or speaker it didn't before. Until 2026.12.12.34
-those alerts were put in a group with the target's name; such groups are gone, and each target lists the alerts itself.
+those alerts were put in a group (now called a collection) with the target's name; those are gone, and each target lists the alerts itself.
 
 ### Import your existing cards
 
