@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.12.43
+
+- **Targets tab, subsections as in House Modes:** a target's editor is two cards: the target (its name as the title, a short introduction, then Devices & Logins, Alerts, and Speakers and phones) and Its cards (Card look, Cycling, Card controls, Snooze, History, All clear). Each subsection is a rounded box inside its card with a › chevron, an accent-coloured title and a short summary (for example "2 screen(s) · 1 card ID(s)" or "3 alerts"); an open one has an accent-coloured border.
+
 ## v2026.12.12.42
 
 - **A new look, on the Targets tab first** (a sample, for review before the other tabs follow), in the style of Home Assistant's own settings pages: each section is a card in your theme (its background, corners, border and shadow); headings are larger and in normal case; each setting is a row with its name and a one-line description on the left and the control beside it, with lines between rows; text is Home Assistant's normal size; on / off settings are switches. The open section has an accent-coloured edge. The list of targets is one card with a row per target.

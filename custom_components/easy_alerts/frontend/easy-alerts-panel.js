@@ -1,12 +1,13 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.12.42
+// Version: v2026.12.12.43
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
-const CARD_PARTS = [["general:look", "Card look"], ["general:cycling", "Cycling"], ["general:controls", "Card controls"],
-  ["general:snooze", "Snooze"], ["history", "History"], ["allclear", "All clear"]];
+const CARD_PARTS = [["general:look", "Card look", "colours, size and layout"], ["general:cycling", "Cycling", "moving between alerts"],
+  ["general:controls", "Card controls", "the card's buttons"], ["general:snooze", "Snooze", "how long, and swipe"],
+  ["history", "History", "what's kept and shown"], ["allclear", "All clear", "when nothing is on"]];
 const PRIORITIES = ["critical", "warning", "info", "low"];
 const CUE_OPTS = [["glow_pulse", "Glow and pulse"], ["glow", "Glow"], ["pulse", "Pulse"], ["off", "Off"]];
 const ICON = {
@@ -262,7 +263,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const body = this._root.querySelector(".body");
     if (!body) return;
     const groups = [];
-    for (const sec of body.querySelectorAll(".editor .form > section.grp")) {
+    for (const sec of body.querySelectorAll(".editor .form > section.grp, .editor .form > .hc > section.grp")) {
       const h = sec.querySelector(":scope > h4");
       if (h) groups.push([sec, h]);
     }
@@ -886,29 +887,35 @@ class EasyAlertPopupsPanel extends HTMLElement {
             <button class="btn ${saved ? "saved" : "accent"}" data-act="tgt-save" id="tsavebtn">${saved ? "Saved" : "Save"}</button>
             ${e.old_name ? `<div class="iacts">${IB("tgt-dup", null, "mdi:content-copy", "Duplicate")}${IB("tgt-del", null, "mdi:delete-outline", "Delete this target", "del")}</div>` : ""}
           </div>
-          <section class="grp hc">
+          <div class="hc fold">
+            <h2 class="fold-title">${esc(e.name || "New target")}</h2>
+            <div class="fold-intro"><b>Who sees which alerts.</b> Pick the screens (or card IDs) and the alerts; its phones and
+              speakers get every alert in it. Changes apply when you Save.</div>
             ${SROW("Name", `Automations can send to it too: <code>targets: [${esc(e.name || "kitchen-tablet")}]</code>`,
               `<input data-tf="name" value="${esc(e.name)}" placeholder="kitchen-tablet">`)}
-          </section>
-          <section class="grp hc">
-            <h4>Devices &amp; Logins</h4>
+          <section class="grp">
+            <h4>Devices &amp; Logins <span class="sub-n">${esc(t.everyone ? "every screen" : `${(t.users || []).length + (t.devices || []).length} screen(s)`)}${(t.cards || []).length ? ` · ${(t.cards || []).length} card ID(s)` : ""}${t.banners === false ? " · only in cards" : ""}</span></h4>
             ${SROW("Every screen", "Any login, on any device", tgl("everyone", t.everyone, "Every screen"))}
             ${t.everyone ? "" : SROW("Screens", "These logins (any device) and these devices (any login). Name devices on the Devices tab.", this._combo("t:who", "Search logins and devices…"))}
             ${SROW("Card IDs", "A card with <code>target: wall-left</code> shows the targets that list <code>wall-left</code>, on any screen.", this._combo("t:cards", "Type a card ID, e.g. wall-left"))}
             ${SROW("Banners and popups", "Also show these alerts over the page on these screens (each alert's Show as). Off: only in cards.", tgl("banners", t.banners !== false, "Banners and popups"))}
           </section>
-          <section class="grp hc">
-            <h4>Alerts <span class="sub-n">· ${count}</span></h4>
+          <section class="grp">
+            <h4>Alerts <span class="sub-n">${count} alert${count === 1 ? "" : "s"}</span></h4>
             ${SROW("Alerts", (st.groups || []).length ? "Single alerts, or a whole collection (🗂️): every alert in it, now and later." : "The alerts this target shows.",
               this._combo("t:alerts", (st.groups || []).length ? "Search alerts and collections…" : "Search alerts…"), true)}
           </section>
-          <section class="grp hc">
-            <h4>Speakers and phones</h4>
+          <section class="grp">
+            <h4>Speakers and phones <span class="sub-n">${(t.phones || []).length} phone(s) · ${(t.speakers || []).length} speaker(s)</span></h4>
             ${this._outputsHtml(t)}
           </section>
-          <div class="sintro">How the cards showing this target look and behave. When a screen has several targets, the most
-            specific one's settings apply (card ID, then device, then login, then every screen).</div>
-          ${CARD_PARTS.map(([k, title]) => `<section class="grp hc"><h4>${title}</h4><div class="te-ed" data-part="${k}"></div></section>`).join("")}
+          </div>
+          <div class="hc fold">
+            <h2 class="fold-title">Its cards</h2>
+            <div class="fold-intro">How the cards showing this target look and behave. When a screen has several targets, the most
+              specific one's settings apply (card ID, then device, then login, then every screen).</div>
+          ${CARD_PARTS.map(([k, title, sum]) => `<section class="grp"><h4>${title} <span class="sub-n">${sum}</span></h4><div class="te-ed" data-part="${k}"></div></section>`).join("")}
+          </div>
         </div>
         <div class="side">
           <div class="pv-head">Preview</div>
@@ -1862,6 +1869,23 @@ const STYLE = `
   .v2 .sctl > input, .v2 .sctl > select { font-size: 14px; padding: 8px 10px; }
   .v2 .sintro { font-size: 13px; color: var(--secondary-text-color); margin: 8px 4px 12px; }
   .v2 .te-ed { padding: 0 16px 12px; }
+  .v2 .hc.fold { padding: 8px 0 4px; }
+  .v2 .fold-title { font-size: var(--ha-card-header-font-size, 24px); font-weight: 400; margin: 12px 16px 8px; color: var(--ha-card-header-color, var(--primary-text-color)); }
+  .v2 .fold-intro { font-size: 14px; line-height: 1.5; margin: 0 16px 12px; color: var(--primary-text-color); }
+  .v2 .hc.fold > .srow { border-top: 0; padding-top: 4px; }
+  .v2 .hc.fold > section.grp, .v2 .hc.fold > section.grp.sub, .v2 .hc.fold > section.grp.sub.open {
+    border: 1px solid var(--divider-color); border-radius: 10px; margin: 0 16px 12px; padding: 0; box-shadow: none; background: none; }
+  .v2 .hc.fold > section.grp.sub.open { border-color: var(--primary-color); }
+  .v2 .hc.fold > section.grp.sub > .sub-h, .v2 .hc.fold > section.grp.sub.open > .sub-h {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; font-size: 13px; font-weight: 600;
+    letter-spacing: .04em; text-transform: uppercase; color: var(--primary-color); }
+  .v2 .hc.fold > section.grp.sub > .sub-h::after { display: none; }
+  .v2 .hc.fold > section.grp.sub > .sub-h::before { content: ""; width: 7px; height: 7px; flex: none; margin: 0 6px 0 4px;
+    border-right: 2px solid var(--primary-color); border-bottom: 2px solid var(--primary-color); transform: rotate(-45deg); transition: transform .2s; }
+  .v2 .hc.fold > section.grp.sub.open > .sub-h::before { transform: rotate(45deg); }
+  .v2 .hc.fold .sub-n { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; color: var(--secondary-text-color); opacity: 1; }
+  .v2 .hc.fold > section.grp > .srow { padding: 12px; }
+  .v2 .hc.fold > section.grp > .te-ed { padding: 0 12px 12px; }
   .v2 .list.hc { gap: 0; }
   .v2 .list.hc > .item { background: none; border: 0; border-radius: 0; border-top: 1px solid var(--divider-color); padding: 14px 16px; min-height: 44px; }
   .v2 .list.hc > .item:first-child { border-top: 0; }
