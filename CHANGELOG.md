@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.12.41
+
+- **Alert Presets:** the Preview button (it previewed in a card pane the page doesn't have) is now **▶**, which shows the preset as a banner on this screen, like ▶ on an alert.
+- **Rows open only with Edit:** Configured alerts and rule sets have an **Edit** button (✎; again to close), and tapping the row no longer opens it by accident.
+- **The same buttons everywhere:** the icon buttons the Alerts tab uses (size and spacing) are used on every list and editor: Popups, Styles and Targets have ▶ Preview, ➤ Test send, ✎ Edit, ⧉ Duplicate and 🗑 Delete as icon buttons, with a label when you point at them. The action buttons on Alert Presets, rule sets and alerts are larger and further apart.
+- **Follows your Home Assistant theme:** the page's text, icons, lines and surfaces use your theme's colours (light or dark) instead of fixed dark ones, and its dropdowns and checkboxes follow light or dark mode.
+
 ## v2026.12.12.40
 
 - **Fixed: one notification shown as several banners.** Targets made by importing cards kept the old card's **Rotate between multiple alerts**, which isn't on the Targets tab. Every screen then cycled one banner through every notification still on (notifications stay on for an hour), and showed them all again after each reload or library change. A target's banners now show each alert once as it starts, with no rotation. Cards' own banners keep the setting, and a rotation now shows in the Activity tab's Banners list.

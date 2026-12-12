@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.12.40
+// Version: v2026.12.12.41
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -15,6 +15,8 @@ const ICON = {
   trash: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M9 3v1H4v2h1v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6h1V4h-5V3H9m-2 3h10v13H7V6m2 2v9h2V8H9m4 0v9h2V8h-2Z"/></svg>',
   back: '<svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11h12Z"/></svg>',
 };
+/** An icon button, the same everywhere on the page (as on the Alerts tab: 24 px icons, 12 px apart in .iacts). */
+const IB = (act, v, icon, title, cls = "") => `<button class="ibtn ${cls}" data-act="${act}"${v != null ? ` data-v="${String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))}"` : ""} title="${title}" aria-label="${title}"><ha-icon icon="${icon}"></ha-icon></button>`;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ago = (t) => {
   if (!t) return "";
@@ -74,6 +76,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
   set hass(h) {
     const first = !this._hass;
     this._hass = h;
+    // native controls (dropdowns, checkboxes, scrollbars) follow the user's theme, light or dark
+    try { this.style.colorScheme = h?.themes?.darkMode === false ? "light" : h?.themes?.darkMode ? "dark" : ""; } catch (_) {}
     if (this._pv) try { this._pv.hass = h; } catch (_) {}
     for (const x of [...Object.values(this._te?.els || {}), this._te?.pv, this._ae?.el, this._ae?.pv]) try { if (x) x.hass = h; } catch (_) {}
     if (first) this._init();
@@ -358,8 +362,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         <div class="bcard">
           ${this._styleSlot(st, st.message || st.name || name)}
           <div class="bfoot"><div class="grow"><div class="name">${esc(name)}</div><div class="muted">${esc([this._presetName(st.look || "info"), st.design && st.design !== st.look ? this._presetName(st.design) + " banner" : "", st.position, st.acknowledge ? "until acknowledged" : "", (uses[name] || []).length ? `${uses[name].length} alert${uses[name].length === 1 ? "" : "s"}` : "not used"].filter(Boolean).join(" · "))}</div></div>
-            <button class="btn small" data-act="ban-here" data-v="${esc(name)}" title="Show it on this screen only">Show Preview</button>
-            <button class="btn small" data-act="ban-edit" data-v="${esc(name)}">Edit</button></div>
+            <div class="iacts">${IB("ban-here", name, "mdi:play-outline", "Preview: show it as a banner on this screen")}${IB("ban-edit", name, "mdi:pencil-outline", "Edit")}</div></div>
         </div>`).join("")}</div>`
         : `<div class="empty">No styles of your own yet. Copy a preset below, or <button class="btn primary" data-act="ban-new">${ICON.plus} New style</button></div>`}
       <h3>Preset styles</h3>
@@ -399,10 +402,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
             <button class="btn" data-act="ban-back">${ICON.back} Styles</button>
             <div class="grow"></div>
             <button class="btn ${saved ? "saved" : "accent"}" data-act="ban-save" id="bsavebtn">${saved ? "Saved" : "Save"}</button>
-            <button class="btn" data-act="ban-here-edit" title="Saves, then shows it on this screen only">Show Preview</button>
-            <button class="btn" data-act="ban-send-edit" title="Saves, then shows it on every open screen">Test Send</button>
-            ${e.old_name ? `<button class="btn" data-act="ban-dup">Duplicate</button>
-              <button class="btn icon-btn del" data-act="ban-del" title="Delete this style">${ICON.trash}</button>` : ""}
+            <div class="iacts">${IB("ban-here-edit", null, "mdi:play-outline", "Preview: saves, then shows it on this screen")}${IB("ban-send-edit", null, "mdi:send-outline", "Test send: saves, then shows it on every open screen")}
+            ${e.old_name ? IB("ban-dup", null, "mdi:content-copy", "Duplicate") + IB("ban-del", null, "mdi:delete-outline", "Delete this style", "del") : ""}</div>
           </div>
           <section class="grp">
             <h4>Style</h4>
@@ -860,7 +861,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         <div class="item">
           <div class="grow"><div class="name">${esc(name)}</div>
             <div class="muted">${esc(this._who(t))} · ${(t.ids || []).length} alert${(t.ids || []).length === 1 ? "" : "s"}${(t.groups || []).length ? ` (collections ${esc(t.groups.join(", "))})` : ""}${t.banners === false ? " · only in cards" : " · banners and popups too"}${(t.phones || []).length ? ` · ${t.phones.length} phone${t.phones.length === 1 ? "" : "s"}` : ""}${(t.speakers || []).length ? ` · ${t.speakers.length} speaker${t.speakers.length === 1 ? "" : "s"}` : ""}</div></div>
-          <button class="btn" data-act="tgt-edit" data-v="${esc(name)}">Edit</button>
+          <div class="iacts">${IB("tgt-edit", name, "mdi:pencil-outline", "Edit")}</div>
         </div>`).join("")}</div>`
         : `<div class="empty">No targets yet, so no screen shows any alert. <button class="btn primary" data-act="tgt-new">${ICON.plus} New target</button></div>`}`;
   }
@@ -878,8 +879,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
             <button class="btn" data-act="tgt-back">${ICON.back} Targets</button>
             <div class="grow"></div>
             <button class="btn ${saved ? "saved" : "accent"}" data-act="tgt-save" id="tsavebtn">${saved ? "Saved" : "Save"}</button>
-            ${e.old_name ? `<button class="btn" data-act="tgt-dup">Duplicate</button>
-              <button class="btn icon-btn del" data-act="tgt-del" title="Delete this target">${ICON.trash}</button>` : ""}
+            ${e.old_name ? `<div class="iacts">${IB("tgt-dup", null, "mdi:content-copy", "Duplicate")}${IB("tgt-del", null, "mdi:delete-outline", "Delete this target", "del")}</div>` : ""}
           </div>
           <div class="frow"><label>Name</label><div class="fctl"><input data-tf="name" value="${esc(e.name)}" placeholder="kitchen-tablet"></div></div>
           <div class="hint">Automations can send to it too: <code>targets: [${esc(e.name || "kitchen-tablet")}]</code>.</div>
@@ -1127,9 +1127,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
             <div class="name">${esc(name)} ${p.priority ? `<span class="badge ${esc(p.priority)}">${esc(p.priority)}</span>` : ""}</div>
             <div class="muted">${esc(what(p))} · to ${esc(who(p))}${(p.phones || []).length ? ` · phones: ${esc(p.phones.join(", "))}` : ""}</div>
           </div>
-          <button class="btn" data-act="test-here" data-v="${esc(name)}" title="Show it on this screen only">Show Preview</button>
-          <button class="btn" data-act="send" data-v="${esc(name)}" title="Send it now, to its own targets">Test Send</button>
-          <button class="btn" data-act="edit" data-v="${esc(name)}">Edit</button>
+          <div class="iacts">${IB("test-here", name, "mdi:play-outline", "Preview: show it on this screen")}${IB("send", name, "mdi:send-outline", "Test send: send it now, to its own targets")}${IB("edit", name, "mdi:pencil-outline", "Edit")}</div>
         </div>`).join("")}</div>`
         : `<div class="empty">No popups yet. <button class="btn primary" data-act="new">${ICON.plus} New popup</button></div>`}`;
   }
@@ -1151,10 +1149,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
             <button class="btn" data-act="cancel">${ICON.back} Popups</button>
             <div class="grow"></div>
             <button class="btn ${saved ? "saved" : "accent"}" data-act="save" id="savebtn">${saved ? "Saved" : "Save"}</button>
-            <button class="btn" data-act="test-edit" title="Saves, then shows it on this screen only">Show Preview</button>
-            <button class="btn" data-act="send-edit" title="Saves, then sends it to its own targets">Test Send</button>
-            ${e.old_name ? `<button class="btn" data-act="duplicate">Duplicate</button>
-              <button class="btn icon-btn del" data-act="delete" title="Delete this popup">${ICON.trash}</button>` : ""}
+            <div class="iacts">${IB("test-edit", null, "mdi:play-outline", "Preview: saves, then shows it on this screen")}${IB("send-edit", null, "mdi:send-outline", "Test send: saves, then sends it to its own targets")}
+            ${e.old_name ? IB("duplicate", null, "mdi:content-copy", "Duplicate") + IB("delete", null, "mdi:delete-outline", "Delete this popup", "del") : ""}</div>
           </div>
 
           <section class="grp">
@@ -1717,7 +1713,7 @@ const STYLE = `
     --ltek-fs-panel-title: 16px; --ltek-fs-header: 15px; --ltek-fs-group: 14px; --ltek-fs-label: 13px;
     --ltek-fs-body: 12px; --ltek-fs-small: 11px; --ltek-fs-tiny: 10px;
     --ltek-fw-normal: 400; --ltek-fw-medium: 500; --ltek-fw-semibold: 600; --ltek-fw-bold: 700;
-    --ltek-c-text: var(--primary-text-color, #e1e1e1); --ltek-c-label: #ccc; --ltek-c-muted: #888;
+    --ltek-c-text: var(--primary-text-color, #e1e1e1); --ltek-c-label: var(--secondary-text-color, #ccc); --ltek-c-muted: var(--secondary-text-color, #888);
     --ltek-c-accent: var(--primary-color, #2196F3);
     --ltek-c-accent-fade: rgba(var(--rgb-primary-color,33,150,243),0.12);
     --ltek-c-accent-fade-soft: rgba(var(--rgb-primary-color,33,150,243),0.08);
@@ -1725,9 +1721,11 @@ const STYLE = `
     --ltek-c-error: var(--error-color, #f44336); --ltek-c-success: var(--success-color, #4caf50);
     --ltek-c-warning: var(--warning-color, #ffb300); --ltek-c-info: var(--info-color, #2196F3);
     --ltek-c-accent-lib: #7fd18a; --ltek-c-on-accent: #fff;
-    --ltek-c-icon: #aaa; --ltek-c-icon-hover: #fff;
-    --ltek-c-surface: rgba(255,255,255,0.015); --ltek-c-surface-raised: rgba(255,255,255,0.02);
-    --ltek-c-panel-border: #3a3a3a; --ltek-c-border: #444; --ltek-c-border-soft: #333;
+    --ltek-c-icon: var(--secondary-text-color, #aaa); --ltek-c-icon-hover: var(--primary-text-color, #fff);
+    /* surfaces and lines from the user's Home Assistant theme (light or dark), not fixed dark values */
+    --ltek-c-surface: color-mix(in srgb, var(--primary-text-color, #fff) 2%, transparent);
+    --ltek-c-surface-raised: color-mix(in srgb, var(--primary-text-color, #fff) 3%, transparent);
+    --ltek-c-panel-border: var(--divider-color, #3a3a3a); --ltek-c-border: var(--divider-color, #444); --ltek-c-border-soft: var(--divider-color, #333);
     --ltek-r-panel: 12px; --ltek-r-card: 10px; --ltek-r-md: 8px; --ltek-r-ctrl: 6px;
     --ltek-sp-1: 4px; --ltek-sp-2: 6px; --ltek-sp-3: 8px; --ltek-sp-4: 10px; --ltek-sp-5: 12px; --ltek-sp-6: 16px;
     --ltek-ctrl-pad: 6px 10px; --ltek-icon-sm: 16px; --ltek-icon-lg: 20px; --ltek-slider-val-w: 44px;
@@ -1839,6 +1837,11 @@ const STYLE = `
   .seg button + button { border-left: 1px solid var(--eap-c-line); }
   .seg button.on { background: var(--ltek-c-accent); color: var(--ltek-c-on-accent); }
   .combo { position: relative; width: 100%; }
+  .iacts { display: inline-flex; align-items: center; gap: 12px; flex: none; }
+  .ibtn { background: none; border: 0; padding: 4px; line-height: 0; border-radius: 6px; cursor: pointer; color: var(--secondary-text-color, #aaa); }
+  .ibtn ha-icon { --mdc-icon-size: 24px; }
+  .ibtn:hover { color: var(--primary-text-color, #fff); background: color-mix(in srgb, var(--primary-color, #03a9f4) 12%, transparent); }
+  .ibtn.del:hover { color: var(--error-color, #f44336); }
   .row-btns { display: flex; flex-wrap: wrap; gap: var(--ltek-sp-2); margin: var(--ltek-sp-3) 0 var(--ltek-sp-2); }
   .chips { display: flex; flex-wrap: wrap; gap: var(--ltek-sp-2); margin-bottom: var(--ltek-sp-2); }
   .chip { display: inline-flex; align-items: center; gap: var(--ltek-sp-1); background: var(--ltek-c-accent-fade); border-radius: 14px; padding: 2px 4px 2px 10px; font-size: var(--ltek-fs-body); }

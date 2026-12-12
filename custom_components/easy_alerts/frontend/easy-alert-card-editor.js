@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.12.102
+// Version: v2026.12.12.103
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.12.102";
+const CARD_VERSION = "2026.12.12.103";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -1761,6 +1761,8 @@ const ET = {
     alert_enable: "Switched off — click to switch on",
     alert_disable: "Switch this alert off",
     alert_duplicate: "Duplicate alert",
+    alert_edit: "Edit",
+    alert_edit_close: "Close the editor",
     ruleset_duplicate: "Duplicate rule set",
     copy_suffix: "(copy)",
     alert_overlay_on: "Shown as a banner or popup — click to hide it there",
@@ -1954,7 +1956,7 @@ const ET = {
     test_mode_warning: "Remember to disable test mode before saving!",
     history_max_events: "History — max events to keep",
     history_keep_title: "Stored in this browser",
-    templates_preview: "Preview this preset on the card",
+    templates_preview: "Preview: show it as a banner on this screen",
     templates_preview_off: "Stop previewing",
     templates_previewing: "Previewing \"{name}\" on the card (the pane on the right). Click 🔍 again, close Alert Presets or change anything to stop — it is never saved.",
     templates_preview_sample_title: "Sample notification",
@@ -8883,6 +8885,14 @@ class EasyAlertCardEditor extends LitElement {
     });
   }
 
+  /** ▶ on a preset: its first alert as a banner on this screen (as ▶ on an alert row does). */
+  _previewTemplate(key) {
+    const a = this._templatePreviewAlerts(key)[0];
+    if (!a) return;
+    const sh = globalThis.__easyAlertShared;
+    sh?.previewOverlay?.({ ...this._config, overlay_mode: true }, a, this._hass, this._lang, a.message || this._t("overlay_test_sample"));
+  }
+
   /** 🔍 on a template: show it on the card in the editor's preview pane (again = off). */
   _toggleTemplatePreview(key) {
     const on = this._tplPreview !== key;
@@ -8939,8 +8949,7 @@ class EasyAlertCardEditor extends LitElement {
                     </div>
                   </div>
                   <div class="alert-actions">
-                    ${this._iconButton("mdi:magnify", this._t(this._tplPreview === key ? "templates_preview_off" : "templates_preview"),
-                      () => this._toggleTemplatePreview(key), false, this._tplPreview === key ? "eac-act--on" : "")}
+                    ${this._iconButton("mdi:play-outline", this._t("templates_preview"), () => this._previewTemplate(key))}
                     ${!m.needs ? this._iconButton("mdi:plus", this._t("templates_create"), () => this._addFromTemplate(key, { edit: false })) : ""}
                     ${this._iconButton("mdi:pencil-plus-outline", this._t("templates_create_edit"), () => this._addFromTemplate(key, { edit: true }))}
                   </div>
@@ -9088,8 +9097,7 @@ class EasyAlertCardEditor extends LitElement {
            @dragover="${(e) => { if (this._dragFrom == null) return; e.preventDefault(); if (this._dragOver !== index) { this._dragOver = index; this.requestUpdate(); } }}"
            @dragleave="${() => { if (this._dragOver === index) { this._dragOver = null; this.requestUpdate(); } }}"
            @drop="${(e) => { e.preventDefault(); const from = this._dragFrom; this._dragFrom = null; this._dragOver = null; if (from != null) this._moveAlert(from, index); }}">
-      <div class="${`alert-item${isEditing ? " is-editing" : ""}`}"
-           @click="${() => this._editAlert(index)}">
+      <div class="${`alert-item${isEditing ? " is-editing" : ""}`}">
         <div class="alert-summary-text">
           <div class="alert-entity-label">${this._modeIcon(mode)} ${alert.name || html`${this._t("alert_num")} ${index + 1}: ${entityLabel}`}${this.libraryMode === "alerts" ? this._alertChips(alert) : ""}</div>
           ${alert.name ? html`<div class="alert-msg-label">${entityLabel}</div>` : (msgSnippet ? html`<div class="alert-msg-label">${msgSnippet}</div>` : "")}
@@ -9102,6 +9110,8 @@ class EasyAlertCardEditor extends LitElement {
             this._t(alert.enabled === false ? "alert_enable" : "alert_disable"),
             () => this._updateAlert(index, { enabled: alert.enabled === false ? undefined : false }), false,
             alert.enabled === false ? "eac-icon--off" : "")}
+          ${this._iconButton(isEditing ? "mdi:pencil-off-outline" : "mdi:pencil-outline", this._t(isEditing ? "alert_edit_close" : "alert_edit"),
+            () => this._editAlert(index), false, isEditing ? "eac-act--on" : "")}
           ${this._iconButton("mdi:content-copy", this._t("alert_duplicate"), () => this._duplicateAlert(index))}
           ${this._deleteButton(() => this._deleteAlert(index))}
         </div>
@@ -10557,7 +10567,7 @@ class EasyAlertCardEditor extends LitElement {
     const used = this._ruleSetUsage(rs.id);
     return html`
       <div class="eac-row ${open ? "is-open" : ""}">
-      <div class="alert-item ${open ? "is-editing" : ""}" @click="${() => { this._rsEditing = open ? -1 : si; }}">
+      <div class="alert-item ${open ? "is-editing" : ""}">
         <div class="alert-summary-text">
           <div class="alert-entity-label" title="${this._t(this._isNotificationSet(rs) ? "ruleset_watch_notifications" : "ruleset_watch_entities")}">${this._kindIcon(this._isNotificationSet(rs))} ${rs.name || rs.id}</div>
           <div class="rs-chips rs-chips--summary">${this._ruleSetChips(rs, used)}</div>
@@ -10570,6 +10580,8 @@ class EasyAlertCardEditor extends LitElement {
             this._rsExportText = open ? JSON.stringify({ rule_set: rs, diagnostics: globalThis.__easyAlertShared?.ruleSetDiagnostics?.(this._previewHass(), rs) }, null, 2) : "";
             this._rsEditing = si; this.requestUpdate();
           })}
+          ${this._iconButton(open ? "mdi:pencil-off-outline" : "mdi:pencil-outline", this._t(open ? "alert_edit_close" : "alert_edit"),
+            () => { this._rsEditing = open ? -1 : si; this.requestUpdate(); }, false, open ? "eac-act--on" : "")}
           ${this._iconButton("mdi:content-copy", this._t("ruleset_duplicate"), () => this._duplicateRuleSet(si))}
           ${this._deleteButton(() => this._deleteRuleSet(si))}
         </div>
@@ -13019,8 +13031,9 @@ class EasyAlertCardEditor extends LitElement {
       /* the Alerts tab's rows: chips beside the name, bigger and wider-spaced buttons */
       .eac-row--lib .alert-entity-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
       .eac-row--lib .alert-entity-label .rs-chips { display: inline-flex; margin: 0; }
-      .eac-row--lib .alert-actions { gap: 12px; align-items: center; }
-      .eac-row--lib .eac-act ha-icon { --mdc-icon-size: 24px; } .eac-icon-pv { --mdc-icon-size: 22px; flex: none; }
+      .alert-actions { gap: 12px !important; align-items: center; }
+      .eac-act ha-icon { --mdc-icon-size: 24px !important; }
+      .alert-item { cursor: default; } .eac-icon-pv { --mdc-icon-size: 22px; flex: none; }
       .native-select:focus {
         outline: none;
         border-color: var(--primary-color, #03a9f4);
