@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.12.96
+// Version: v2026.12.12.97
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.12.96";
+const CARD_VERSION = "2026.12.12.97";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2141,6 +2141,9 @@ const ET = {
     action_target: "Entity (optional)",
     action_data: "Data (YAML, optional)",
     style_search: "Search styles…",
+    style_kinds: "Show these presets",
+    style_kind_modern: "Modern",
+    style_kind_classic: "Classic",
     triggers_section: "Triggers",
     time_section: "Time on screen",
     announce_section: "Sound, speech and push",
@@ -8575,13 +8578,30 @@ class EasyAlertCardEditor extends LitElement {
     this._bannerNames(); // redraw when the styles change
     const mine = sh?.styles?.() || [], pre = sh?.presetStyles?.() || [];
     const kindOf = (look) => pre.find((p) => p.id === look)?.kind || "";
+    // Modern / Classic chips filter the presets (either or both; the last one on stays on). Kept per browser.
+    if (!this._styleKinds) {
+      let k = null; try { k = JSON.parse(localStorage.getItem("eac-style-kinds") || "null"); } catch (_) {}
+      this._styleKinds = new Set(Array.isArray(k) && k.length ? k : ["Modern", "Classic"]);
+    }
+    const kinds = this._styleKinds;
+    const flip = (k) => {
+      const n = new Set(kinds);
+      if (n.has(k)) { if (n.size > 1) n.delete(k); } else n.add(k);
+      this._styleKinds = n; try { localStorage.setItem("eac-style-kinds", JSON.stringify([...n])); } catch (_) {}
+      this.requestUpdate();
+    };
+    const count = (k) => pre.filter((p) => p.kind === k).length;
     const opts = [
       { value: "", label: a.theme ? `${this._t("style_old_theme")} (${a.theme})` : this._t("style_default"), group: "" },
       ...mine.map((n) => { const st = sh.style(n) || {}; const pp = pre.find((p) => p.id === st.look); return { value: n, label: n, hint: [kindOf(st.look), pp?.name].filter(Boolean).join(" · "), group: this._t("style_mine") }; }),
-      ...pre.map((p) => ({ value: p.id, label: p.name, hint: `${p.kind} · ${p.family}`, group: `${p.kind} · ${p.family}` })),
+      ...pre.filter((p) => kinds.has(p.kind)).map((p) => ({ value: p.id, label: p.name, hint: `${p.kind} · ${p.family}`, group: `${p.kind} · ${p.family}` })),
     ];
     if (a.style && !opts.some((o) => o.value === a.style)) opts.push({ value: a.style, label: `${a.style} (missing)`, group: this._t("style_mine") });
     return html`
+      <div class="eac-kind-chips" role="group" aria-label="${this._t("style_kinds")}">
+        ${["Modern", "Classic"].map((k) => html`<button type="button" class="eac-kind-chip ${kinds.has(k) ? "on" : ""}" aria-pressed="${kinds.has(k)}"
+          @click="${() => flip(k)}">${kinds.has(k) ? "✓ " : ""}${this._t(k === "Modern" ? "style_kind_modern" : "style_kind_classic")} <small>${count(k)}</small></button>`)}
+      </div>
       <eac-picker .label="${this._t(a.popup ? "style_in_card" : "style")}" .options="${opts}" .value="${a.style || ""}"
         .placeholder="${this._t("style_search")}"
         @value-changed="${(e) => this._updateAlert(i, { style: e.detail.value || undefined, theme: e.detail.value ? undefined : a.theme })}"></eac-picker>
@@ -12972,6 +12992,12 @@ class EasyAlertCardEditor extends LitElement {
       .eac-pick-list { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 2px); max-height: 320px; overflow: auto;
         background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, #ccc); border-radius: 6px;
         box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+      .eac-kind-chips { display: flex; gap: 6px; margin: 2px 0 6px; }
+      .eac-kind-chip { font: inherit; font-size: 0.8rem; padding: 3px 10px; border-radius: 999px; cursor: pointer;
+        border: 1px solid var(--divider-color, rgba(128,128,128,.4)); background: transparent; color: var(--secondary-text-color, #888); }
+      .eac-kind-chip.on { border-color: var(--primary-color, #03a9f4); color: var(--primary-color, #03a9f4);
+        background: color-mix(in srgb, var(--primary-color, #03a9f4) 14%, transparent); font-weight: 600; }
+      .eac-kind-chip small { opacity: .7; font-weight: 400; margin-left: 2px; }
       .eac-pick-group { padding: 6px 10px 2px; font-size: 0.72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--secondary-text-color, #888); }
       .eac-pick-opt { display: flex; justify-content: space-between; gap: 10px; padding: 5px 10px; cursor: pointer; font-size: 0.9rem; }
       .eac-pick-opt b { font-weight: 500; } .eac-pick-opt small { opacity: .6; white-space: nowrap; }

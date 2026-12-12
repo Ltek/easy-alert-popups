@@ -105,6 +105,8 @@ R: dict[str, dict[str, tuple]] = {
     "airflow":     {"sh": ("k-breathe", 3), "h": ("h-up", 1.6), "cf": ("c-air", 1.6, "linear")},
     "shade":       {"g": ("g-pulse", 2.4), "cf": ("c-shade", 2.4)},
     "curtain":     {"g": ("g-pulse", 2.4), "cf": ("c-curtain", 2.4)},
+    "window":      {"sh": ("k-window", 2.2), "g": ("g-pulse", 2.2), "h": ("h-stream", 2.2), "cf": ("c-shoot", 3.2)},
+    "window-tilt": {"sh": ("k-tilt", 2.4), "g": ("g-pulse", 2.4), "h": ("h-breathe", 3), "cf": ("c-flowgrad", 4, "linear")},
     "level":       {"sh": ("k-breathe", 2.4), "g": ("g-pulse", 2.2), "h": ("h-breathe", 2.8)},
     "level-wave":  {"g": ("g-pulse", 2.2), "h": ("h-breathe", 2.8), "cf": ("c-wave", 4, "linear")},
     "level-haze":  {"sh": ("k-breathe", 3), "g": ("g-pulse", 2.6), "h": ("h-breathe", 3.2), "cf": ("c-haze", 4)},
@@ -204,6 +206,60 @@ D = [
     ("Levels", "Water boiler (°F)", "water-boiler", None, "boil", "Hot water ready", "Boiler", ("level", 136, "°F", BOIL_F)),
     ("Levels", "Water tank", "water", BLUE, "tank", "Rain tank is low", "18 %", ("fill", 18)),
     ("Levels", "Fuel tank", "barrel", AMBER, "tank", "Heating oil low", "22 %", ("fill", 22)),
+    # ── a modern counterpart for every classic look (2026.12.12) ──
+    ("Security", "Window", "window-open-variant", "128,216,255", "window", "Bedroom window is open", "Open for 10 min", None),
+    ("Security", "Window (tilt)", "window-open", CYAN, "window-tilt", "Bathroom window tilted", "Since 08:15", None),
+    ("Security", "Window (slide)", "window-shutter-open", TEAL, "printhead", "Sliding window open", "Kitchen", None),
+    ("Security", "Fire", "fire-alert", RED, "flame", "Fire detected", "Kitchen smoke alarm", None),
+    ("Security", "Smoke", "smoke-detector-variant-alert", GREY, "steam", "Smoke detected", "Hallway", None),
+    ("Security", "Intruder", "account-alert", RED, "siren-ring", "Intruder detected", "Back garden camera", None),
+    ("Alerts", "Emergency", "alarm-light", RED, "siren-ring", "Emergency", "Panic button pressed", None),
+    ("Alerts", "Warning", "alert", ORANGE, "buzz", "Something needs attention", "Garage", None),
+    ("Alerts", "Caution", "alert-octagon", YELLOW, "garage", "Caution", "Wet floor", None),
+    ("Alerts", "Nuclear", "radioactive", AMBER, "siren", "Radiation warning", "Radon above limit", None),
+    ("Alerts", "Toxic", "skull-crossbones", LGREEN, "bubbles", "Toxic gas detected", "Garage", None),
+    ("Alerts", "Notification", "bell", BLUE, "motion", "New notification", "From your phone", None),
+    ("Alerts", "Tip", "lightbulb-on", YELLOW, "lamp", "Tip of the day", "Close the blinds at noon", None),
+    ("Alerts", "Success", "check-circle", GREEN, "shield", "All done", "Backup finished", None),
+    ("Alerts", "Check", "check-decagram", GREEN, "power-pulse", "Everything is fine", "All sensors OK", None),
+    ("Alerts", "Celebration", "party-popper", PINK, "rgb", "Happy birthday!", "Today", None),
+    ("Alerts", "Update", "update", BLUE, "orbit", "Update available", "Home Assistant 2026.12", None),
+    ("People", "Presence", "home-account", BLUE, "sweep", "Someone arrived home", "Front door", None),
+    ("People", "Heartbeat", "heart-pulse", RED, "power-pulse", "Heart rate high", "Watch · 128 bpm", None),
+    ("Power and devices", "Battery low", "battery-alert-variant-outline", AMBER, "charge", "Battery low", "Door sensor · 12 %", ("fill", 12)),
+    ("Power and devices", "Battery", "battery-charging-high", GREEN, "charge", "Battery charging", "Phone · 78 %", ("fill", 78)),
+    ("Power and devices", "Voltage", "flash-alert", YELLOW, "current", "Voltage spike", "Mains · 252 V", None),
+    ("Power and devices", "Satellite", "satellite-uplink", BLUE, "signal", "Satellite link down", "Dish", None),
+    ("Appliances", "Plant", "sprout", GREEN, "drip", "Plant needs water", "Monstera · 18 % moisture", None),
+    ("Weather", "Lightning", "weather-lightning", PURPLE, "buzz", "Lightning nearby", "3 km away", None),
+    ("Weather", "Storm", "weather-pouring", BLUE, "drip", "Heavy rain", "Next hour", None),
+    ("Weather", "Wind", "weather-windy", LBLUE, "breeze", "Strong wind", "62 km/h gusts", None),
+    ("Weather", "Cloudy", "weather-cloudy", LBLUE, "breeze", "Clouds rolling in", "Solar output dropping", None),
+    ("Weather", "Frost", "snowflake-alert", LBLUE, "frost", "Frost tonight", "−3 °C", None),
+    ("Weather", "Sunrise", "weather-sunset-up", AMBER, "solar", "Good morning", "Sunrise 07:42", None),
+    ("Timers", "Countdown", "timer-outline", CYAN, "ring", "Oven timer", "Pizza", ("progress", 45, "6 min left")),
+    ("Timers", "Hourglass", "timer-sand", AMBER, "steam", "Laundry timer", "Dryer", ("progress", 70, "12 min left")),
+    ("Timers", "Timer (pulse)", "timer-alert-outline", RED, "power-pulse", "Timer done", "Tea", None),
+    ("Timers", "Timer (ring)", "timer", CYAN, "motion", "Timer running", "Kitchen", ("progress", 30, "20 min left")),
+    ("Style", "Neon", "lightning-bolt", PINK, "rgb-wave", "Neon", "Night mode", None),
+    ("Style", "Glass", "cube-outline", LBLUE, "frost-glass", "Glass", "Calm", None),
+    ("Style", "Matrix", "matrix", GREEN, "pixels", "Matrix", "System status", None),
+    ("Style", "Retro", "television-classic", AMBER, "scanline", "Retro", "Now showing", None),
+    ("Style", "Cyberpunk", "robot", PINK, "rgb", "Cyberpunk", "City lights", None),
+    ("Style", "Vapor", "palm-tree", PURPLE, "rgb-wave", "Vapor", "Chill", None),
+    ("Style", "Lava", "volcano", DORANGE, "heat", "Lava", "Warm", None),
+    ("Style", "Aurora", "weather-night", TEAL, "rgb-wave", "Aurora", "Northern lights", None),
+    ("Style", "Hologram", "hexagon-multiple", CYAN, "scanline", "Hologram", "Projection", None),
+    ("Style", "Portal", "orbit", PURPLE, "orbit", "Portal", "Gateway", None),
+    ("Style", "Nebula", "star-shooting", DPURPLE, "rgb-wave", "Nebula", "Deep space", None),
+    ("Style", "Prism", "triangle-outline", PINK, "rgb", "Prism", "Spectrum", None),
+    ("Style", "Arcade", "gamepad-variant", PURPLE, "controller", "Arcade", "Player 1", None),
+    ("Style", "Diamond", "diamond-stone", CYAN, "shield", "Diamond", "Shine", None),
+    ("Style", "Quantum", "atom", INDIGO, "orbit", "Quantum", "Entangled", None),
+    ("Style", "Void", "circle-slice-8", DPURPLE, "orbit", "Void", "Signal lost", None),
+    ("Style", "Minimal", "circle-small", GREY, "motion", "Minimal", "Quiet", None),
+    ("Power and devices", "Music", "music", PURPLE, "equalizer", "Music playing", "Living room · Jazz", None),
+    ("Style", "Ticker", "newspaper-variant-outline", BLUE, "scanline", "Ticker", "Latest news", None),
 ]
 
 FAMILY_NOTE = {
@@ -211,6 +267,11 @@ FAMILY_NOTE = {
     "Power and devices": "Something is on: spin, glow, flow, blink or beam.",
     "Appliances": "Running or done, with a progress bar where there is one.",
     "Levels": "The colour, glow and band follow the value: the colour comes from the band.",
+    "Alerts": "General alerts: emergency, warning, notice, done. Modern takes on the classic alert looks.",
+    "People": "People and health: arrivals, presence, heart rate.",
+    "Weather": "Weather outside: storms, wind, frost, sunrise.",
+    "Timers": "Timers and countdowns, with a bar for the time left.",
+    "Style": "Pure looks with no subject: neon, glass, retro and more.",
 }
 
 CSS = r"""
@@ -286,6 +347,8 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 @keyframes k-drop { 0% { transform: translateY(-14px); } 35% { transform: translateY(3px); } 50% { transform: translateY(-4px); } 65%, 100% { transform: translateY(0); } }
 @keyframes k-slide { 0%, 100% { transform: translateX(calc(-4px * var(--i))); } 50% { transform: translateX(calc(4px * var(--i))); } }
 @keyframes k-door { 0%, 100% { transform: perspective(120px) rotateY(0); } 50% { transform: perspective(120px) rotateY(calc(-32deg * var(--i))); } }
+@keyframes k-window { 0%, 100% { transform: perspective(120px) rotateY(0); } 50% { transform: perspective(120px) rotateY(calc(28deg * var(--i))); } }
+@keyframes k-tilt { 0%, 100% { transform: perspective(120px) rotateX(0); } 50% { transform: perspective(120px) rotateX(calc(-30deg * var(--i))); } }
 @keyframes k-walk { 0%, 100% { transform: translate(calc(-3px * var(--i)), 0); } 25% { transform: translate(0, calc(-2px * var(--i))); } 50% { transform: translate(calc(3px * var(--i)), 0); } 75% { transform: translate(0, calc(-2px * var(--i))); } }
 @keyframes k-roam { 0%, 100% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(calc(6px * var(--i)), calc(-3px * var(--i))) rotate(25deg); } 50% { transform: translate(calc(8px * var(--i)), calc(3px * var(--i))) rotate(90deg); } 75% { transform: translate(calc(2px * var(--i)), calc(5px * var(--i))) rotate(160deg); } }
 @keyframes k-wobble { 0%, 100% { transform: rotate(-4deg) translateX(-2px); } 50% { transform: rotate(4deg) translateX(2px); } }
@@ -502,7 +565,16 @@ def band_of(value: float, bands: list) -> tuple[int, str, str]:
     return len(bands) - 1, bands[-1][1], bands[-1][2]
 
 
-def prio_for(fam: str, r: str, extra) -> str:
+PRIO = {"Window": "warning", "Window (tilt)": "warning", "Window (slide)": "warning", "Fire": "critical", "Smoke": "critical",
+        "Intruder": "critical", "Emergency": "critical", "Warning": "warning", "Caution": "warning", "Nuclear": "critical",
+        "Toxic": "critical", "Battery low": "warning", "Voltage": "warning", "Lightning": "warning", "Storm": "warning",
+        "Wind": "warning", "Frost": "info", "Heartbeat": "warning", "Success": "info", "Check": "info", "Celebration": "info",
+        "Countdown": "info", "Hourglass": "info", "Timer (pulse)": "warning", "Timer (ring)": "info", "Plant": "info", "Glass": "info", "Void": "critical"}
+
+
+def prio_for(fam: str, r: str, extra, name: str = "") -> str:
+    if name in PRIO and fam not in ("Levels",):
+        return PRIO[name]
     if r in ("ring", "siren", "siren-ring", "drip", "flood"):
         return "critical"
     if r in ("lock", "door", "garage", "garage-lift", "buzz", "signal", "ink", "ink-drop", "frost", "frost-glass", "tank", "radar"):
@@ -561,7 +633,7 @@ def banner(d: tuple) -> str:
     if attrs.startswith(" data-fill style="):
         style += ";" + attrs.split('style="')[1].rstrip('"')
         attrs = " data-fill"
-    p = prio_for(fam, r, extra)
+    p = prio_for(fam, r, extra, name)
     parts = R[r]
     k = lambda part: f' data-k="{parts[part][0]}"' if part in parts else ""  # noqa: E731
     cf_static = ' style="background-color:rgba(var(--c),.08)"' if "cf" in parts and parts["cf"][0] in ("c-tv",) else ""
@@ -647,9 +719,9 @@ def slug(name: str) -> str:
 
 
 def card_data() -> dict:
-    designs = {"soft": {"n": "Info (no animation)", "f": "Info", "r": "soft", "p": "info"}}
+    designs = {"soft": {"n": "Info (no animation)", "f": "Info", "r": "soft", "p": "info", "i": "mdi:information-outline"}}
     for fam, name, icon, rgb, r, msg, sec, extra in D:
-        d = {"n": name, "f": fam, "i": f"mdi:{icon}", "c": rgb, "r": r, "m": msg, "s": sec, "p": prio_for(fam, r, extra)}
+        d = {"n": name, "f": fam, "i": f"mdi:{icon}", "c": rgb, "r": r, "m": msg, "s": sec, "p": prio_for(fam, r, extra, name)}
         if extra and extra[0] == "level":
             d["b"] = [[u, n, c] for u, n, c in extra[3]]
             d["u"], d["v"] = extra[2], extra[1]

@@ -245,6 +245,7 @@ A banner instead of a popup: give only a `message` (and a `theme`, e.g. `warning
 | `title` | the view's title | The popup's title bar, or the banner's second line |
 | `theme`, `icon`, `badge` | | The banner's look (a classic look or a design's id; a classic look with a matching design uses it). `icon` can also be a picture's address (a source's logo) |
 | `design`, `animate`, `flow`, `value` | | An animated design, how long it moves (`always`, `off`), which way its colour flows (`right_to_left`), and a level design's value |
+| `timebar`, `timebar_glow` | `shrink` | The time-left bar: `shrink` (right to left), `grow` (left to right) or `off`; `timebar_glow: true` adds a glow and pulse |
 | `image` | | A banner's picture under the message: an address (`/local/…`, `https://…`) or an entity whose picture to show (a camera, a media player's poster) |
 | `tap` | | Tapping the banner, or a popup's title bar, opens this page: a dashboard path (`/lovelace/media`) or a web address |
 | `duration` | popup 30, banner 8 | Seconds before it closes on its own; `0` = until closed |

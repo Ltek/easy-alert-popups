@@ -49,6 +49,8 @@ SHOW_SCHEMA = vol.Schema(
         vol.Optional("design"): vol.All(cv.string, vol.Length(max=40)),
         vol.Optional("animate"): vol.In(["first", "always", "off"]),
         vol.Optional("flow"): vol.In(["left_to_right", "right_to_left"]),
+        vol.Optional("timebar"): vol.In(["shrink", "grow", "off"]),
+        vol.Optional("timebar_glow"): cv.boolean,
         vol.Optional("value"): vol.Coerce(float),
         vol.Optional("scale"): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=4)),
         vol.Optional("view"): cv.string,
@@ -83,7 +85,7 @@ CLOSE_SCHEMA = vol.Schema({vol.Optional("id"): vol.All(cv.string, vol.Length(max
 
 _SHOW_FIELDS = ("view", "card", "title", "message", "theme", "icon", "badge", "priority", "duration", "position",
                 "width", "height", "dismissible", "wake", "hide_title", "margin", "modal", "section", "image", "tap", "scale",
-                "design", "animate", "flow", "value", "acknowledge")
+                "design", "animate", "flow", "timebar", "timebar_glow", "value", "acknowledge")
 
 
 def _hub(hass: HomeAssistant) -> Hub:

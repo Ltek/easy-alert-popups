@@ -2,7 +2,7 @@
  * Easy Alert Card (Ltek): the card itself (the alert list on a dashboard)
  * Loaded by easy-alert-card.js where it's needed; it takes the shared code from there.
  */
-// Version: v2026.12.12.96
+// Version: v2026.12.12.97
 const { _atcPlaySound, _ATC_SRV, _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
 
 // ---------------------------------------------------------------------------
@@ -4921,7 +4921,8 @@ class EasyAlertCard extends LitElement {
     const label = this._getCategoryLabel(alert);
     const es = alert.entity ? this._hass?.states?.[alert.entity] : null;
     const v = parseFloat(alert.attribute ? es?.attributes?.[alert.attribute] : es?.state);
-    const d = { design: alert._design, message: String(this._resolveMessage(alert) ?? ""), priority: _atcCat(alert),
+    // theme: the classic base, so the design falls back to the same icon as its banner does
+    const d = { design: alert._design, theme: alert.theme, message: String(this._resolveMessage(alert) ?? ""), priority: _atcCat(alert),
       badge: label == null ? false : String(label), duration: 0, dismissible: false,
       ...(alert.icon ? { icon: alert.icon } : {}), ...(alert._animate ? { animate: alert._animate } : {}),
       ...(alert._flow ? { flow: alert._flow } : {}), ...(Number.isFinite(v) ? { value: v } : {}) };

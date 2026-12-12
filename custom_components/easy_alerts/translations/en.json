@@ -139,6 +139,14 @@
           "name": "Flow",
           "description": "Designs whose colour flows: left_to_right (default) or right_to_left."
         },
+        "timebar": {
+          "name": "Time-left bar",
+          "description": "The bar along the bottom while the banner counts down: shrink (right to left, default), grow (left to right) or off."
+        },
+        "timebar_glow": {
+          "name": "Time-left bar glow",
+          "description": "Gives the time-left bar a glow, a bright leading edge and a pulse."
+        },
         "value": {
           "name": "Value",
           "description": "Level designs (temperature, humidity, air quality, tanks…): the value they show and colour by."

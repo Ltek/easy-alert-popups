@@ -14,7 +14,17 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 
 from .design_meta import DESIGN_PRIORITY
+
 from .const import SHOWN_KEEP_DAYS, SHOWN_MAX, ACTIVITY_KEPT, DEVICE_KEEP_DAYS, MAX_DEVICES, MAX_SHAPES, OLD_STORE_KEY, STORE_KEY, STORE_VERSION
+
+# Until 2026.12.12.34 only alarm and motion were both a classic look and a design; the modern twins added since
+# (window, fire, neon…) share a classic id too. Older saved looks keep meaning what they meant then.
+_BOTH_OLD = ("alarm", "motion")
+
+
+def _old_design(look: Any) -> bool:
+    from .matcher import THEME_CATEGORY  # noqa: PLC0415
+    return look in DESIGN_PRIORITY and (look not in THEME_CATEGORY or look in _BOTH_OLD)
 
 
 @dataclass
@@ -39,7 +49,7 @@ ALERT_NOT_KEPT = {"id", "visible_to", "push_notify_service", "tts_entity", "tts_
                   "tts_notify_type", "tts_language", "tts", "push_notify"}
 # A style's banner settings (an action's fields)
 STYLE_BANNER_KEYS = ("message", "title", "icon", "badge", "image", "priority", "duration", "position", "margin", "width",
-                     "scale", "dismissible", "tap", "animate", "flow", "acknowledge")
+                     "scale", "dismissible", "tap", "animate", "flow", "acknowledge", "timebar", "timebar_glow")
 # A profile's / card's settings that aren't the card's own look: they move onto its alerts or into the libraries
 VOICE_KEYS = ("tts_entity", "tts_engine", "tts_notify_service", "tts_notify_type", "tts_language")
 CARD_NOT_KEPT = {"alerts", "includes", "show_on", "rule_sets", "custom_themes", "overlay_banner", "overlay_mode", "type",
@@ -509,7 +519,7 @@ class Hub:
                 else:
                     style = f"{bmap[b]}-{t}"
                     if style not in st:
-                        design = sb.get("design") or (sb.get("look") if sb.get("look") in DESIGN_PRIORITY else None)
+                        design = sb.get("design") or (sb.get("look") if _old_design(sb.get("look")) else None)
                         st[style] = {**sb, "look": look_t, **({"design": design} if design else {}),
                                      **{k: v for k, v in (self.themes.get(t) or {}).items() if k not in ("base", "name")}}
             elif t:
@@ -542,7 +552,7 @@ class Hub:
         for st in self.styles.values():
             st.pop("priority", None)
             # alarm and motion are a classic look and a design: until now their banners drew the design; they keep it
-            if st.get("look") in THEME_CATEGORY and st["look"] in DESIGN_PRIORITY and not st.get("design"):
+            if st.get("look") in _BOTH_OLD and not st.get("design"):
                 st["design"] = st["look"]
         for aid, a in list(self.alerts.items()):  # (2)
             vt = a.pop("visible_to", None)

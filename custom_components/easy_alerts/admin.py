@@ -305,7 +305,7 @@ async def ws_import_restore(hass: HomeAssistant, connection: websocket_api.Activ
 
 # ── Styles (the banner library and the themes, as one) ───────────────────────────────────────────────────────
 BANNER_KEYS = ("message", "title", "theme", "icon", "badge", "image", "priority", "duration", "position", "margin",
-               "width", "scale", "dismissible", "tap", "design", "animate", "flow", "acknowledge")
+               "width", "scale", "dismissible", "tap", "design", "animate", "flow", "acknowledge", "timebar", "timebar_glow")
 # A style's card look (what a custom theme could set) and its own
 LOOK_KEYS = ("message_size", "message_color", "entity_size", "entity_color", "flash_background", "pulse", "disable_animation",
              "color", "show_badge", "badge_label", "icon_color", "icon_size", "icon_image", "use_ha_icon", "use_entity_picture",

@@ -23,6 +23,13 @@ show:
       selector:
         select:
           options: [left_to_right, right_to_left]
+    timebar:
+      selector:
+        select:
+          options: [shrink, grow, "off"]
+    timebar_glow:
+      selector:
+        boolean:
     value:
       selector:
         number:

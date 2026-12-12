@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.12.33
+// Version: v2026.12.12.34
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -306,9 +306,16 @@ class EasyAlertPopupsPanel extends HTMLElement {
   _presets() { return this._shared()?.presetStyles?.() || []; }
   _presetName(id) { return this._presets().find((p) => p.id === id)?.name || id; }
   /** What a style looks like as a banner (the card's own drawing), with a message. */
-  _styleSlot(st, msg) {
+  _styleSlot(st, msg, duration = 0) {
     const sb = this._shared()?.styleBanner?.(st) || {};
-    return this._bannerSlot({ ...sb, message: msg || st.message || "Message", ...(st.title ? { title: st.title } : {}), duration: 0 });
+    return this._bannerSlot({ ...sb, message: msg || st.message || "Message", ...(st.title ? { title: st.title } : {}), duration });
+  }
+  /** The editor's preview shows the time-left bar (on a loop) when the style has one. */
+  _pvDuration() {
+    const b = this._be?.b || {};
+    if (b.acknowledge || b.dismissible === false || b.timebar === "off") return 0;
+    const n = Number(b.duration ?? 8);
+    return Number.isFinite(n) && n > 0 ? n : 0;
   }
 
   _renderBanners() {
@@ -318,7 +325,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const kind = this._bkind === "Classic" ? "Classic" : "Modern";
     const fam = {};
     for (const p of pre.filter((x) => x.kind === kind)) (fam[p.family] ||= []).push(p);
-    const order = kind === "Modern" ? ["Info", "Security", "Power and devices", "Appliances", "Levels"] : ["Critical", "Warning", "Information", "Success", "Style", "Timer"];
+    const order = kind === "Modern" ? ["Info", "Alerts", "Security", "People", "Power and devices", "Appliances", "Levels", "Weather", "Timers", "Style"] : ["Critical", "Warning", "Information", "Success", "Style", "Timer"];
     const fams = [...order.filter((f) => fam[f]), ...Object.keys(fam).filter((f) => !order.includes(f))];
     const cur = fams.includes(this._bfam) ? this._bfam : (fams.find((f) => f === (kind === "Modern" ? "Security" : "Critical")) || fams[0]);
     const pick = (p) => `
@@ -412,6 +419,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
             ${row("Width", `${input("width", "520")}<span class="unit">px</span>`, "At most this wide. A narrow banner in a corner looks like a toast.")}
             <label class="check"><input type="checkbox" data-bf="hide_badge" ${b.badge === false ? "checked" : ""}> Hide the badge (the small word above the message)</label>
             ${row("Closes after", `${input("duration", "8", "number")}<span class="unit">s</span>`, "0 = until closed")}
+            ${b.acknowledge || b.dismissible === false || (b.duration !== undefined && b.duration !== "" && Number(b.duration) === 0) ? "" : row("Time-left bar", sel("timebar", [["grow", "Left to right (the bar grows)"], ["off", "None"]], "Right to left (the bar shrinks, default)"), "The bar along the bottom while the banner counts down to closing.")
+              + (b.timebar === "off" ? "" : `<label class="check"><input type="checkbox" data-bf="timebar_glow" ${b.timebar_glow ? "checked" : ""}> Glow and pulse (a soft light, a bright leading edge and a slow pulse)</label>`)}
             <label class="check"><input type="checkbox" data-bf="acknowledge" ${b.acknowledge ? "checked" : ""}> Stays until acknowledged (an Acknowledge button; acknowledged on one screen, gone from all; several wait in turn, critical first)</label>
             ${b.acknowledge ? "" : `<label class="check"><input type="checkbox" data-bf="dismissible" ${b.dismissible !== false ? "checked" : ""}> Can be closed (✕)</label>`}
             ${row("Tap opens", input("tap", "/lovelace/0"), "Tapping the banner opens this page.")}
@@ -425,7 +434,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         <div class="side">
           <div class="pv-head">Preview</div>
           <div class="hint">As a banner:</div>
-          <div class="pv-frame bpv">${this._styleSlot(this._bannerShown(), this._bannerShown().message)}</div>
+          <div class="pv-frame bpv">${this._styleSlot(this._bannerShown(), this._bannerShown().message, this._pvDuration())}</div>
           <div class="hint">In Easy Alert Card:</div>
           <div class="pv-frame"><div id="spv"></div></div>
           <div class="hint">Position, margin and tap are used on the screens only.</div>
@@ -468,7 +477,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
   _bannerYaml() { return `action: ${DOMAIN}.show\ndata:\n  style: ${this._be.name || "washer-done"}\n  message: ${this._be.b.message || "The washer is done"}`; }
   _bannerRefresh() {
     const slot = this._root.querySelector(".bpv .bslot");
-    if (slot) { const sb = this._shared()?.styleBanner?.(this._bannerShown()) || {}; slot.dataset.b = JSON.stringify({ ...sb, message: this._bannerShown().message, duration: 0 }); this._drawBanners(); }
+    if (slot) { const sb = this._shared()?.styleBanner?.(this._bannerShown()) || {}; slot.dataset.b = JSON.stringify({ ...sb, message: this._bannerShown().message, duration: this._pvDuration() }); this._drawBanners(); }
     this._stylePreview();
     const c = this._root.getElementById("bcode"); if (c) c.textContent = this._bannerYaml();
     const n = this._root.getElementById("bname"); if (n) n.textContent = `style: ${this._be.name || "washer-done"}`;
@@ -484,6 +493,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       out[k] = v;
     }
     if (out.dismissible === true) delete out.dismissible;
+    if (out.timebar_glow !== true) delete out.timebar_glow;
     if (out.acknowledge !== true) delete out.acknowledge; else { delete out.dismissible; delete out.duration; }
     return out;
   }
@@ -1446,7 +1456,7 @@ data:
       if (k === "hide_badge") { if (t.checked) this._be.b.badge = false; else delete this._be.b.badge; this._be.dirty = true; this._render(); return; }
       if (t.type === "checkbox") this._be.b[k] = t.checked; else this._be.b[k] = t.value || undefined;
       this._be.dirty = true;
-      if (k === "design" || k === "look" || k === "acknowledge") { this._render(); return; }
+      if (k === "design" || k === "look" || k === "acknowledge" || k === "timebar" || k === "dismissible") { this._render(); return; }
       this._bannerRefresh(); return;
     }
     if (t.dataset.imp != null && this._imp?.pick) { this._imp.pick[Number(t.dataset.imp)] = t.checked; this._render(); return; }

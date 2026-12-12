@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.12.34
+
+- **A modern style for every classic one:** 53 new animated designs, so Window, Fire, Smoke, Intruder, Emergency, Warning, Caution, Nuclear, Toxic, Notification, Tip, Success, Check, Celebration, Update, Presence, Heartbeat, Battery, Voltage, Satellite, Plant, Lightning, Storm, Wind, Cloudy, Frost, Sunrise, Music, the four timers and the pure looks (Neon, Glass, Matrix, Retro, Cyberpunk, Vapor, Lava, Aurora, Hologram, Portal, Nebula, Prism, Arcade, Diamond, Quantum, Void, Minimal, Ticker) all have a Modern version. Windows get three: Window (the pane swings open, in the classic window's light blue), Window (tilt) and Window (slide). New families: Alerts, People, Weather, Timers and Style. Styles you already have keep their look.
+- **Style picker filters:** under an alert's Appearance, **Modern** and **Classic** chips above the Style box choose which presets are listed (one or both; your choice is kept on that browser). Your own styles are always listed.
+- **Time-left bar:** a style can choose how the bar along a banner's bottom counts down: **right to left** (it shrinks, as before), **left to right** (it grows) or none, and **Glow and pulse** for a soft light, a bright leading edge and a slow pulse. The style editor's preview plays it. Automations: `timebar: grow`, `timebar_glow: true`.
+- **Fixed:** an alert with a modern style showed a different icon in the card than on its banner (the Info style showed a bell in the card and ℹ️ on the banner). Both now use the style's icon.
+
 ## v2026.12.12.33
 
 - **Every box is compact now:** the entity pickers (an alert's entity, second line, camera, rule sets, actions, all clear weather), the icon pickers and the tap-action picker use the small search boxes too. A tap action that calls an action has a searchable Action, an optional Entity, and its data as YAML.
