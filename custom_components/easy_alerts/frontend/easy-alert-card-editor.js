@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.12.104
+// Version: v2026.12.12.105
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.12.104";
+const CARD_VERSION = "2026.12.12.105";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -8886,11 +8886,25 @@ class EasyAlertCardEditor extends LitElement {
     });
   }
 
+  /** The modern (animated) style that matches a classic look, as a style id ("d:<id>" when the ids are shared). */
+  _modernOf(theme) {
+    if (!theme) return "";
+    const id = String(theme).replace(/_/g, "-").replace(/^battery3d$/, "battery-3d");
+    const pre = globalThis.__easyAlertShared?.presetStyles?.() || [];
+    return pre.find((p) => p.kind === "Modern" && p.design === id)?.id || "";
+  }
+
   /** ▶ on a preset: its first alert as a banner on this screen (as ▶ on an alert row does). */
   _previewTemplate(key) {
     const a = this._templatePreviewAlerts(key)[0];
     if (!a) return;
     const sh = globalThis.__easyAlertShared;
+    if (this.libraryMode === "alerts") { // as it will be once added: its modern style
+      const m = this._modernOf(a.theme);
+      const { theme, ...rest } = a;
+      this._previewLibAlert(m ? { ...rest, style: m } : a);
+      return;
+    }
     sh?.previewOverlay?.({ ...this._config, overlay_mode: true }, a, this._hass, this._lang, a.message || this._t("overlay_test_sample"));
   }
 
@@ -11397,6 +11411,13 @@ class EasyAlertCardEditor extends LitElement {
     const newAlerts = template.alerts.map(({ priority, ...tplAlert }) => {
       const a = { ...tplAlert };
       for (const k of LOOK) delete a[k];   // the look comes from the theme
+      // On the Alerts tab a preset's alert gets the modern twin of its classic look as its style, and its priority
+      if (this.libraryMode === "alerts") {
+        const m = this._modernOf(a.theme);
+        if (m) { a.style = m; delete a.theme; }
+        const pr = typeof priority === "string" ? priority.toLowerCase() : _tmeta(tplAlert.theme).category;
+        if (["critical", "warning", "low"].includes(pr)) a.priority = pr;
+      }
       return a;
     });
     const rank = Math.min(...newAlerts.map((a) => this._importance(a)));
@@ -13850,6 +13871,14 @@ class EasyAlertCardEditor extends LitElement {
       .eac-act ha-icon, .btn-icon ha-icon { --mdc-icon-size: var(--ltek-icon-sm); }
       .form-row-inline, .toggle-row { font-size: var(--ltek-fs-label); }
       .eac-gd-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+      /* One part of the card settings in a Targets section: compact rows with a line between them */
+      .eac-only .form-row { margin: 0; padding: 8px 0; border-top: 1px solid var(--divider-color, rgba(128,128,128,.25)); }
+      .eac-only .form-row:first-child, .eac-only .eac-gd-list > .form-row:first-child { border-top: 0; }
+      .eac-only .form-row-inline { padding: 0; }
+      .eac-only .eac-ff { min-height: 32px; }
+      .eac-only .eac-ff-label { font-size: 14px; }
+      .eac-only .helper-text { font-size: 13px; margin-top: 2px; }
+      .eac-only .rs-section-title { margin: 12px 0 4px; }
       .eac-gd .eac-subpanel-body .form-row { margin-bottom: 6px; }
       .eac-ov-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: var(--ltek-fs-label); }
       .eac-ov-row .eac-icon--on { color: var(--primary-color, #03a9f4); }

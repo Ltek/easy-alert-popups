@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.12.44
+// Version: v2026.12.12.45
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -439,8 +439,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
             ${row("Width", `${input("width", "520")}<span class="unit">px</span>`, "At most this wide. A narrow banner in a corner looks like a toast.")}
             <label class="check"><input type="checkbox" data-bf="hide_badge" ${b.badge === false ? "checked" : ""}> Hide the badge (the small word above the message)</label>
             ${row("Closes after", `${input("duration", "8", "number")}<span class="unit">s</span>`, "0 = until closed")}
-            ${b.acknowledge || b.dismissible === false || (b.duration !== undefined && b.duration !== "" && Number(b.duration) === 0) ? "" : row("Time-left bar", sel("timebar", [["grow", "Left to right (the bar grows)"], ["off", "None"]], "Right to left (the bar shrinks, default)"), "The bar along the bottom while the banner counts down to closing.")
-              + (b.timebar === "off" ? "" : `<label class="check"><input type="checkbox" data-bf="timebar_glow" ${b.timebar_glow ? "checked" : ""}> Glow and pulse (a soft light, a bright leading edge and a slow pulse)</label>`)}
+            ${b.acknowledge || b.dismissible === false || (b.duration !== undefined && b.duration !== "" && Number(b.duration) === 0) ? "" : row("Time-left bar", sel("timebar", [["shrink", "Right to left (the bar shrinks)"], ["off", "None"]], "Left to right (the bar grows, default)"), "The bar along the bottom while the banner counts down to closing.")
+              + (b.timebar === "off" ? "" : `<label class="check"><input type="checkbox" data-bf="timebar_glow" ${b.timebar_glow !== false ? "checked" : ""}> Glow and pulse (a soft light, a bright leading edge and a slow pulse)</label>`)}
             <label class="check"><input type="checkbox" data-bf="acknowledge" ${b.acknowledge ? "checked" : ""}> Stays until acknowledged (an Acknowledge button; acknowledged on one screen, gone from all; several wait in turn, critical first)</label>
             ${b.acknowledge ? "" : `<label class="check"><input type="checkbox" data-bf="dismissible" ${b.dismissible !== false ? "checked" : ""}> Can be closed (✕)</label>`}
             ${row("Tap opens", input("tap", "/lovelace/0"), "Tapping the banner opens this page.")}
@@ -514,7 +514,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       out[k] = v;
     }
     if (out.dismissible === true) delete out.dismissible;
-    if (out.timebar_glow !== true) delete out.timebar_glow;
+    if (out.timebar_glow !== false) delete out.timebar_glow; // on is the default
     if (out.acknowledge !== true) delete out.acknowledge; else { delete out.dismissible; delete out.duration; }
     return out;
   }

@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.12.104
+// Version: v2026.12.12.105
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.12.104";
+const CARD_VERSION = "2026.12.12.105";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -3599,14 +3599,15 @@ const _ATC_OVERLAY = (() => {
     if (duration > 0) _autoTimer = setTimeout(_hide, duration * 1000);
   }
 
-  /** The time-left bar: cfg.overlay_timebar grow (left to right) | shrink (right to left, the default) | off;
-   *  cfg.overlay_timebar_glow adds the glow and pulse. color: a CSS colour, or "" for the default. */
+  /** The time-left bar: cfg.overlay_timebar grow (left to right, the default) | shrink (right to left) | off;
+   *  with the glow and pulse unless cfg.overlay_timebar_glow is false. color: a CSS colour, or "" for the default. */
   function _timeBar(duration, color, cfg) {
     if ((cfg.overlay_timebar || "") === "off") return null;
+    const glow = cfg.overlay_timebar_glow !== false;
     const bar = document.createElement("div");
-    bar.className = "eac-ov-bar" + (cfg.overlay_timebar === "grow" ? " eac-bar-grow" : "") + (cfg.overlay_timebar_glow ? " eac-bar-glow" : "");
-    bar.style.animationDuration = cfg.overlay_timebar_glow ? `${duration}s, 1.4s` : `${duration}s`;
-    if (cfg.__eacStatic) bar.style.animationIterationCount = cfg.overlay_timebar_glow ? "infinite, infinite" : "infinite"; // a preview: loops
+    bar.className = "eac-ov-bar" + (cfg.overlay_timebar !== "shrink" ? " eac-bar-grow" : "") + (glow ? " eac-bar-glow" : "");
+    bar.style.animationDuration = glow ? `${duration}s, 1.4s` : `${duration}s`;
+    if (cfg.__eacStatic) bar.style.animationIterationCount = glow ? "infinite, infinite" : "infinite"; // a preview: loops
     if (color) { bar.style.background = color; bar.style.setProperty("--bc", color); }
     return bar;
   }
@@ -4352,7 +4353,7 @@ const _ATC_OVERLAY = (() => {
       ...(Number.isFinite(Number(d.value)) && d.value !== "" && d.value != null ? { __eadValue: Number(d.value) } : {}),
       ...(d.dismissible === false ? { overlay_dismissible: false } : {}),
       ...(d.timebar ? { overlay_timebar: String(d.timebar) } : {}),
-      ...(d.timebar_glow ? { overlay_timebar_glow: true } : {}),
+      ...(d.timebar_glow != null ? { overlay_timebar_glow: !!d.timebar_glow } : {}),
       ...(Number(d.scale) > 0 ? { overlay_scale: Number(d.scale) } : {}),
       ...(d.width != null && d.width !== "" ? { overlay_banner_width: d.width } : {}),
       ...(d.image ? { __eacImage: true } : {}) };

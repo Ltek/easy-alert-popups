@@ -141,11 +141,11 @@
         },
         "timebar": {
           "name": "Time-left bar",
-          "description": "The bar along the bottom while the banner counts down: shrink (right to left, default), grow (left to right) or off."
+          "description": "The bar along the bottom while the banner counts down: grow (left to right, default), shrink (right to left) or off."
         },
         "timebar_glow": {
           "name": "Time-left bar glow",
-          "description": "Gives the time-left bar a glow, a bright leading edge and a pulse."
+          "description": "The time-left bar's glow, bright leading edge and pulse (on unless false)."
         },
         "value": {
           "name": "Value",

@@ -46,7 +46,7 @@ BOIL_F = [(86, "Cold", BLUE), (113, "Warm", AMBER), (999, "Hot", RED)]
 # banner), ic = the icon itself, cf = the whole banner. (keyframes, seconds[, extra CSS for that part])
 R: dict[str, dict[str, tuple]] = {
     "ring":        {"sh": ("k-swing", .9), "g": ("g-ring", .9), "h": ("h-ripple", 1.8), "ic": ("i-glow", .9)},
-    "siren":       {"sh": ("k-pulse", .6), "g": ("g-police", .6, "steps(1)"), "h": ("h-police", .6, "steps(1)"), "cf": ("c-flash", .6)},
+    "siren":       {"sh": ("k-pulse", .6), "g": ("g-police", .6, "steps(1)"), "h": ("h-police", .6, "steps(1)"), "cf": ("c-police", .6, "steps(1)")},
     "siren-ring":  {"sh": ("k-pop", .9), "g": ("g-ring", .9), "h": ("h-breathe", 1.8), "cf": ("c-flash", .9)},
     "shield":      {"sh": ("k-breathe", 2.6), "g": ("g-pulse", 2.6), "h": ("h-breathe", 3.2), "cf": ("c-flowgrad", 4, "linear")},
     "lock":        {"sh": ("k-shake", 1.2), "g": ("g-pulse", 1.2), "h": ("h-ripple", 2.4), "ic": ("i-glow", 1.2)},
@@ -63,6 +63,7 @@ R: dict[str, dict[str, tuple]] = {
     "current":     {"g": ("g-pulse", .9), "h": ("h-stream", 1.4), "cf": ("c-flowgrad", 2, "linear"), "ic": ("i-glow", .9)},
     "power-pulse": {"sh": ("k-pulse", 1), "g": ("g-pulse", 1), "h": ("h-breathe", 2)},
     "plug-glow":   {"g": ("g-pulse", 2.4), "h": ("h-breathe", 3), "ic": ("i-glow", 2.4)},
+    "battery":     {"sh": ("k-pulse", 1.6), "g": ("g-pulse", 1.6), "ic": ("i-glow", 1.6), "cf": ("c-shoot", 2.4)},
     "charge":      {"g": ("g-pulse", 1.6), "ic": ("i-glow", 1.6), "cf": ("c-wave", 2.6, "linear")},
     "solar":       {"h": ("h-rays", 10, "linear"), "g": ("g-pulse", 2.4), "cf": ("c-flowgrad", 5, "linear"), "ic": ("i-glow", 2.4)},
     "spin":        {"sh": ("k-spin", 1.2, "linear"), "g": ("g-pulse", 1.2)},
@@ -226,8 +227,8 @@ D = [
     ("Alerts", "Update", "update", BLUE, "orbit", "Update available", "Home Assistant 2026.12", None),
     ("People", "Presence", "home-account", BLUE, "sweep", "Someone arrived home", "Front door", None),
     ("People", "Heartbeat", "heart-pulse", RED, "power-pulse", "Heart rate high", "Watch · 128 bpm", None),
-    ("Power and devices", "Battery low", "battery-alert-variant-outline", AMBER, "charge", "Battery low", "Door sensor · 12 %", ("fill", 12)),
-    ("Power and devices", "Battery", "battery-charging-high", GREEN, "charge", "Battery charging", "Phone · 78 %", ("fill", 78)),
+    ("Power and devices", "Battery low", "battery-alert-variant-outline", AMBER, "battery", "Battery low", "Door sensor · 12 %", None),
+    ("Power and devices", "Battery", "battery-charging-high", GREEN, "battery", "Battery charging", "Phone · 78 %", None),
     ("Power and devices", "Voltage", "flash-alert", YELLOW, "current", "Voltage spike", "Mains · 252 V", None),
     ("Power and devices", "Satellite", "satellite-uplink", BLUE, "signal", "Satellite link down", "Dish", None),
     ("Appliances", "Plant", "sprout", GREEN, "drip", "Plant needs water", "Monstera · 18 % moisture", None),
@@ -272,7 +273,7 @@ D = [
     ("Power and devices", "Power", "power", GREEN, "power-pulse", "Power is on", "Workshop", None),
     ("Power and devices", "Light", "lightbulb-on", YELLOW, "lamp", "Light left on", "Garage", None),
     ("Power and devices", "Volt", "lightning-bolt-circle", YELLOW, "buzz", "Power surge", "Mains", None),
-    ("Power and devices", "Battery (3D)", "battery-30", AMBER, "charge", "Battery at 30 %", "Smoke alarm", ("fill", 30)),
+    ("Power and devices", "Battery (3D)", "battery-30", AMBER, "battery", "Battery at 30 %", "Smoke alarm", None),
     ("Weather", "Cloud", "cloud", LBLUE, "breeze", "Overcast", "All day", None),
     ("Levels", "Temperature", "thermometer-alert", ORANGE, "heat", "Temperature alert", "Freezer", None),
     ("Style", "Ticker", "newspaper-variant-outline", BLUE, "scanline", "Ticker", "Latest news", None),
@@ -402,6 +403,9 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 @keyframes i-buzz { 0%, 100% { transform: translate(0); } 50% { transform: translate(1px, -1px); } }
 
 /* The whole banner */
+/* Police lights: the banner's tint turns red and blue with the light, fading out across the banner from the icon */
+@keyframes c-police { 0%, 49% { background-image: linear-gradient(90deg, rgba(255,30,60, calc(.22 + .12 * var(--i))) 0%, rgba(255,30,60,.08) 55%, rgba(255,30,60,0) 100%); }
+  50%, 100% { background-image: linear-gradient(90deg, rgba(40,120,255, calc(.22 + .12 * var(--i))) 0%, rgba(40,120,255,.08) 55%, rgba(40,120,255,0) 100%); } }
 @keyframes c-flash { 0%, 100% { background-color: rgba(var(--c), 0); } 50% { background-color: rgba(var(--c), calc(.12 + .14 * var(--i))); } }
 /* Shoot: a band of light that shoots across now and then (a pulse) */
 @keyframes c-shoot { 0% { background-position: -150% 0; } 100% { background-position: 250% 0; } }

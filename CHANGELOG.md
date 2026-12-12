@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.12.45
+
+- **Targets → Its cards:** the options in Card look, Cycling, Card controls, Snooze, History and All clear sit close together, with a line between them, instead of spread far apart.
+- **Time-left bar:** now grows left to right with the glow and pulse by default. A style can still choose right to left (shrinks), none, or turn the glow off; automations: `timebar: shrink`, `timebar_glow: false`.
+- **Alert Presets use the Modern styles:** on the Alerts tab, a preset's alerts get the modern (animated) style that matches their look, and their priority; ▶ previews them that way.
+- **Battery designs** (Battery, Battery low, Battery (3D)) use a pulse that runs left to right instead of the water wave.
+- **Alarm design:** the banner's tint now turns red and blue with the light and fades out across the banner; before, the blue light ended in a hard edge against a pink tint.
+
 ## v2026.12.12.44
 
 - **The new look on every tab:** Popups, Styles, Alerts, Rule Sets, Devices, Activity and Settings now look like the Targets tab and House Modes' pages. Each tab, and each popup and style editor, is a card in your theme with a large title and a short introduction; its parts are rounded boxes with a › chevron, an accent-coloured title and a summary; settings are rows with their name and a one-line description beside the control; lists are one box with a line between rows; text is Home Assistant's normal size.
