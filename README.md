@@ -455,6 +455,16 @@ The **history**, the **persistent** alerts (latched until dismissed) and what ea
 (`{trigger_state}`) are kept by the integration: the same on every screen, after a reload or on a new device, and in
 your backups. A card shows its own alerts' history; its Clear history clears them everywhere.
 
+### Export and import
+
+Alerts, Styles, Popups and Rule Sets each have **Export** and **Import** (the Alerts tab also exports just the alert
+you have open). An export file holds those items; importing one lists what's in it, and for a name already in use you
+choose **Add as a copy**, **Replace mine** or **Skip**. Copies get new names, and alerts follow their rule set's,
+style's and popup's new names. Targets can be exported but come back only with a backup.
+
+**Settings → Back up & restore** downloads everything you set up (alerts, styles, popups, rule sets, targets and
+settings) as one file, and restores it, replacing what's there (a backup of the current setup is downloaded first).
+
 ### Rule Sets
 
 The page's **Rule Sets** tab is a library every alert shares, edited with the card's own editor; it shows which alerts
@@ -637,6 +647,16 @@ Home Assistant.
   login, its device or everyone) and that **Also show them as banners and popups** is on for banners.
 - On a view with a card showing them, the card shows the alerts instead (only critical ones also show as banners);
   turn off **Don't show these alerts' banners on this view** in the card's editor to have both.
+
+**One alert shows several banners (notification rule sets)**
+- Activity tab → **Notifications Home Assistant saw** lists every notify call and bell notification, which automation
+  sent it and what became of it. One run of an automation that sends different words to each phone, or a phone push
+  and a bell notification, is several notifications. Turn on **One alert per automation run** in the alert's
+  notification rule set to show it once.
+- **Banners shown on screens** lists each banner a screen showed and why. Both lists are kept until Home Assistant
+  restarts.
+- **Download diagnostics** (Activity or Settings tab, or the integration's ⋮ menu) gives one file with your setup,
+  what Home Assistant sees and both lists: attach it to an issue (it holds your logins' and devices' names).
 
 **A banner won't go away**
 - It stays until acknowledged: press **Acknowledge** on any screen, or close it with `easy_alerts.close` and its

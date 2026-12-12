@@ -2,7 +2,7 @@
  * Easy Alert Card (Ltek): the card itself (the alert list on a dashboard)
  * Loaded by easy-alert-card.js where it's needed; it takes the shared code from there.
  */
-// Version: v2026.12.12.100
+// Version: v2026.12.12.101
 const { _atcPlaySound, _ATC_SRV, _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
 
 // ---------------------------------------------------------------------------

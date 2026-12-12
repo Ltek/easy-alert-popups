@@ -18,7 +18,7 @@ _HOW = ["button", "tap_outside", "escape", "timer", "replaced", "action", "snooz
 @callback
 def async_register(hass: HomeAssistant) -> None:
     for cmd in (ws_subscribe, ws_devices, ws_device_label, ws_closed, ws_shape, ws_snooze, ws_sync, ws_notification_dismiss,
-                ws_history_clear):
+                ws_history_clear, ws_banner_log):
         websocket_api.async_register_command(hass, cmd)
     # Pages still running a card from before the rename send the old command names: they keep working (and the
     # hello tells them a newer card is there, so they reload once)
@@ -219,4 +219,40 @@ def ws_history_clear(hass: HomeAssistant, connection: websocket_api.ActiveConnec
         hub.history[:] = keep
         hub._save(1)  # noqa: SLF001
         hub.send({"type": "history", "all": hub.history}, [], [])
+    connection.send_result(msg["id"])
+
+
+_BANNER_RATE: dict[str, list[float]] = {}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/banner_log",
+        vol.Optional("device_id", default=""): vol.All(str, vol.Length(max=64)),
+        vol.Optional("alert", default=""): vol.All(str, vol.Length(max=80)),
+        vol.Optional("entity", default=""): vol.All(str, vol.Length(max=160)),
+        vol.Optional("message", default=""): vol.All(str, vol.Length(max=200)),
+        vol.Optional("source", default=""): vol.All(str, vol.Length(max=40)),
+        vol.Optional("why", default=""): vol.All(str, vol.Length(max=200)),
+        vol.Optional("view", default=""): vol.All(str, vol.Length(max=160)),
+    }
+)
+@callback
+def ws_banner_log(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """A screen showed a banner: kept for the Activity tab and diagnostics (at most 30 a minute per screen)."""
+    import time  # noqa: PLC0415
+
+    hub = _hub(hass)
+    now = time.time()
+    key = msg["device_id"] or str(id(connection))
+    recent = [t for t in _BANNER_RATE.get(key, []) if now - t < 60]
+    if len(recent) < 30:
+        recent.append(now)
+        user = connection.user
+        hub.banner_log.appendleft({"t": round(now, 1), "device": hub.label(msg["device_id"]) or msg["device_id"] or None,
+                                   "user": user.name if user else None,
+                                   **{k: msg[k] for k in ("alert", "entity", "message", "source", "why", "view") if msg[k]}})
+    _BANNER_RATE[key] = recent
+    if len(_BANNER_RATE) > 500:
+        _BANNER_RATE.clear()
     connection.send_result(msg["id"])

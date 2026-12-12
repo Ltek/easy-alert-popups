@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.12.39
+
+- **Troubleshooting repeated banners:** the Activity tab has two new lists, kept until Home Assistant restarts. **Notifications Home Assistant saw** shows every notify call and bell notification, which automation sent it, its run, and what became of it: merged, kept as a copy, ignored, or a new notification, with the reason (for example "the same run sent another one with other text"). **Banners shown on screens** shows each alert banner a screen showed: the screen, the alert, what it matched and why.
+- **One alert per automation run:** a new option on notification rule sets. An automation or script that sends several notifications in one run (different words per phone, or a phone push and a bell notification) shows as one alert, the first one the rule set matches. Off by default.
+- **Diagnostics:** **Download diagnostics** on the Activity and Settings tabs, and Home Assistant's own Download diagnostics for the integration, give one file with the setup, the screens, what Home Assistant sees now and both lists.
+- **Import and export:** Alerts, Styles, Popups and Rule Sets each have **Export** and **Import**. Importing shows what's in the file; for a name already in use, choose Add as a copy, Replace mine or Skip. Copies get new names and alerts follow them. Targets can be exported (they come back with a backup).
+- **Back up & restore** on the Settings tab: everything you set up in one file, and restoring it (a backup of the current setup is downloaded first).
+
 ## v2026.12.12.38
 
 - **Groups are now called Collections** (🗂️), so they aren't confused with Home Assistant's groups and labels. Only the name changed: they're still optional, a target can pick a whole collection, and nothing needs redoing.

@@ -412,11 +412,17 @@ def compile_rule_set(d: Any, w: World) -> Callable[[str, Any], bool]:
     dsts = d.get("notification_destination")
     dests = [js_str(x) for x in dsts] if isinstance(dsts, list) and dsts else None
     merge = d.get("merge_duplicates") is not False
+    one_run = d.get("one_per_run") is True
 
-    def notif_pass(eid: str, es: Any) -> bool:
+    def notif_pass(eid: str, es: Any, first_of_run: bool = True) -> bool:
         if not is_notification(eid, es):
             return False
         at = _attrs(es)
+        if one_run and first_of_run:  # One alert per automation run: not when an earlier one of its run matches
+            for e2 in at.get("run_earlier") or []:
+                es2 = (w.notifications or {}).get(e2)
+                if es2 is not None and notif_pass(e2, es2, False):
+                    return False
         if merge and at.get("duplicate_of") and (w.notifications or {}).get(at["duplicate_of"]) is not None:
             return False
         by = (at.get("all_sent_by") or at.get("sent_by")) if merge else at.get("sent_by")

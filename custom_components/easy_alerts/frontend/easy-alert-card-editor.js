@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.12.100
+// Version: v2026.12.12.101
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.12.100";
+const CARD_VERSION = "2026.12.12.101";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -1681,6 +1681,8 @@ const ET = {
     notify_destination: "Notification Destination",
     notify_destination_help: "Where the notification goes.",
     notify_merge_duplicates: "One alert per notification (merge copies)",
+    notify_one_per_run: "One alert per automation run",
+    notify_one_per_run_help: "An automation or script that sends several notifications in one run (to different phones with different words, or a phone push and a bell notification) shows as one alert: the first one this rule set matches. The Activity tab's Notifications list shows each run.",
     notify_merge_duplicates_help: "The same notification sent to several phones or services — by one automation, a notify group, or separate automations within 10 seconds with the same title, message and tag — shows as one alert listing every destination. Untick to get one alert per copy.",
     notify_dest_all: "All destinations",
     notify_dest_all_mobile: "All mobile devices",
@@ -10879,6 +10881,9 @@ class EasyAlertCardEditor extends LitElement {
       ${box(this._t("notify_merge_duplicates"), rs.merge_duplicates !== false, false,
         (on) => this._rsSave(si, { merge_duplicates: on ? undefined : false }))}
       <div class="helper-text">${this._t("notify_merge_duplicates_help")}</div>
+      ${box(this._t("notify_one_per_run"), rs.one_per_run === true, false,
+        (on) => this._rsSave(si, { one_per_run: on || undefined }))}
+      <div class="helper-text">${this._t("notify_one_per_run_help")}</div>
     `;
   }
 

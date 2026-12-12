@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.12.100
+// Version: v2026.12.12.101
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.12.100";
+const CARD_VERSION = "2026.12.12.101";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -1271,9 +1271,12 @@ function _atcCompileRuleSet(def) {
   // merge_duplicates (default on): the same notification sent separately to several
   // destinations is one alert — its first copy, with every copy's destinations / senders.
   const merge = def.merge_duplicates !== false;
-  return (hass, eid, es, ctx) => {
+  const oneRun = def.one_per_run === true;
+  const pass = (hass, eid, es, ctx, firstOfRun = true) => {
     if (!_ATC_NOTIFY.isNotification(eid, es)) return false;
     const at = es.attributes;
+    // One alert per automation run: not when an earlier one of its run matches
+    if (oneRun && firstOfRun && (at.run_earlier || []).some((e2) => hass.states?.[e2] && pass(hass, e2, hass.states[e2], ctx, false))) return false;
     if (merge && at.duplicate_of && hass.states?.[at.duplicate_of]) return false;
     const by = merge ? (at.all_sent_by || at.sent_by) : at.sent_by;
     const to = merge ? (at.all_sent_to || at.sent_to) : at.sent_to;
@@ -1281,6 +1284,7 @@ function _atcCompileRuleSet(def) {
     if (dests && !_atcDestinationMatches(hass, dests, to || [])) return false;
     return rulesPass(hass, eid, es, ctx);
   };
+  return (hass, eid, es, ctx) => pass(hass, eid, es, ctx);
 }
 
 /**
@@ -4687,6 +4691,16 @@ const _ATC_OVERLAY = (() => {
     try { localStorage.setItem(_SEEN_KEY, JSON.stringify(m)); } catch (_) {}
   }
 
+  /** Tells Easy Alerts & Popups this screen showed a banner (its Activity tab's Banners list and diagnostics). */
+  function _bannerReport(reg, id, a, eid, why) {
+    try {
+      _eapSend({ type: `${_eapPfx}/banner_log`, device_id: _deviceId(), alert: String(a?._srv?.i || a?.name || "").slice(0, 80),
+        entity: String(eid || "").slice(0, 160), message: String(a?.message || "").slice(0, 200),
+        source: reg.server ? "targets" : `card ${String(id).slice(0, 30)}`, why: String(why || "").slice(0, 200),
+        view: String(window.location?.pathname || "").slice(0, 160) });
+    } catch (_) {}
+  }
+
   function _tick() {
     _muteCache = null;
     const rawHass = _getHass();
@@ -4936,6 +4950,7 @@ const _ATC_OVERLAY = (() => {
               const gk = id + ":g:" + i + ":" + all.length;
               if (fresh.length && !_isDupe(gk)) {
                 const it = items[0];
+                _bannerReport(reg, id, a, fresh.join(", "), `summary of ${all.length} (new: ${fresh.length})`);
                 _currentWatcherAlert = { id, alertIdx: i };
                 if (reg.server && !_hereNow4Sound()) _atcPlaySound(a);
                 try { _paint(it.icon, it.cat, it.badge, it.msg, it.cfg, it.theme, it.secondary, null, false, hass, null); } catch (_) {}
@@ -4960,6 +4975,7 @@ const _ATC_OVERLAY = (() => {
               if (_wasSeen(sk)) { notifiedEids.add(eid); continue; } // shown on this device already, this time it started
               if (firedFilter) break; // one overlay per tick; remaining entities fire on next ticks
               _markSeen(sk);
+              _bannerReport(reg, id, a, eid, `a new match${fes.attributes?.notification_type ? ` (notification sent ${fes.attributes.created_at || ""}${fes.attributes.duplicate_of ? `, copy of ${fes.attributes.duplicate_of}` : ""}${(fes.attributes.run_earlier || []).length ? `, same run as ${fes.attributes.run_earlier.join(", ")}` : ""})` : ""}`);
               const fname  = fes.attributes?.friendly_name || eid;
               const fstate = _ovFmtState(hass, fes, a.attribute || null);
               const rawFilter = _ovEntityRaw(hass, a, eid, a.message || "");
@@ -5008,6 +5024,7 @@ const _ATC_OVERLAY = (() => {
             if (_wasSeen(sk)) { newBases.add(i); continue; }
             _markSeen(sk);
           }
+          _bannerReport(reg, id, a, a.entity, isFirst ? "on when the page opened" : "it started");
           const cat     = _atcCat(a);
           const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "🔔";
           const icon    = (rawIcon && /^[\w-]+:/.test(rawIcon))

@@ -24,7 +24,8 @@ _POPUP_KEYS = ("view", "card", "title", "message", "theme", "priority", "duratio
 @callback
 def async_register(hass: HomeAssistant) -> None:
     for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml, ws_activity_clear,
-                ws_alerts_save, ws_target_save, ws_target_delete, ws_library_save, ws_device_ack, ws_banner_save, ws_banner_delete, ws_style_save, ws_style_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore):
+                ws_alerts_save, ws_target_save, ws_target_delete, ws_library_save, ws_device_ack, ws_banner_save, ws_banner_delete, ws_style_save, ws_style_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore,
+                ws_backup, ws_restore, ws_file_plan, ws_file_import, ws_diagnostics, ws_logs_clear):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -61,6 +62,8 @@ def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         "devices": hub.device_list(),
         "open_screens": len(hub.screens),
         "activity": list(hub.activity),
+        "notify_log": list(hub.matcher.notify.log) if hub.matcher else [],
+        "banner_log": list(hub.banner_log),
         "snoozes": hub.snooze_list(),
         "settings": {"sidebar": hub.sidebar, "defaults": hub.defaults(),
                      "ack_cycle": hub.settings.get("ack_cycle"), "ack_cue": hub.settings.get("ack_cue")},
@@ -431,3 +434,74 @@ def ws_library_save(hass: HomeAssistant, connection: websocket_api.ActiveConnect
         return
     hub.set_library(msg.get("rule_sets"), msg.get("themes"))
     connection.send_result(msg["id"], {"rule_sets": len(hub.rule_sets), "themes": len(hub.themes)})
+
+
+# ── Export / import / backup / diagnostics ────────────────────────────────────────────────────────────────────
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/backup"})
+@websocket_api.require_admin
+@callback
+def ws_backup(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    connection.send_result(msg["id"], _hub(hass).backup())
+
+
+def _file_ok(connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> bool:
+    import json  # noqa: PLC0415
+
+    try:
+        if len(json.dumps(msg["data"])) > 4 * _PROFILE_MAX:
+            connection.send_error(msg["id"], "too_big", "This file is too large.")
+            return False
+    except (TypeError, ValueError):
+        connection.send_error(msg["id"], "invalid", "This file isn't plain data.")
+        return False
+    if msg["data"].get("easy_alerts_export") != 1:
+        connection.send_error(msg["id"], "not_ours", "This isn't an Easy Alerts & Popups export or backup file.")
+        return False
+    return True
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/restore", vol.Required("data"): dict})
+@websocket_api.require_admin
+@callback
+def ws_restore(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    if not _file_ok(connection, msg):
+        return
+    if msg["data"].get("kind") != "backup":
+        connection.send_error(msg["id"], "not_backup", "This is an export, not a backup: use Import instead.")
+        return
+    connection.send_result(msg["id"], _hub(hass).restore(msg["data"]))
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/file_plan", vol.Required("data"): dict})
+@websocket_api.require_admin
+@callback
+def ws_file_plan(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    if _file_ok(connection, msg):
+        connection.send_result(msg["id"], {"items": _hub(hass).import_plan(msg["data"])})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/file_import", vol.Required("data"): dict,
+                                  vol.Optional("choices", default={}): {str: vol.In(["add", "copy", "replace", "skip"])}})
+@websocket_api.require_admin
+@callback
+def ws_file_import(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    if _file_ok(connection, msg):
+        connection.send_result(msg["id"], _hub(hass).import_items(msg["data"], msg["choices"]))
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/diagnostics"})
+@websocket_api.require_admin
+@callback
+def ws_diagnostics(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    connection.send_result(msg["id"], _hub(hass).diagnostics())
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/logs_clear"})
+@websocket_api.require_admin
+@callback
+def ws_logs_clear(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    hub = _hub(hass)
+    hub.banner_log.clear()
+    if hub.matcher:
+        hub.matcher.notify.log.clear()
+    connection.send_result(msg["id"])

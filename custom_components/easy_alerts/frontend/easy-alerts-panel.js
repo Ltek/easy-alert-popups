@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.12.38
+// Version: v2026.12.12.39
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -216,6 +216,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       </div>
       ${this._msg ? `<div class="msg ${this._msg.err ? "err" : ""}">${esc(this._msg.text)}<button class="icon" data-act="msg-x">✕</button></div>` : ""}
       <div class="body">${!st ? `<div class="muted">Loading…</div>` : st.error ? `<div class="msg err">${esc(st.error)}</div>`
+        : this._fi ? this._renderFileImport()
         : this._tab === "popups" ? (this._edit ? this._renderEditor() : this._renderPopups())
         : this._tab === "banners" ? (this._be ? this._renderBannerEditor() : this._renderBanners())
         : this._tab === "rulesets" || this._tab === "themes" ? this._renderLibrary(this._tab)
@@ -349,6 +350,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
         <div class="muted">A style is an alert's look, in Easy Alert Card and as a banner, and how its banner behaves
           (place, size, timing, until acknowledged). It sets no priority: that's the alert's. Each alert picks one (Alerts
           tab); automations use <code>style: &lt;name&gt;</code>. A preset can be used as it is, by its id.</div>
+<button class="btn" data-act="io-export" data-v="styles" title="Downloads every style as a file (to share or keep)">Export</button>
+        <button class="btn" data-act="io-import" title="Adds styles from an export file; you choose what to do with a name already in use">Import</button>
         <button class="btn primary" data-act="ban-new">${ICON.plus} New style</button>
       </div>
       ${lib.length ? `<div class="bgrid">${lib.map(([name, st]) => `
@@ -538,6 +541,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
         <div class="muted grow">${kind === "rulesets"
           ? "Rule sets: which entities (or notifications) an alert covers. Every alert can use any of them; a change here changes it for all."
           : "Your themes (copies of the built-in ones with your own look). Every alert can use any of them."}</div>
+        ${kind === "rulesets" ? `<button class="btn" data-act="io-export" data-v="rule_sets" title="Downloads every rule set as a file (to share or keep)">Export</button>
+        <button class="btn" data-act="io-import" title="Adds rule sets from an export file; you choose what to do with a name already in use">Import</button>` : ""}
         <button class="btn ${saved ? "saved" : "accent"}" data-act="lib-save" id="lsavebtn" ${le ? "" : "disabled"}>${saved ? "Saved" : "Save"}</button>
       </div>
       ${items.length ? `<div class="libuse">${items.map(([id, n]) => `<span class="chip">${esc(n)} <span class="muted">${(uses[id] || []).length ? "· " + esc(uses[id].join(", ")) : "· not used"}</span></span>`).join("")}</div>` : ""}
@@ -593,6 +598,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
           target can take many at once. Who sees them is set on the <a href="#" data-act="tab" data-v="targets">Targets</a> tab.</div>
         <button class="btn" data-act="alerts-export" data-v="one" title="Downloads the alert you have open, with its style, rule set and targets (to share or keep)">Export this alert</button>
         <button class="btn" data-act="alerts-export" data-v="all" title="Downloads every alert, with the styles, rule sets and targets they use">Export all</button>
+        <button class="btn" data-act="io-import" title="Adds alerts (and their styles, rule sets, popups) from an export file; you choose what to do with a name already in use">Import</button>
         <button class="btn ${saved ? "saved" : "accent"}" data-act="alerts-save" id="asavebtn" ${ae ? "" : "disabled"}>${saved ? "Saved" : "Save"}</button>
       </div>
       ${(st.groups || []).length ? `<div class="libuse">${st.groups.map((g) => `<span class="chip">🗂️ ${esc(g)} <span class="muted">· ${(st.alerts || []).filter((a) => (a.groups || []).includes(g)).length}</span></span>`).join("")}</div>` : ""}
@@ -686,6 +692,96 @@ class EasyAlertPopupsPanel extends HTMLElement {
     if (ae.pv.parentNode !== host) host.replaceChildren(ae.pv);
   }
 
+  /** A file to download (and the same text copied, when the browser lets us). */
+  _download(name, obj, copy = false) {
+    const text = JSON.stringify(obj, null, 2);
+    try {
+      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      const link = document.createElement("a"); link.href = url; link.download = name;
+      document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (_) {}
+    if (copy) navigator.clipboard?.writeText(text).catch(() => {});
+  }
+  _stamp() { return new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-"); }
+
+  /** One kind (styles, popups, rule_sets, targets) as an export file. */
+  async _exportKind(kind) {
+    try {
+      const bk = await this._ws({ type: `${DOMAIN}/admin/backup` });
+      const out = { easy_alerts_export: 1, kind: "export", version: bk.version, exported: bk.exported, [kind]: bk[kind] };
+      const n = Array.isArray(bk[kind]) ? bk[kind].length : Object.keys(bk[kind] || {}).length;
+      if (!n) { this._toast("Nothing to export yet.", true); return; }
+      this._download(`easy-alerts-${kind.replace("_", "-")}-${this._stamp()}.json`, out);
+      this._toast(`Exported ${n}.`);
+    } catch (err) { this._toast(err?.message || String(err), true); }
+  }
+
+  /** Asks for a JSON file; resolves to its contents (null: none picked). */
+  _readFile() {
+    return new Promise((resolve, reject) => {
+      const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".json,application/json";
+      inp.addEventListener("change", () => {
+        const f = inp.files?.[0];
+        if (!f) { resolve(null); return; }
+        f.text().then((t) => { try { resolve(JSON.parse(t)); } catch (_) { reject(new Error("That file isn't JSON.")); } }, reject);
+      });
+      inp.click();
+    });
+  }
+
+  async _importFile() {
+    try {
+      const data = await this._readFile();
+      if (!data) return;
+      const r = await this._ws({ type: `${DOMAIN}/admin/file_plan`, data });
+      if (!r.items.length) { this._toast("There's nothing in that file to import (targets come back only with a backup).", true); return; }
+      this._fi = { data, items: r.items, choices: Object.fromEntries(r.items.map((i) => [`${i.kind}:${i.key}`, i.exists ? "copy" : "add"])) };
+      this._render();
+    } catch (err) { this._toast(err?.message || String(err), true); }
+  }
+
+  _renderFileImport() {
+    const fi = this._fi, KIND = { alerts: "Alerts", styles: "Styles", popups: "Popups", rule_sets: "Rule sets" };
+    const by = {};
+    for (const i of fi.items) (by[i.kind] ||= []).push(i);
+    const n = Object.values(fi.choices).filter((c) => c !== "skip").length;
+    const row = (i) => {
+      const k = `${i.kind}:${i.key}`, c = fi.choices[k];
+      return `<div class="item"><div class="grow"><div class="name">${esc(i.name)}</div>
+        <div class="muted">${i.exists ? `“${esc(i.key)}” is in use here` : "new here"}</div></div>
+        <select data-fic="${esc(k)}" style="width:auto;flex:0 0 200px">${(i.exists ? [["copy", "Add as a copy"], ["replace", "Replace mine"], ["skip", "Skip"]] : [["add", "Add"], ["skip", "Skip"]])
+          .map(([v, l]) => `<option value="${v}" ${c === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>`;
+    };
+    return `
+      <div class="toolbar"><button class="btn" data-act="fi-close">${ICON.back} Back</button><div class="grow"></div>
+        <button class="btn accent" data-act="fi-apply" ${n ? "" : "disabled"}>Import ${n}</button></div>
+      <h3>Import from a file</h3>
+      <div class="muted">From ${esc(fi.data.exported || "a file")}${fi.data.version ? ` (version ${esc(fi.data.version)})` : ""}. Nothing changes until you press Import.
+        A copy gets a new name; alerts follow their rule set's, style's and popup's new names. Imported alerts aren't in any
+        target yet: add them on the Targets tab.</div>
+      ${Object.entries(by).map(([k, l]) => `<h3>${KIND[k] || k} <span class="muted">· ${l.length}</span></h3><div class="list">${l.map(row).join("")}</div>`).join("")}`;
+  }
+
+  async _restoreFile() {
+    try {
+      const data = await this._readFile();
+      if (!data) return;
+      if (data.kind !== "backup") { this._toast("That's an export, not a backup: use Import on its tab.", true); return; }
+      if (!confirm(`Replace your alerts, styles, popups, rule sets, targets and settings with the backup from ${data.exported || "this file"}?\n\nA backup of what you have now is downloaded first.`)) return;
+      this._download(`easy-alerts-backup-before-restore-${this._stamp()}.json`, await this._ws({ type: `${DOMAIN}/admin/backup` }));
+      const r = await this._ws({ type: `${DOMAIN}/admin/restore`, data });
+      await this._reload();
+      this._toast(`Restored: ${r.alerts} alerts, ${r.styles} styles, ${r.popups} popups, ${r.rule_sets} rule sets, ${r.targets} targets.`);
+    } catch (err) { this._toast(err?.message || String(err), true); }
+  }
+
+  async _diagnostics() {
+    try {
+      this._download(`easy-alerts-diagnostics-${this._stamp()}.json`, await this._ws({ type: `${DOMAIN}/admin/diagnostics` }));
+      this._toast("Diagnostics downloaded. It holds your logins' and devices' names: check it before sharing it publicly.");
+    } catch (err) { this._toast(err?.message || String(err), true); }
+  }
+
   /** Alerts as a JSON file (the one open, or all; unsaved changes included), with the styles, rule sets and targets
    *  they use, so they can be shared or looked at. Copied to the clipboard too. */
   _exportAlerts(one) {
@@ -756,6 +852,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         <div class="muted">A target says who sees which alerts: everyone, some logins, some devices, or cards with a card ID.
           A screen gets the alerts of every target it matches (each alert once); a card shows its screen's alerts, or
           <code>target: &lt;card id&gt;</code> for a card of its own.</div>
+        <button class="btn" data-act="io-export" data-v="targets" title="Downloads every target as a file, to look at or keep. Targets aren't imported one by one (their logins and devices are this house's): a backup (Settings) brings them back">Export</button>
         <button class="btn" data-act="imp-scan" title="See what an import would do; nothing changes until you apply it">Import from dashboards</button>
         <button class="btn primary" data-act="tgt-new">${ICON.plus} New target</button>
       </div>
@@ -1020,6 +1117,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
       <div class="row-head">
         <div class="muted">Popups you define here are sent from any automation with <code>popup: &lt;name&gt;</code>.
           Anything else in the action overrides their settings.</div>
+<button class="btn" data-act="io-export" data-v="popups" title="Downloads every popup as a file (to share or keep)">Export</button>
+        <button class="btn" data-act="io-import" title="Adds popups from an export file; you choose what to do with a name already in use">Import</button>
         <button class="btn primary" data-act="new">${ICON.plus} New popup</button>
       </div>
       ${pops.length ? `<div class="list">${pops.map(([name, p]) => `
@@ -1189,7 +1288,7 @@ data:
   }
 
   _renderActivity() {
-    const act = this._state.activity || [], sn = this._state.snoozes || [];
+    const st0 = this._state, act = st0.activity || [], sn = st0.snoozes || [];
     const icon = { show: "▶", close: "■", closed: "✕", snooze: "💤", snoozed: "💤" };
     const line = (a) => {
       if (a.kind === "show") return `Sent <b>${esc(a.popup_id || "")}</b> ${a.title ? `“${esc(a.title)}” ` : ""}to ${a.screens ?? 0} screen(s)${(a.targets || []).length ? ` (${esc(a.targets.map((x) => this._devName(x)).join(", "))})` : ""}${(a.phones || []).length ? `, phones: ${esc(a.phones.join(", "))}` : ""}${a.reason ? `<div class="muted">${esc(a.reason)}</div>` : ""}`;
@@ -1198,6 +1297,7 @@ data:
       if (a.kind === "closed") return `<b>${esc(a.popup_id || "popup")}</b> closed by ${esc(a.how || "")} on ${esc(a.device || "?")} (${esc(a.user || "?")})`;
       if (a.kind === "snooze") return `<b>${esc(a.popup_id || a.key || "")}</b> snoozed ${a.minutes} min on ${esc(a.device || "?")} (${esc(a.user || "?")})`;
       if (a.kind === "snoozed") return `<b>${esc(a.popup_id || "")}</b> not sent: snoozed`;
+      if (a.title) return `${esc(a.kind || "")}: ${esc(a.title)}`;
       return esc(JSON.stringify(a));
     };
     const ak = [...(this._state.acks || [])].sort((x, y) => ({ critical: 4, warning: 3, info: 2, low: 1 }[y.priority] || 2) - ({ critical: 4, warning: 3, info: 2, low: 1 }[x.priority] || 2) || (y.t || 0) - (x.t || 0));
@@ -1213,6 +1313,23 @@ data:
         <div class="muted">${s.kind === "popup" ? "Popup" : "Card alert"} · ${esc(until(s.until))}</div></div>
         <button class="btn small" data-act="unsnooze" data-kind="${s.kind}" data-v="${esc(s.key)}">Unsnooze</button></div>`).join("")}</div>`
         : `<div class="muted">Nothing is snoozed.</div>`}
+      <h3>Notifications Home Assistant saw <button class="btn small" data-act="reload">Refresh</button>${(st0.notify_log || []).length || (st0.banner_log || []).length ? ` <button class="btn small" data-act="logs-clear">Clear logs</button>` : ""} <button class="btn small" data-act="diag" title="Everything below, your setup and what Home Assistant sees now, as one file">Download diagnostics</button></h3>
+      <div class="muted">Every notify call and bell notification (the last 200, since Home Assistant started), which
+        automation sent it, and what became of it: merged, kept as a copy, or a new notification (each new one can be a
+        banner). Several from one run? Turn on “One alert per automation run” in the alert's notification rule set.</div>
+      ${(st0.notify_log || []).length ? `<div class="list">${st0.notify_log.map((n) => `<div class="item"><div class="ico">${n.kind === "persistent" ? "🔔" : "📱"}</div><div class="grow">
+        <div class="name">${esc(n.title ? `${n.title}: ` : "")}${esc(n.message || "")}</div>
+        <div class="muted">${esc([(n.to || []).join(", ") || (n.kind === "persistent" ? "the bell" : ""), (n.sent_by || []).join(", ") || "sender unknown", n.run ? `run …${n.run}` : "", n.tag ? `tag ${n.tag}` : "", n.id || ""].filter(Boolean).join(" · "))}</div>
+        <div class="muted">→ ${esc(n.result || "")}</div></div><div class="muted nowrap">${esc(ago(Math.round(n.t)))}</div></div>`).join("")}</div>`
+        : `<div class="muted">None since Home Assistant started.</div>`}
+      <h3>Banners shown on screens</h3>
+      <div class="muted">Each alert banner a screen showed (the last 300, since Home Assistant started): the screen, the alert, what it
+        matched and why. Two lines for one notification on one screen is a bug: please send the diagnostics.</div>
+      ${(st0.banner_log || []).length ? `<div class="list">${st0.banner_log.map((b) => `<div class="item"><div class="ico">▭</div><div class="grow">
+        <div class="name">${esc(b.alert || "?")}${b.message ? ` <span class="muted">“${esc(b.message)}”</span>` : ""}</div>
+        <div class="muted">${esc([b.device || "unnamed device", b.user, b.entity, b.source === "targets" ? "" : b.source, b.view].filter(Boolean).join(" · "))}</div>
+        ${b.why ? `<div class="muted">→ ${esc(b.why)}</div>` : ""}</div><div class="muted nowrap">${esc(ago(Math.round(b.t)))}</div></div>`).join("")}</div>`
+        : `<div class="muted">None since Home Assistant started.</div>`}
       <h3>History <button class="btn small" data-act="reload">Refresh</button>${act.length ? ` <button class="btn small" data-act="clear-history">Clear</button>` : ""}</h3>
       <div class="muted">Every popup and banner sent, closed and snoozed (the last ${HISTORY_KEPT}), kept across restarts.</div>
       ${act.length ? `<div class="list">${act.map((a) => `<div class="item"><div class="ico">${icon[a.kind] || "•"}</div><div class="grow">${line(a)}</div><div class="muted nowrap">${esc(ago(a.t))}</div></div>`).join("")}</div>`
@@ -1222,6 +1339,14 @@ data:
   _renderSettings() {
     const st = this._state, d = st.settings?.defaults || {};
     return `
+      <h3>Back up &amp; restore</h3>
+      <div class="muted">A backup is everything you set up here (alerts, styles, popups, rule sets, targets and these
+        settings) in one file: keep one before a big change, or to move to a new Home Assistant. Restoring replaces what's
+        here (a backup of it is downloaded first). Devices, history and logs aren't in it.</div>
+      <div class="row-btns"><button class="btn" data-act="backup">Download backup</button>
+        <button class="btn" data-act="restore">Restore from a backup…</button>
+        <button class="btn" data-act="diag" title="Your setup, the screens, what Home Assistant sees now and the logs (Activity tab), to find a problem">Download diagnostics</button></div>
+      <div class="muted">Diagnostics are also under Settings → Devices &amp; services → Easy Alerts &amp; Popups → ⋮ → Download diagnostics.</div>
       <h3>Sidebar</h3>
       <label class="check"><input type="checkbox" data-set="sidebar" ${st.settings?.sidebar ? "checked" : ""}> Show Easy Alerts & Popups in the sidebar</label>
       <div class="muted">Hidden, this page is still at Settings → Devices &amp; services → Easy Alerts & Popups → Configure.</div>
@@ -1409,6 +1534,21 @@ data:
     if (act === "lib-save") { await this._saveLibrary(); return; }
     if (act === "alerts-save") { await this._saveAlerts(); this._render(); return; }
     if (act === "alerts-export") { this._exportAlerts(v === "one"); return; }
+    if (act === "io-export") { this._exportKind(v); return; }
+    if (act === "io-import") { this._importFile(); return; }
+    if (act === "fi-close") { this._fi = null; this._render(); return; }
+    if (act === "fi-apply") {
+      try {
+        const r = await this._ws({ type: `${DOMAIN}/admin/file_import`, data: this._fi.data, choices: this._fi.choices });
+        this._fi = null; this._ae = null; this._le = null; await this._reload();
+        this._toast(`Imported ${Object.entries(r).filter(([, n]) => n).map(([k, n]) => `${n} ${k.replace("_", " ")}`).join(", ") || "nothing"}.`);
+      } catch (err) { this._toast(err?.message || String(err), true); }
+      return;
+    }
+    if (act === "backup") { try { this._download(`easy-alerts-backup-${this._stamp()}.json`, await this._ws({ type: `${DOMAIN}/admin/backup` })); this._toast("Backup downloaded."); } catch (err) { this._toast(err?.message || String(err), true); } return; }
+    if (act === "restore") { this._restoreFile(); return; }
+    if (act === "diag") { this._diagnostics(); return; }
+    if (act === "logs-clear") { try { await this._ws({ type: `${DOMAIN}/admin/logs_clear` }); await this._reload(); } catch (err) { this._toast(err?.message || String(err), true); } return; }
     if (act === "tgt-new") { this._openTarget("", null); return; }
     if (act === "imp-scan") { this._importScan(); return; }
     if (act === "imp-close") { this._imp = null; this._render(); return; }
@@ -1541,6 +1681,7 @@ data:
       else { const l = (tt[k] || []).filter((x) => x !== t.dataset.v); if (t.checked) l.push(t.dataset.v); tt[k] = l; }
       this._te.dirty = true; this._render(); this._targetPreview(); return;
     }
+    if (t.dataset.fic && this._fi) { this._fi.choices[t.dataset.fic] = t.value; this._render(); return; }
     if (t.dataset.devack) {
       const k = t.dataset.devack, val = t.value === "" ? null : (k === "ack_cycle" ? Number(t.value) : t.value);
       try { await this._ws({ type: `${DOMAIN}/admin/device_ack`, device_id: t.dataset.v, [k]: val }); this._toast("Saved for that device."); }
@@ -1698,6 +1839,7 @@ const STYLE = `
   .seg button + button { border-left: 1px solid var(--eap-c-line); }
   .seg button.on { background: var(--ltek-c-accent); color: var(--ltek-c-on-accent); }
   .combo { position: relative; width: 100%; }
+  .row-btns { display: flex; flex-wrap: wrap; gap: var(--ltek-sp-2); margin: var(--ltek-sp-3) 0 var(--ltek-sp-2); }
   .chips { display: flex; flex-wrap: wrap; gap: var(--ltek-sp-2); margin-bottom: var(--ltek-sp-2); }
   .chip { display: inline-flex; align-items: center; gap: var(--ltek-sp-1); background: var(--ltek-c-accent-fade); border-radius: 14px; padding: 2px 4px 2px 10px; font-size: var(--ltek-fs-body); }
   .chip button { background: none; border: 0; cursor: pointer; color: var(--eap-c-label); font-size: 12px; }

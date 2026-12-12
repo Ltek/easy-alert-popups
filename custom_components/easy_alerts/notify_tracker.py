@@ -13,6 +13,7 @@ The integration's own sends (its pushes and announcements) are ignored, so an al
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable
 from datetime import datetime
 import logging
@@ -61,6 +62,8 @@ class NotifyTracker:
         self._seq = 0
         self._own_ids: set[str] = set()  # persistent notifications the integration itself made
         self._unsubs: list[CALLBACK_TYPE] = []
+        # every notify call and bell notification seen, newest first, with what became of it (Activity, diagnostics)
+        self.log: deque = deque(maxlen=200)
 
     # ── Life ──────────────────────────────────────────────────────────────────────────────────────────────
     @callback
@@ -96,6 +99,11 @@ class NotifyTracker:
     def _own_message(self, message: str) -> bool:
         now = time.time()
         return any(m == message and now - t < 15 for m, t in self._own_text)
+
+    def _log(self, ctx: Context | None, **e: Any) -> None:
+        cid, pid = (ctx.id, ctx.parent_id) if ctx else (None, None)
+        self.log.appendleft({"t": round(time.time(), 1), "run": (cid or "")[-8:], "sent_by": self._senders(cid, pid),
+                             **{k: v for k, v in e.items() if v not in (None, "", [])}})
 
     # ── Events ────────────────────────────────────────────────────────────────────────────────────────────
     def _note_context(self, ctx: Context | None, entity_id: str | None) -> None:
@@ -146,6 +154,13 @@ class NotifyTracker:
                         del self._pending_persistent[i]
                         break
             created = n.get("created_at")
+            if prev is None:
+                cid = ctx.id if ctx else None
+                run = next((x for x in self._items if cid and (x["ctx"] == cid or x["parent"] == cid or (ctx.parent_id and x["ctx"] == ctx.parent_id))), None)
+                self._log(ctx, kind="persistent", id=f"notification.persistent_{_slug(nid)}", title=_s(n.get("title")),
+                          message=_s(n.get("message")), result=(
+                              f"new (the bell), though the same run sent notification.{run['id']} to a phone: shown "
+                              "separately unless the rule set has 'One alert per automation run'") if run else "new (the bell)")
             self._persistent[nid] = {"title": _s(n.get("title")), "message": _s(n.get("message")), "ctx": ctx,
                                      "created_at": created.isoformat() if hasattr(created, "isoformat") else (created or _iso(time.time()))}
         self._on_change()
@@ -163,11 +178,17 @@ class NotifyTracker:
         if dom == "persistent_notification" and svc == "create":
             if self._mine(ctx, data.get("message")):
                 self._own_ids.add(_s(data.get("notification_id")) or "msg:" + _s(data.get("message")))
+                self._log(ctx, kind="persistent", title=_s(data.get("title")), message=_s(data.get("message")),
+                          result="ignored: sent by Easy Alerts & Popups itself")
             else:
                 self._pending_persistent.append({"ctx": ctx, "nid": _s(data["notification_id"]) if data.get("notification_id") else None,
                                                  "message": _s(data.get("message")), "at": time.time()})
             return
-        if dom != "notify" or self._mine(ctx, data.get("message")):
+        if dom != "notify":
+            return
+        if self._mine(ctx, data.get("message")):
+            self._log(ctx, kind="notify", to=[f"notify.{svc}"], title=_s(data.get("title")), message=_s(data.get("message")),
+                      result="ignored: sent by Easy Alerts & Popups itself")
             return
         if svc == "persistent_notification":
             self._pending_persistent.append({"ctx": ctx, "nid": None, "message": _s(data.get("message")), "at": time.time()})
@@ -183,6 +204,7 @@ class NotifyTracker:
         now = ev.time_fired.timestamp() if ev.time_fired else time.time()
         tag = _s((data.get("data") or {}).get("tag")) if isinstance(data.get("data"), dict) and (data.get("data") or {}).get("tag") is not None else ""
         if is_companion_command(message):
+            self._log(ctx, kind="notify", to=dest, message=message, tag=tag, result="a phone command, not a notification")
             if message.strip() == "clear_notification" and tag:
                 keep = []
                 for n in self._items:
@@ -197,8 +219,10 @@ class NotifyTracker:
                 self._on_change()
             return
         cid, pid = ctx.id if ctx else None, ctx.parent_id if ctx else None
+        replaced: list[str] = []
         if tag:  # the same tag to the same phone replaces it (as the phone does)
-            self._items = [n for n in self._items if not (n["tag"] == tag and n["ctx"] != cid and any(x in dest for x in n["dest"]))]
+            replaced = [n["id"] for n in self._items if n["tag"] == tag and n["ctx"] != cid and any(x in dest for x in n["dest"])]
+            self._items = [n for n in self._items if n["id"] not in replaced]
 
         def related(n: dict) -> bool:
             return bool(cid) and (n["ctx"] == cid or (pid and (n["ctx"] == pid or n["parent"] == pid)) or (n["parent"] and n["parent"] == cid))
@@ -207,10 +231,12 @@ class NotifyTracker:
             return n["title"] == title and n["message"] == message and n["tag"] == tag and abs(now - n["at"]) < MERGE_WINDOW_S
 
         same = next((n for n in self._items if same_text(n) and related(n)), None)
+        base = {"kind": "notify", "to": dest, "title": title, "message": message, "tag": tag}
         if same:
             for x in dest:
                 if x not in same["dest"]:
                     same["dest"].append(x)
+            self._log(ctx, **base, id=f"notification.{same['id']}", result="merged: the same text in the same run (one alert)")
         else:
             self._seq += 1
             item = {"id": f"{_slug(dest[0].removeprefix('notify.'))}_{self._seq}", "ctx": cid, "parent": pid,
@@ -220,6 +246,14 @@ class NotifyTracker:
                 item["dup_of"] = first["id"]
                 first["dups"].append(item["id"])
             self._items.append(item)
+            run = next((n for n in self._items if n is not item and related(n)), None)
+            why = (f"a copy of notification.{first['id']} (same text from another run, within {MERGE_WINDOW_S} s): rule sets "
+                   "show it once unless 'One alert per notification' is off") if first else (
+                f"new, though the same run sent notification.{run['id']} with other text: shown separately unless the "
+                "rule set has 'One alert per automation run'") if run else "new"
+            if replaced:
+                why += f"; replaced {', '.join('notification.' + r for r in replaced)} (same tag, same phone)"
+            self._log(ctx, **base, id=f"notification.{item['id']}", result=why)
         self._prune()
         self._on_change()
 
@@ -269,6 +303,23 @@ class NotifyTracker:
                                        "context_id": n["ctx"], "created_at": at, "icon": "mdi:message-badge",
                                        "duplicate_of": f"notification.{n['dup_of']}" if n["dup_of"] in ids else None,
                                        "duplicates": [f"notification.{d}" for d in n["dups"] if d in ids]}}
+        # run_earlier: the notifications the same automation / script run sent before this one (One alert per run)
+        runs = []
+        for eid, es in out.items():
+            cid = es["attributes"].get("context_id")
+            par = next((n["parent"] for n in self._items if f"notification.{n['id']}" == eid), None)
+            if par is None and eid.startswith("notification.persistent_"):
+                c = (self._persistent.get(es["attributes"].get("notification_id") or "") or {}).get("ctx")
+                par = c.parent_id if c else None
+            runs.append((es["last_changed"], eid, cid, par))
+        runs.sort()
+        for i, (_t, eid, cid, par) in enumerate(runs):
+            if not cid:
+                continue
+            before = [e2 for (_t2, e2, c2, p2) in runs[:i]
+                      if c2 and (c2 == cid or (par and (c2 == par or p2 == par)) or (p2 and p2 == cid))]
+            if before:
+                out[eid]["attributes"]["run_earlier"] = before
         nm = names or (lambda x: x)
         for es in out.values():
             a = es["attributes"]

@@ -1185,3 +1185,66 @@ async def test_groups_named_after_targets_go(hass: HomeAssistant, hass_storage) 
     assert hub.alerts["a"]["groups"] == ["safety"] and "groups" not in hub.alerts["b"]
     assert hub.targets["wall"]["groups"] == [] and hub.targets["wall"]["alerts"] == ["c", "a", "b"]
     assert hub.targets["phones"]["groups"] == ["safety"] and sorted(hub.target_ids(hub.targets["phones"])) == ["a", "b", "c"]
+
+
+async def test_one_alert_per_run_and_the_notification_log(hass: HomeAssistant) -> None:
+    """2026.12.12.39: an automation run sending different words to two phones and a bell notification is three
+    notifications (each logged, with why); a rule set with one_per_run shows it once."""
+    from homeassistant.core import Context  # noqa: PLC0415
+
+    assert await async_setup_component(hass, "persistent_notification", {})
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "Kitchen", "d", "tab", got.append))
+    for p in ("mobile_app_s23", "mobile_app_pixel"):
+        hass.services.async_register("notify", p, lambda c: None)
+    _alerts(hub, [{"rule_set": "all"}, {"rule_set": "one"}], [
+        {"id": "all", "watch": "notifications", "groups": []},
+        {"id": "one", "watch": "notifications", "groups": [], "one_per_run": True}])
+    ctx = Context()
+    hass.bus.async_fire("automation_triggered", {"entity_id": "automation.leak"}, context=ctx)
+    await hass.services.async_call("notify", "mobile_app_s23", {"title": "Leak", "message": "Kim: water!"}, blocking=True, context=ctx)
+    await hass.services.async_call("notify", "mobile_app_pixel", {"title": "Leak", "message": "Lee: water!"}, blocking=True, context=ctx)
+    await hass.services.async_call("persistent_notification", "create", {"message": "Water!", "notification_id": "lk"}, blocking=True, context=ctx)
+    await _tick(hass)
+    m = [x for x in got if x["type"] == "matches"][-1]["matches"]
+    assert len(m["a0"]) == 3, "without the option: one per notification"
+    assert len(m["a1"]) == 1, "one_per_run: the run's first"
+    log = list(hub.matcher.notify.log)
+    assert [e["kind"] for e in log] == ["persistent", "notify", "notify"] and all(e["sent_by"] == ["automation.leak"] for e in log)
+    assert "One alert per automation run" in log[0]["result"] and "One alert per automation run" in log[1]["result"]
+    assert log[2]["result"] == "new"
+
+
+async def test_backup_import_restore_and_diagnostics(hass: HomeAssistant, hass_ws_client) -> None:
+    """An export or backup file: imported item by item (a used name: copy, replace or skip; copies keep their links),
+    restored as a whole; diagnostics hold the setup and the logs; screens' banners are logged."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    client = await hass_ws_client(hass)
+
+    async def ws(**m):
+        await client.send_json_auto_id(m)
+        return await client.receive_json()
+
+    _alerts(hub, [{"id": "leak", "name": "Leak", "rule_set": "wet", "style": "blue"}], [{"id": "wet", "groups": []}])
+    hub.set_style("blue", {"look": "info"})
+    bk = (await ws(type=f"{DOMAIN}/admin/backup"))["result"]
+    assert bk["kind"] == "backup" and bk["alerts"][0]["id"] == "leak" and "blue" in bk["styles"] and bk["targets"]
+    plan = (await ws(type=f"{DOMAIN}/admin/file_plan", data=bk))["result"]["items"]
+    assert all(p["exists"] for p in plan) and {p["kind"] for p in plan} == {"alerts", "styles", "rule_sets"}
+    r = await ws(type=f"{DOMAIN}/admin/file_import", data=bk,
+                  choices={"alerts:leak": "copy", "rule_sets:wet": "copy", "styles:blue": "skip"})
+    assert r["result"] == {"alerts": 1, "styles": 0, "popups": 0, "rule_sets": 1}
+    copy = next(a for a in hub.alerts.values() if a.get("name") == "Leak (copy)")
+    assert copy["rule_set"] == "wet-copy" and copy["style"] == "blue" and len(hub.alerts) == 2
+    assert not (await ws(type=f"{DOMAIN}/admin/restore", data={"easy_alerts_export": 1, "kind": "export"}))["success"]
+    res = (await ws(type=f"{DOMAIN}/admin/restore", data=bk))["result"]
+    assert res["alerts"] == 1 and list(hub.alerts) == ["leak"] and [r["id"] for r in hub.rule_sets] == ["wet"]
+    assert (await ws(type=f"{DOMAIN}/banner_log", device_id="d1", alert="leak", entity="x.y", why="it started"))["success"]
+    d = (await ws(type=f"{DOMAIN}/admin/diagnostics"))["result"]
+    assert d["setup"]["alerts"][0]["id"] == "leak" and d["banner_log"][0]["alert"] == "leak" and "notification_log" in d
+    from custom_components.easy_alerts.diagnostics import async_get_config_entry_diagnostics  # noqa: PLC0415
+
+    assert (await async_get_config_entry_diagnostics(hass, None))["version"]

@@ -27,6 +27,12 @@ def _old_design(look: Any) -> bool:
     return look in DESIGN_PRIORITY and (look not in THEME_CATEGORY or look in _BOTH_OLD)
 
 
+def _iso_now() -> str:
+    from datetime import datetime  # noqa: PLC0415
+
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
 @dataclass
 class Screen:
     """One open page: its login and device, and how to send to it."""
@@ -108,6 +114,7 @@ class Hub:
     imported: bool = False
     settings: dict[str, Any] = field(default_factory=dict)  # sidebar, defaults {duration, snooze, priority}
     activity: deque = field(default_factory=lambda: deque(maxlen=ACTIVITY_KEPT))  # popup history, newest first (saved)
+    banner_log: deque = field(default_factory=lambda: deque(maxlen=300))  # banners screens showed, newest first (not saved)
     _next: int = 0
     _store: Store | None = None
 
@@ -877,6 +884,142 @@ class Hub:
             users += t.get("users") or []
             devices += t.get("devices") or []
         return list(dict.fromkeys(users)), list(dict.fromkeys(devices)), False
+
+    # ── Export, import, backup and diagnostics (2026.12.12.39) ─────────────────────────────────────────────────
+    BACKUP_SETTINGS = ("history_keep", "history_keep_mode", "notifications_retention", "ack_cycle", "ack_cue", "defaults")
+
+    def backup(self) -> dict[str, Any]:
+        """Everything a user sets up, as one file (Settings → Back up): alerts, styles, popups, rule sets, targets,
+        settings. Not devices, history or logs."""
+        from .const import VERSION  # noqa: PLC0415
+
+        return {"easy_alerts_export": 1, "kind": "backup", "version": VERSION, "exported": _iso_now(),
+                "alerts": [{**a, "id": k} for k, a in self.alerts.items()], "styles": dict(self.styles),
+                "popups": dict(self.named), "rule_sets": list(self.rule_sets), "themes": dict(self.themes),
+                "targets": dict(self.targets),
+                "settings": {k: self.settings[k] for k in self.BACKUP_SETTINGS if k in self.settings}}
+
+    @callback
+    def restore(self, data: dict[str, Any]) -> dict[str, int]:
+        """A backup, in place of what's here (alerts, styles, popups, rule sets, targets, those settings)."""
+        if not isinstance(data, dict) or data.get("easy_alerts_export") != 1:
+            raise ValueError("This isn't an Easy Alerts & Popups file.")
+        self.rule_sets = [r for r in data.get("rule_sets") or [] if isinstance(r, dict) and r.get("id")]
+        self.themes = {str(k): dict(v) for k, v in (data.get("themes") or {}).items() if isinstance(v, dict)}
+        self.styles = {str(k): dict(v) for k, v in (data.get("styles") or {}).items() if isinstance(v, dict)}
+        self.named = {str(k): dict(v) for k, v in (data.get("popups") or {}).items() if isinstance(v, dict)}
+        self.alerts = {}
+        self.set_alerts([a for a in data.get("alerts") or [] if isinstance(a, dict)])
+        self.targets = {str(k): self._clean_target(v) for k, v in (data.get("targets") or {}).items() if isinstance(v, dict)}
+        for k in self.BACKUP_SETTINGS:
+            if k in (data.get("settings") or {}):
+                self.settings[k] = data["settings"][k]
+        self.send({"type": "named", "named": self.named_for_screens()}, [], [])
+        self.log(kind="restore", title=f"restored a backup from {data.get('exported') or 'a file'} (version {data.get('version') or '?'})")
+        self._changed()
+        return {"alerts": len(self.alerts), "styles": len(self.styles), "popups": len(self.named),
+                "rule_sets": len(self.rule_sets), "targets": len(self.targets)}
+
+    def import_plan(self, data: dict[str, Any]) -> list[dict[str, Any]]:
+        """What an export file holds, item by item, and which ones have a name (or id) already in use here."""
+        if not isinstance(data, dict) or data.get("easy_alerts_export") != 1:
+            raise ValueError("This isn't an Easy Alerts & Popups file.")
+        out: list[dict[str, Any]] = []
+        for a in data.get("alerts") or []:
+            if isinstance(a, dict):
+                aid = str(a.get("id") or "")
+                out.append({"kind": "alerts", "key": aid, "name": a.get("name") or a.get("message") or aid,
+                            "exists": aid in self.alerts})
+        for kind, here in (("styles", self.styles), ("popups", self.named)):
+            for k, v in (data.get(kind) or {}).items():
+                if isinstance(v, dict):
+                    out.append({"kind": kind, "key": str(k), "name": str(k), "exists": str(k) in here})
+        ids = {str(r.get("id")) for r in self.rule_sets}
+        for r in data.get("rule_sets") or []:
+            if isinstance(r, dict) and r.get("id"):
+                out.append({"kind": "rule_sets", "key": str(r["id"]), "name": r.get("name") or str(r["id"]), "exists": str(r["id"]) in ids})
+        return out
+
+    @callback
+    def import_items(self, data: dict[str, Any], choices: dict[str, str]) -> dict[str, int]:
+        """Adds what an export file holds. choices: "<kind>:<key>" → add | copy | replace | skip (default: add when
+        the name is free, else skip). A copy gets a new name; alerts follow their rule set's, style's and popup's."""
+        plan = self.import_plan(data)
+        pick = {f"{p['kind']}:{p['key']}": choices.get(f"{p['kind']}:{p['key']}") or ("skip" if p["exists"] else "add") for p in plan}
+        ren: dict[str, dict[str, str]] = {"rule_sets": {}, "styles": {}, "popups": {}}
+        done = {"alerts": 0, "styles": 0, "popups": 0, "rule_sets": 0}
+
+        def free(base: str, taken: Any) -> str:
+            n, name = 2, f"{base}-copy"
+            while name in taken:
+                name, n = f"{base}-copy-{n}", n + 1
+            return name
+
+        rs = list(self.rule_sets)
+        for r in data.get("rule_sets") or []:
+            if not isinstance(r, dict) or not r.get("id"):
+                continue
+            k, how = str(r["id"]), pick.get(f"rule_sets:{r['id']}")
+            if how == "skip":
+                continue
+            ids = {str(x.get("id")) for x in rs}
+            if how == "copy":
+                nk = free(k, ids)
+                ren["rule_sets"][k] = nk
+                rs.append({**r, "id": nk, **({"name": f"{r['name']} (copy)"} if r.get("name") else {})})
+            else:
+                rs = [x for x in rs if str(x.get("id")) != k] + [dict(r)]
+            done["rule_sets"] += 1
+        self.rule_sets = rs
+        for kind, here in (("styles", self.styles), ("popups", self.named)):
+            for k, v in (data.get(kind) or {}).items():
+                how = pick.get(f"{kind}:{k}")
+                if not isinstance(v, dict) or how == "skip":
+                    continue
+                nk = free(str(k), here) if how == "copy" else str(k)
+                if nk != k:
+                    ren[kind][str(k)] = nk
+                here[nk] = dict(v)
+                done[kind] += 1
+        alerts = [{**a, "id": k} for k, a in self.alerts.items()]
+        for a in data.get("alerts") or []:
+            if not isinstance(a, dict):
+                continue
+            k = str(a.get("id") or "")
+            how = pick.get(f"alerts:{k}")
+            if how == "skip":
+                continue
+            a = dict(a)
+            if isinstance(a.get("rule_set"), str) and a["rule_set"] in ren["rule_sets"]:
+                a["rule_set"] = ren["rule_sets"][a["rule_set"]]
+            for f, kind in (("style", "styles"), ("popup", "popups")):
+                if isinstance(a.get(f), str) and a[f] in ren[kind]:
+                    a[f] = ren[kind][a[f]]
+            if how == "replace":
+                alerts = [x for x in alerts if x["id"] != k]
+            elif how == "copy" or k in self.alerts:
+                a.pop("id", None)
+                if a.get("name"):
+                    a["name"] = f"{a['name']} (copy)"
+            alerts.append(a)
+            done["alerts"] += 1
+        self.set_alerts(alerts)  # saves, tells the screens and checks again
+        self.send({"type": "named", "named": self.named_for_screens()}, [], [])
+        self.log(kind="import", title="imported " + ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in done.items() if n))
+        return done
+
+    def diagnostics(self) -> dict[str, Any]:
+        """Everything that helps find a problem: the setup, the screens, what the matcher sees, and the logs."""
+        from .const import VERSION  # noqa: PLC0415
+
+        m = self.matcher
+        return {"version": VERSION, "card_version": self.card_version, "made": _iso_now(), "setup": self.backup(),
+                "devices": self.device_list(), "open_screens": len(self.screens),
+                "matches": dict(m.results) if m else None,
+                "notifications_now": m.notify.entries() if m else None,
+                "notification_log": list(m.notify.log) if m else [], "banner_log": list(self.banner_log),
+                "activity": list(self.activity)[:100], "history": list(self.history)[:50], "latched": list(self.latched),
+                "snoozed": {k: len(v) for k, v in self.sync.items()}}
 
     def _changed(self) -> None:
         self._save(1)
