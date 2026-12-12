@@ -472,7 +472,7 @@ A **target** says who sees which alerts. On the page's **Targets** tab, each tar
   any view, from the moment the screen opens Home Assistant. Off: they only show in cards.
 - **Speakers and phones:** every alert in the target speaks on its speakers and pushes to its phones when it starts
   (media players with a voice, notify services such as Alexa, Companion app phones). A target with none sends nothing
-  extra. To push only some alerts to a phone, make a target with just those alerts and that phone, and no one in Who.
+  extra. To push only some alerts to a phone, make a target with just those alerts and that phone, and no screens in Devices & Logins.
 - **Its cards:** how a card showing it looks (cycling, all clear, history, layout), with a preview.
 
 A screen gets the alerts of **every target it matches, added up**: each alert once, however many targets reach it
