@@ -383,7 +383,7 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 /* Halo (large and soft; lights the banner) */
 @keyframes h-breathe { 0%, 100% { box-shadow: 0 0 70px 16px rgba(var(--c), .28); } 50% { box-shadow: 0 0 120px 34px rgba(var(--c), calc(.3 + .25 * var(--i))); } }
 @keyframes h-ripple { 0% { box-shadow: 0 0 0 0 rgba(var(--c), .5), 0 0 40px 6px rgba(var(--c), .3); } 100% { box-shadow: 0 0 0 calc(46px * var(--i)) rgba(var(--c), 0), 0 0 90px 30px rgba(var(--c), 0); } }
-@keyframes h-police { 0%, 49% { box-shadow: 0 0 120px 40px rgba(255,30,60,.55); } 50%, 100% { box-shadow: 0 0 120px 40px rgba(40,120,255,.55); } }
+@keyframes h-police { 0%, 49% { box-shadow: 0 0 120px 40px rgba(255,30,60,.55); } 50%, 100% { box-shadow: 0 0 160px 60px rgba(60,140,255,.5); } }
 @keyframes h-up { 0% { box-shadow: 0 0 50px 10px rgba(var(--c), .25), 0 -10px 60px -10px rgba(var(--c), .2); } 50% { box-shadow: 0 0 90px 26px rgba(var(--c), .45), 0 -40px 90px -6px rgba(var(--c), calc(.3 + .3 * var(--i))); } 100% { box-shadow: 0 0 50px 10px rgba(var(--c), .25), 0 -10px 60px -10px rgba(var(--c), .2); } }
 @keyframes h-steam { 0% { box-shadow: 0 0 40px 6px rgba(var(--c), .2), 10px -10px 40px -4px rgba(255,255,255,.0); } 50% { box-shadow: 0 0 70px 16px rgba(var(--c), .3), 20px -50px 60px 0 rgba(255,255,255, calc(.25 + .25 * var(--i))); } 100% { box-shadow: 0 0 40px 6px rgba(var(--c), .2), 30px -80px 60px 4px rgba(255,255,255,0); } }
 @keyframes h-stream { 0%, 100% { box-shadow: 30px 0 30px -14px rgba(var(--c), 0), -30px 0 30px -14px rgba(var(--c), 0); } 50% { box-shadow: 46px 0 40px -8px rgba(var(--c), calc(.4 + .3 * var(--i))), -30px 0 36px -10px rgba(var(--c), .35); } }
@@ -405,7 +405,7 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 /* The whole banner */
 /* Police lights: the banner's tint turns red and blue with the light, fading out across the banner from the icon */
 @keyframes c-police { 0%, 49% { background-image: linear-gradient(90deg, rgba(255,30,60, calc(.22 + .12 * var(--i))) 0%, rgba(255,30,60,.08) 55%, rgba(255,30,60,0) 100%); }
-  50%, 100% { background-image: linear-gradient(90deg, rgba(40,120,255, calc(.22 + .12 * var(--i))) 0%, rgba(40,120,255,.08) 55%, rgba(40,120,255,0) 100%); } }
+  50%, 100% { background-image: linear-gradient(90deg, rgba(40,120,255, calc(.34 + .14 * var(--i))) 0%, rgba(40,120,255,.2) 35%, rgba(40,120,255,.09) 70%, rgba(40,120,255,.03) 100%); } }
 @keyframes c-flash { 0%, 100% { background-color: rgba(var(--c), 0); } 50% { background-color: rgba(var(--c), calc(.12 + .14 * var(--i))); } }
 /* Shoot: a band of light that shoots across now and then (a pulse) */
 @keyframes c-shoot { 0% { background-position: -150% 0; } 100% { background-position: 250% 0; } }

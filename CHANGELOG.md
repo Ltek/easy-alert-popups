@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.12.47
+
+- **Alarm design, the blue phase again:** the blue light's glow is wider and its tint now runs across the whole banner, fading out gradually like the red one; in .45 it still faded out within the first third, so it looked cut off.
+
 ## v2026.12.12.46
 
 - **Material Design Icons instead of emoji** for the page's own controls and labels, so they take your theme's colour and look the same on every device: the alert editor's section headings (Triggers, Appearance, Sound…), the card editor's tiles, Global Defaults groups, warnings and notices, the chips on alert rows, the Alert Presets list (each preset shows its modern look's icon), the Targets pickers and chips (logins, devices, collections, phones, speakers), and the Activity tab's lists. Labels and dropdown options no longer start with an emoji.
