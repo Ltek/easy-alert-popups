@@ -466,7 +466,7 @@ use each set.
 
 A **target** says who sees which alerts. On the page's **Targets** tab, each target has:
 
-- **Who:** Everyone, some logins, some devices (named on the Devices tab), and / or **card IDs**.
+- **Devices & Logins:** every screen, or some logins and devices (named on the Devices tab), and / or **card IDs**, each picked from a search box and shown as chips.
 - **Alerts:** whole groups and / or single alerts.
 - **Banners and popups:** whether its alerts also show over the page on those screens (each alert's Show as), on
   any view, from the moment the screen opens Home Assistant. Off: they only show in cards.

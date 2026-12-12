@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.12.36
+
+- **Target editor, reworked:** the name sits at the top on its own. **Who** is now **Devices & Logins**: one search box for logins and devices, and one for card IDs, each showing what's picked as chips (✕ removes one). **Alerts** is one search box for alerts and groups (🏷️) instead of two lists of checkboxes, and the confusing "No groups yet" line is gone. **Phones** and **Speakers** (media players and notify services) are search boxes with chips too. Enter picks the first match.
+
 ## v2026.12.12.35
 
 - **Fixed: banners repeating.** A screen showed an alert's banner again every time the page reloaded, the tablet woke or reconnected, or the alert library changed, while the alert was still on. Now each device shows a banner once each time the alert starts (Home Assistant records when it started), and again only when it clears and starts again. Also fixed: after a failed check, Home Assistant re-sent every alert that was on to the speakers and phones; an old card's saved alerts (from before Targets) showed a second banner next to Home Assistant's for the same entity.

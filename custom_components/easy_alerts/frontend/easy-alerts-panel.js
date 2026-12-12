@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.12.35
+// Version: v2026.12.12.36
 
 const DOMAIN = "easy_alerts";
 const PRIORITIES = ["critical", "warning", "info", "low"];
@@ -94,6 +94,11 @@ class EasyAlertPopupsPanel extends HTMLElement {
       try { slot.replaceChildren(this._shared().bannerElement(JSON.parse(slot.dataset.b || "{}"), this._hass)); } catch (_) {}
     });
     this._root.addEventListener("change", (e) => this._onChange(e));
+    this._root.addEventListener("keydown", (e) => { // Enter in a search box picks the first match
+      if (e.key !== "Enter" || !e.target.classList?.contains("combo-in")) return;
+      const o = this._root.querySelector(`[data-list="${e.target.dataset.q}"] .opt[data-pick]`);
+      if (o) { e.preventDefault(); o.click(); }
+    });
     this._root.addEventListener("focusin", (e) => { const c = e.target.closest(".combo"); if (c) { this._open = c.dataset.field; this._renderCombo(c.dataset.field); } });
     this._root.addEventListener("focusout", (e) => {
       const c = e.target.closest(".combo");
@@ -762,9 +767,6 @@ class EasyAlertPopupsPanel extends HTMLElement {
   _renderTargetEditor() {
     const e = this._te, t = e.t, saved = !e.dirty && e.old_name, st = this._state;
     const box = (kind, v, l, on, extra = "", off = false) => `<label class="check ${off ? "muted" : ""}"><input type="checkbox" data-tw="${kind}" data-v="${esc(v)}" ${on ? "checked" : ""} ${off ? "disabled" : ""}> ${esc(l)}${extra}</label>`;
-    const users = (this._users || []).map((u) => u.value);
-    const devs = (st.devices || []).map((d) => ({ v: d.label || d.id, l: d.label || `${d.name || "Unnamed device"} (${d.user || "?"}, ${d.open ? "open now" : ago(d.last_seen)})`, named: !!d.label }));
-    const named = devs.filter((d) => d.named), unnamed = devs.filter((d) => !d.named);
     const alerts = st.alerts || [];
     const inGroups = new Set(alerts.filter((a) => (a.groups || []).some((g) => (t.groups || []).includes(g))).map((a) => a.id));
     const count = new Set([...inGroups, ...(t.alerts || [])]).size;
@@ -778,35 +780,29 @@ class EasyAlertPopupsPanel extends HTMLElement {
             ${e.old_name ? `<button class="btn" data-act="tgt-dup">Duplicate</button>
               <button class="btn icon-btn del" data-act="tgt-del" title="Delete this target">${ICON.trash}</button>` : ""}
           </div>
+          <div class="frow"><label>Name</label><div class="fctl"><input data-tf="name" value="${esc(e.name)}" placeholder="kitchen-tablet"></div></div>
+          <div class="hint">Automations can send to it too: <code>targets: [${esc(e.name || "kitchen-tablet")}]</code>.</div>
           <section class="grp">
-            <h4>Target</h4>
-            <div class="frow"><label>Name</label><div class="fctl"><input data-tf="name" value="${esc(e.name)}" placeholder="kitchen-tablet"></div></div>
-            <div class="hint">Automations can send to it too: <code>targets: [${esc(e.name || "kitchen-tablet")}]</code>.</div>
-          </section>
-          <section class="grp">
-            <h4>Who</h4>
-            <div class="incl">${box("everyone", "1", "Everyone (every screen)", t.everyone)}</div>
-            <div class="frow"><label>Logins</label><div class="fctl incl">${users.length ? users.map((u) => box("users", u, u, (t.users || []).includes(u))).join("") : `<span class="muted">None found</span>`}</div></div>
-            <div class="frow"><label>Devices</label><div class="fctl incl">${named.length ? named.map((d) => box("devices", d.v, d.l, (t.devices || []).includes(d.v))).join("") : `<span class="muted">No named devices yet (Devices tab)</span>`}
-              ${unnamed.length ? `<details ${unnamed.some((d) => (t.devices || []).includes(d.v)) ? "open" : ""}><summary class="muted">Unnamed devices (${unnamed.length})</summary>
-                ${unnamed.map((d) => box("devices", d.v, d.l, (t.devices || []).includes(d.v))).join("")}</details>` : ""}</div></div>
-            <div class="frow"><label>Card IDs</label><div class="fctl"><input data-tf="cards" value="${esc((t.cards || []).join(", "))}" placeholder="wall-left, hallway"></div></div>
+            <h4>Devices &amp; Logins</h4>
+            <div class="incl">${box("everyone", "1", "Every screen (any login, any device)", t.everyone)}</div>
+            ${t.everyone ? "" : `<div class="frow"><label>Screens</label><div class="fctl">${this._combo("t:who", "Search logins and devices…")}</div></div>
+            <div class="hint">The screens of these logins (any device) and these devices (any login). Name devices on the Devices tab.</div>`}
+            <div class="frow"><label>Card IDs</label><div class="fctl">${this._combo("t:cards", "Type a card ID, e.g. wall-left")}</div></div>
             <div class="hint">A card with <code>target: wall-left</code> shows only the targets that list <code>wall-left</code>, whatever screen it's on.</div>
             <div class="incl" style="margin-top:8px">${box("banners", "1", "Also show them as banners and popups on these screens (each alert's Show as)", t.banners !== false)}</div>
             <div class="hint">Off: they only show in cards. On a view with a card showing them, the card shows them instead (a setting on the card); critical ones still show.</div>
           </section>
           <section class="grp">
             <h4>Alerts <span class="muted">· ${count}</span></h4>
-            <div class="frow"><label>Groups</label><div class="fctl incl">${(st.groups || []).length ? st.groups.map((g) => box("groups", g, g, (t.groups || []).includes(g), ` <span class="muted">· ${alerts.filter((a) => (a.groups || []).includes(g)).length}</span>`)).join("") : `<span class="muted">No groups yet: give alerts groups on the Alerts tab</span>`}</div></div>
-            <div class="frow"><label>Single alerts</label><div class="fctl incl">${alerts.length ? alerts.map((a) => box("alerts", a.id, a.name || a.message || a.id, (t.alerts || []).includes(a.id) || inGroups.has(a.id),
-              inGroups.has(a.id) ? ` <span class="muted">(in a group)</span>` : "", inGroups.has(a.id))).join("") : `<span class="muted">No alerts yet (Alerts tab)</span>`}</div></div>
+            ${this._combo("t:alerts", (st.groups || []).length ? "Search alerts and groups…" : "Search alerts…")}
+            <div class="hint">${(st.groups || []).length ? "A group (🏷️) takes every alert labelled with it, now and later. Give alerts groups on the Alerts tab." : "Tip: give alerts groups on the Alerts tab (safety, doors…), then pick a whole group here."}</div>
           </section>
           <section class="grp">
             <h4>Speakers and phones</h4>
-            <div class="hint">Every alert in this target speaks on its speakers and pushes to its phones when it starts (the
-              words are the alert's, Alerts tab). An alert in several targets goes to each speaker and phone once. Leave
-              empty for none; to push only some alerts, make a target with just those alerts and the phone, and no one in Who.</div>
             ${this._outputsHtml(t)}
+            <div class="hint">Every alert in this target speaks on its speakers and pushes to its phones when it starts (the
+              words are the alert's, Alerts tab). An alert in several targets goes to each once. To push only some alerts,
+              make a target with just those alerts and the phone, and no screens.</div>
           </section>
           <section class="grp">
             <h4>Its cards</h4>
@@ -824,21 +820,71 @@ class EasyAlertPopupsPanel extends HTMLElement {
 
   _outputsHtml(t) {
     const h = this._hass;
-    const notify = Object.keys(h?.services?.notify || {}).sort();
-    const phones = notify.filter((x) => x.startsWith("mobile_app_"));
-    const others = notify.filter((x) => !x.startsWith("mobile_app_") && !["notify", "persistent_notification", "send_message"].includes(x));
-    const players = Object.values(h?.states || {}).filter((x) => x.entity_id.startsWith("media_player.")).map((x) => [x.entity_id, x.attributes.friendly_name || x.entity_id]).sort((a, b) => a[1].localeCompare(b[1]));
     const engines = Object.values(h?.states || {}).filter((x) => x.entity_id.startsWith("tts.")).map((x) => [x.entity_id, x.attributes.friendly_name || x.entity_id]);
     const spk = t.speakers || [];
     const eng = spk.find((x) => x.entity)?.engine || "", ntype = spk.find((x) => x.notify_service)?.notify_type || "";
-    const box = (kind, v, l, on) => `<label class="check"><input type="checkbox" data-to="${kind}" data-v="${esc(v)}" ${on ? "checked" : ""}> ${esc(l)}</label>`;
     return `
-      <div class="frow"><label>Phones</label><div class="fctl incl">${phones.length ? phones.map((x) => box("phones", x, x.replace(/^mobile_app_/, ""), (t.phones || []).includes(x))).join("") : `<span class="muted">No phones (Companion app) found</span>`}</div></div>
-      <div class="frow"><label>Speakers</label><div class="fctl incl">${players.length ? players.map(([v, l]) => box("players", v, l, spk.some((x) => x.entity === v))).join("") : `<span class="muted">No media players</span>`}</div></div>
+      <div class="frow"><label>Phones</label><div class="fctl">${this._combo("t:phones", "Search phones…")}</div></div>
+      <div class="frow"><label>Speakers</label><div class="fctl">${this._combo("t:speakers", "Search media players and notify services…")}</div></div>
       ${spk.some((x) => x.entity) ? `<div class="frow"><label>Voice</label><div class="fctl"><select data-to="engine"><option value="">The first text-to-speech engine</option>${engines.map(([v, l]) => `<option value="${esc(v)}" ${eng === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div></div>` : ""}
-      ${others.length ? `<div class="frow"><label>Notify services</label><div class="fctl incl">${others.map((x) => box("notify", x, `notify.${x}`, spk.some((y) => y.notify_service === x))).join("")}</div></div>
-      <div class="hint">For speakers that take a notify service (Alexa Media Player…).</div>` : ""}
       ${spk.some((x) => x.notify_service) ? `<div class="frow"><label>Announce as</label><div class="fctl"><select data-to="ntype"><option value="">tts</option><option value="announce" ${ntype === "announce" ? "selected" : ""}>announce</option></select></div></div>` : ""}`;
+  }
+
+  /** The target editor's chip pickers (fields "t:…"): what's chosen, as option values. */
+  _tGet(f) {
+    const t = this._te?.t || {};
+    switch (f) {
+      case "t:who": return [...(t.users || []).map((u) => "u:" + u), ...(t.devices || []).map((d) => "d:" + d)];
+      case "t:cards": return t.cards || [];
+      case "t:alerts": return [...(t.groups || []).map((g) => "g:" + g), ...(t.alerts || []).map((a) => "a:" + a)];
+      case "t:phones": return t.phones || [];
+      case "t:speakers": return (t.speakers || []).map((x) => (x.entity ? "e:" + x.entity : "n:" + x.notify_service));
+      default: return [];
+    }
+  }
+  _tSet(f, vals) {
+    const t = this._te.t, of = (p) => vals.filter((v) => v.startsWith(p)).map((v) => v.slice(2));
+    if (f === "t:who") { t.users = of("u:"); t.devices = of("d:"); }
+    else if (f === "t:cards") t.cards = [...new Set(vals.map((x) => x.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-")).filter(Boolean))];
+    else if (f === "t:alerts") { t.groups = of("g:"); t.alerts = of("a:"); }
+    else if (f === "t:phones") t.phones = vals.map((x) => x.replace(/^notify\./, ""));
+    else if (f === "t:speakers") {
+      const old = t.speakers || [], eng = old.find((x) => x.entity)?.engine, nt = old.find((x) => x.notify_service)?.notify_type;
+      t.speakers = vals.map((v) => old.find((x) => (x.entity ? "e:" + x.entity : "n:" + x.notify_service) === v)
+        || (v.startsWith("e:") ? { entity: v.slice(2), ...(eng ? { engine: eng } : {}) } : { notify_service: v.slice(2), ...(nt ? { notify_type: nt } : {}) }));
+    }
+  }
+  _tOptions(f) {
+    const h = this._hass, st = this._state;
+    if (f === "t:who") {
+      const users = (this._users || []).map((u) => ({ value: "u:" + u.value, label: "👤 " + u.label, hint: `login · ${u.hint || ""}` }));
+      const devs = (st.devices || []).map((d) => ({ value: "d:" + (d.label || d.id), label: "📱 " + (d.label || d.name || "Unnamed device"),
+        hint: `device${d.label ? "" : " (unnamed)"} · ${d.user || "?"} · ${d.open ? "open now" : ago(d.last_seen)}` }));
+      return [...users, ...devs.filter((d) => !d.hint.includes("unnamed")), ...devs.filter((d) => d.hint.includes("unnamed"))];
+    }
+    if (f === "t:cards") {
+      const by = {};
+      for (const [n, t] of Object.entries(st.targets || {})) for (const c of t.cards || []) (by[c] ||= []).push(n);
+      return Object.keys(by).sort().map((c) => ({ value: c, label: c, hint: `in ${by[c].join(", ")}` }));
+    }
+    if (f === "t:alerts") {
+      const al = st.alerts || [];
+      const groups = (st.groups || []).map((g) => ({ value: "g:" + g, label: "🏷️ " + g, hint: `group · ${al.filter((a) => (a.groups || []).includes(g)).length} alert(s)` }));
+      const inG = new Set(al.filter((a) => (a.groups || []).some((g) => (this._te?.t?.groups || []).includes(g))).map((a) => a.id));
+      return [...groups, ...al.map((a) => ({ value: "a:" + a.id, label: a.name || a.message || a.id,
+        hint: [a.priority || "info", inG.has(a.id) ? "already in a group you picked" : ""].filter(Boolean).join(" · ") }))];
+    }
+    const notify = Object.keys(h?.services?.notify || {}).sort();
+    if (f === "t:phones") return notify.filter((x) => x.startsWith("mobile_app_")).map((x) => ({ value: x, label: "📱 " + x.replace(/^mobile_app_/, ""), hint: `notify.${x}` }));
+    if (f === "t:speakers") {
+      const players = Object.values(h?.states || {}).filter((x) => x.entity_id.startsWith("media_player."))
+        .map((x) => ({ value: "e:" + x.entity_id, label: "🔊 " + (x.attributes.friendly_name || x.entity_id), hint: x.entity_id }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+      const others = notify.filter((x) => !x.startsWith("mobile_app_") && !["notify", "persistent_notification", "send_message"].includes(x))
+        .map((x) => ({ value: "n:" + x, label: "📣 notify." + x, hint: "a notify service (Alexa Media Player…)" }));
+      return [...players, ...others];
+    }
+    return [];
   }
 
   async _openTarget(name, t) {
@@ -1087,10 +1133,12 @@ data:
   }
 
   _combo(field, ph) {
-    const multi = EasyAlertPopupsPanel.MULTI.has(field);
-    const v = this._edit.popup[field];
+    const tf = field.startsWith("t:");
+    const multi = tf || EasyAlertPopupsPanel.MULTI.has(field);
+    const v = tf ? this._tGet(field) : this._edit.popup[field];
     const chosen = multi ? (v || []) : (v ? [v] : []);
-    const label = (val) => this._options(field).find((o) => o.value === val)?.label || val;
+    const opts = tf ? this._tOptions(field) : this._options(field);
+    const label = (val) => opts.find((o) => o.value === val)?.label || (tf ? String(val).replace(/^[a-z]:/, "") : val);
     return `<div class="combo" data-field="${field}">
       ${multi ? `<div class="chips">${chosen.map((c) => `<span class="chip">${esc(label(c))}<button data-act="unpick" data-field="${field}" data-v="${esc(c)}">✕</button></span>`).join("")}</div>` : ""}
       <input class="combo-in" data-q="${field}" value="${esc(multi ? (this._q[field] || "") : (this._q[field] ?? (v ? label(v) : "")))}" placeholder="${esc(ph)}" autocomplete="off">
@@ -1102,14 +1150,15 @@ data:
     const list = this._root.querySelector(`[data-list="${field}"]`);
     if (!list) return;
     if (this._open !== field) { list.innerHTML = ""; list.classList.remove("open"); return; }
-    const multi = EasyAlertPopupsPanel.MULTI.has(field);
+    const tf = field.startsWith("t:");
+    const multi = tf || EasyAlertPopupsPanel.MULTI.has(field);
     const q = (this._q[field] || "").trim().toLowerCase();
-    const have = new Set(multi ? (this._edit.popup[field] || []) : []);
-    let opts = this._options(field).filter((o) => !have.has(o.value));
+    const have = new Set(tf ? this._tGet(field) : multi ? (this._edit.popup[field] || []) : []);
+    let opts = (tf ? this._tOptions(field) : this._options(field)).filter((o) => !have.has(o.value));
     if (q && !(field === "view" && this._edit.popup.view && q === (this._options(field).find((o) => o.value === this._edit.popup.view)?.label || "").toLowerCase())) {
       opts = opts.filter((o) => `${o.label} ${o.hint || ""} ${o.value}`.toLowerCase().includes(q));
     }
-    const custom = q && !opts.some((o) => o.value.toLowerCase() === q) && ["view", "users", "devices", "phones"].includes(field);
+    const custom = q && !opts.some((o) => o.value.toLowerCase() === q) && ["view", "users", "devices", "phones", "t:cards", "t:phones"].includes(field);
     list.innerHTML = opts.slice(0, 60).map((o) => `<div class="opt" data-pick="${esc(o.value)}" data-field="${field}"><b>${esc(o.label)}</b>${o.hint ? `<small>${esc(o.hint)}</small>` : ""}</div>`).join("")
       + (custom ? `<div class="opt" data-pick="${esc(this._q[field].trim())}" data-field="${field}"><b>Use “${esc(this._q[field].trim())}”</b><small>not in the list</small></div>` : "")
       + (!opts.length && !custom ? `<div class="opt none">${q ? "Nothing matches" : "Nothing to choose"}</div>` : "");
@@ -1298,7 +1347,12 @@ data:
   async _onClick(ev) {
     const pick = ev.target.closest("[data-pick]");
     if (pick) {
-      const f = pick.dataset.field, v = pick.dataset.pick, p = this._edit.popup;
+      const f = pick.dataset.field, v = pick.dataset.pick;
+      if (f.startsWith("t:") && this._te) {
+        this._tSet(f, [...new Set([...this._tGet(f), v])]); this._q[f] = ""; this._te.dirty = true;
+        this._render(); this._targetPreview(); this._root.querySelector(`[data-q="${f}"]`)?.focus(); return;
+      }
+      const p = this._edit.popup;
       if (EasyAlertPopupsPanel.MULTI.has(f)) { p[f] = [...new Set([...(p[f] || []), v])]; this._q[f] = ""; }
       else { p[f] = v; delete this._q[f]; this._open = null; this._noRefocus = true; }
       this._edit.dirty = true;
@@ -1374,6 +1428,9 @@ data:
     if (act === "edit") { this._newEdit(v, this._state.popups[v]); return; }
     if (act === "cancel") { if (this._edit?.dirty && !confirm("Leave without saving?")) return; this._edit = null; this._pv = null; this._render(); return; }
     if (act === "mode") { this._edit.mode = v; this._edit.dirty = true; this._render(); return; }
+    if (act === "unpick" && b.dataset.field.startsWith("t:") && this._te) {
+      const f = b.dataset.field; this._tSet(f, this._tGet(f).filter((x) => x !== v)); this._te.dirty = true; this._render(); this._targetPreview(); return;
+    }
     if (act === "unpick") { const p = this._edit.popup; p[b.dataset.field] = (p[b.dataset.field] || []).filter((x) => x !== v); this._edit.dirty = true; this._render(); return; }
     if (act === "save") { await this._save(); return; }
     if (act === "test-edit" || act === "send-edit") { if ((this._edit.dirty || !this._edit.old_name) && !(await this._save())) return; this._send(this._edit.name, act === "test-edit"); return; }
@@ -1426,7 +1483,6 @@ data:
     if (t.dataset.impname != null && this._imp?.names) { this._imp.names[Number(t.dataset.impname)] = t.value.trim().toLowerCase(); return; }
     if (t.dataset.tf && this._te) {
       if (t.dataset.tf === "name") this._te.name = t.value.trim().toLowerCase();
-      else this._te.t.cards = [...new Set(t.value.split(",").map((x) => x.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-")).filter(Boolean))];
       this._te.dirty = true; this._targetSaveState(); return;
     }
     if (t.dataset.q) { this._q[t.dataset.q] = t.value; this._open = t.dataset.q; this._renderCombo(t.dataset.q); return; }
