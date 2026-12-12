@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.12.98
+// Version: v2026.12.12.99
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.12.98";
+const CARD_VERSION = "2026.12.12.99";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -7015,6 +7015,12 @@ class EasyAlertCardEditor extends LitElement {
   // -------------------------------------------------------------------------
   render() {
     if (!this._config) return html``;
+    // onlySection: one part of the card settings, drawn straight in (the Targets tab has a section for each)
+    if (this.onlySection) {
+      const o = String(this.onlySection);
+      return html`<div class="editor-wrapper embedded eac-only">${o.startsWith("general:") ? this._renderGeneralTab(o.slice(8))
+        : o === "history" ? this._renderHistorySettings() : o === "allclear" ? this._renderAllClearTab() : ""}</div>`;
+    }
     const s = this.libraryMode || this._activeSection;
     if (this.targetMode && ["alerts", "rulesets", "layout", "overlay", "popups"].includes(s)) this._activeSection = null; // not a target's
     return html`
@@ -7181,7 +7187,7 @@ class EasyAlertCardEditor extends LitElement {
   }
 
   _renderSectionHeader(titleKey) {
-    if (this.libraryMode) return html``; // the Easy Alerts & Popups page's Rule Sets / Themes tab: that page only
+    if (this.libraryMode || this.onlySection) return html``; // the Easy Alerts & Popups page's Rule Sets / Themes tab: that page only
     return html`
       <div class="section-header">
         <button class="section-back-btn" @click="${() => this._sectionChanged(null)}">
@@ -7613,7 +7619,7 @@ class EasyAlertCardEditor extends LitElement {
    * default; they are rarely changed). Themes override the Look group per theme,
    * alerts override their own settings.
    */
-  _renderGeneralTab() {
+  _renderGeneralTab(only = "") {
     const cfg = this._config;
     const open = this._gdOpen || (this._gdOpen = new Set());
     const isSet = (k, dflt) => cfg[k] !== undefined && cfg[k] !== dflt;
@@ -7624,15 +7630,15 @@ class EasyAlertCardEditor extends LitElement {
       snooze: !!cfg.snooze_default_duration || !!cfg.swipe_to_snooze,
       voice: cfg.tts_enabled === false || cfg.push_notify_enabled === false,
     };
-    const group = (id, icon, titleKey, content) => html`
+    const group = (id, icon, titleKey, content) => only ? (only === id ? content : "") : html`
       <details class="eac-subpanel eac-gd" ?open="${open.has(id)}"
         @toggle="${(e) => { if (e.target.open) open.add(id); else open.delete(id); }}">
         <summary>${icon} ${this._t(titleKey)}${MOD[id] ? html`<ha-icon class="sec-changed" icon="mdi:pencil" title="${this._t("theme_customized")}"></ha-icon>` : ""}</summary>
         <div class="eac-subpanel-body">${content}</div>
       </details>`;
     return html`
-      ${this._renderSectionHeader("tab_general")}
-      <div class="helper-text">${this._t("global_defaults_help")}</div>
+      ${only ? "" : html`${this._renderSectionHeader("tab_general")}
+      <div class="helper-text">${this._t("global_defaults_help")}</div>`}
       <div class="eac-gd-list">
         ${group("look", "🖼️", "layout_defaults_look", html`
       <div class="form-row">

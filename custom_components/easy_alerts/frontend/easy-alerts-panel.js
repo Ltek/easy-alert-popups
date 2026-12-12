@@ -1,9 +1,12 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.12.36
+// Version: v2026.12.12.37
 
 const DOMAIN = "easy_alerts";
+// A target's card settings, one section each on the Targets tab (the card editor draws each part)
+const CARD_PARTS = [["general:look", "Card look"], ["general:cycling", "Cycling"], ["general:controls", "Card controls"],
+  ["general:snooze", "Snooze"], ["history", "History"], ["allclear", "All clear"]];
 const PRIORITIES = ["critical", "warning", "info", "low"];
 const CUE_OPTS = [["glow_pulse", "Glow and pulse"], ["glow", "Glow"], ["pulse", "Pulse"], ["off", "Off"]];
 const ICON = {
@@ -72,7 +75,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const first = !this._hass;
     this._hass = h;
     if (this._pv) try { this._pv.hass = h; } catch (_) {}
-    for (const x of [this._te?.el, this._te?.pv, this._ae?.el, this._ae?.pv]) try { if (x) x.hass = h; } catch (_) {}
+    for (const x of [...Object.values(this._te?.els || {}), this._te?.pv, this._ae?.el, this._ae?.pv]) try { if (x) x.hass = h; } catch (_) {}
     if (first) this._init();
   }
   get hass() { return this._hass; }
@@ -233,8 +236,9 @@ class EasyAlertPopupsPanel extends HTMLElement {
       try { this._ae?.el?.requestUpdate?.(); } catch (_) {} // the styles may have come after it first drew
     }
     if (this._te && this._tab === "targets") { // the editor and preview elements live on across redraws
-      const ed = this._root.getElementById("te-ed"), pv = this._root.getElementById("te-pv");
-      if (ed) ed.replaceChildren(this._te.el || Object.assign(document.createElement("div"), { className: "muted pad", textContent: this._te.err || "Loading the editor…" }));
+      const pv = this._root.getElementById("te-pv");
+      for (const ed of this._root.querySelectorAll(".te-ed")) // one editor per part of the card settings
+        ed.replaceChildren(this._te.els?.[ed.dataset.part] || Object.assign(document.createElement("div"), { className: "muted pad", textContent: this._te.err || "Loading the editor…" }));
       if (pv && this._te.pv) pv.replaceChildren(this._te.pv);
     }
     if (this._tab === "alerts") this._alertPreview();
@@ -804,11 +808,9 @@ class EasyAlertPopupsPanel extends HTMLElement {
               words are the alert's, Alerts tab). An alert in several targets goes to each once. To push only some alerts,
               make a target with just those alerts and the phone, and no screens.</div>
           </section>
-          <section class="grp">
-            <h4>Its cards</h4>
-            <div class="hint">How a card showing this target looks: the most specific target's (card ID, then device, then login, then everyone) applies.</div>
-            <div id="te-ed"></div>
-          </section>
+          <div class="hint" style="margin-top:14px">The cards showing this target: how they look and behave. When a screen has several
+            targets, the most specific one's apply (card ID, then device, then login, then every screen).</div>
+          ${CARD_PARTS.map(([k, title]) => `<section class="grp"><h4>${title}</h4><div class="te-ed" data-part="${k}"></div></section>`).join("")}
         </div>
         <div class="side">
           <div class="pv-head">Preview</div>
@@ -893,19 +895,23 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const te = this._te = { old_name: t ? name : null, name: name || "", t: tt, config: conf, dirty: !t, el: null, pv: null, err: "" };
     this._render();
     try {
-      const el = await this._cardEditor();
+      const first = await this._cardEditor();
       if (this._te !== te) return;
-      el.hass = this._hass; el.profileMode = true; el.targetMode = true;
-      el.setConfig(conf);
-      el.addEventListener("config-changed", (ev) => {
-        ev.stopPropagation();
-        const c = ev.detail?.config;
-        if (!c || this._te !== te) return;
-        te.config = c; te.dirty = true;
-        try { el.setConfig(c); } catch (_) {}
-        this._targetSaveState(); this._targetPreview();
-      });
-      te.el = el;
+      te.els = {};
+      for (const [k] of CARD_PARTS) {
+        const el = te.els[k] = Object.keys(te.els).length ? document.createElement(first.localName) : first;
+        el.hass = this._hass; el.profileMode = true; el.targetMode = true; el.onlySection = k;
+        el.setConfig(te.config);
+        el.addEventListener("config-changed", (ev) => {
+          ev.stopPropagation();
+          const c = ev.detail?.config;
+          if (!c || this._te !== te) return;
+          te.config = c; te.dirty = true;
+          for (const x of Object.values(te.els)) try { x.setConfig(c); } catch (_) {}
+          this._targetSaveState(); this._targetPreview();
+        });
+      }
+      te.el = first;
       te.pv = document.createElement("easy-alert-card");
       this._targetPreview();
     } catch (err) { te.err = err?.message || String(err); }

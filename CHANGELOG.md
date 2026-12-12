@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.12.37
+
+- **A target's card settings are one level deep:** instead of an "Its cards" section with Global Defaults, History and All Clear tiles that each opened another page (and Global Defaults' own sub-sections inside), the target editor has a section for each: **Card look**, **Cycling**, **Card controls**, **Snooze**, **History** and **All clear**, collapsible like the others.
+
 ## v2026.12.12.36
 
 - **Target editor, reworked:** the name sits at the top on its own. **Who** is now **Devices & Logins**: one search box for logins and devices, and one for card IDs, each showing what's picked as chips (✕ removes one). **Alerts** is one search box for alerts and groups (🏷️) instead of two lists of checkboxes, and the confusing "No groups yet" line is gone. **Phones** and **Speakers** (media players and notify services) are search boxes with chips too. Enter picks the first match.
