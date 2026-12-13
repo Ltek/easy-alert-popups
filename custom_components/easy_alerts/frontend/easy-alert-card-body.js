@@ -2,7 +2,7 @@
  * Easy Alert Card (Ltek): the card itself (the alert list on a dashboard)
  * Loaded by easy-alert-card.js where it's needed; it takes the shared code from there.
  */
-// Version: v2026.12.13.110
+// Version: v2026.12.13.111
 const { _atcPlaySound, _ATC_SRV, _atcServerMatches, LitElement, html, css, CARD_VERSION, THEME_META, _atcPrioWord, _atcCat, TTS_PREFIXES, T, _evalVisibleTo, _evalTimeRange, _atcIsFilterAlert, _ATC_WAKE, _atcWakeReset, _atcWakeNote, _atcAttachRuleSets, _atcFilterEntities, _ATC_NOTIFY, _atcDestinationName, _atcNotificationPlaceholders, _atcIsNotificationSet, _atcUsesNotifications, _atcHassFor, _atcExtraConditionResults, _atcApplyThemeStyles, _atcLayoutFor, _atcAlertLook, _atcMatchedLine, _atcAlertKey, _atcConditionEntities, _atcEntityRulesPass, _atcPrimaryPass, _atcConditionsPass, _atcPossibleEntities, _atcHistoryKey, _atcPruneHistory, _atcShownHistory, _atcConfigSig, _atcPreviewAllowed, _isEditMode, _evalTemplate, _ATC_OVERLAY } = globalThis.__easyAlertCore;
 
 // ---------------------------------------------------------------------------
@@ -6578,6 +6578,8 @@ class EasyAlertCard extends LitElement {
       @keyframes ncPulse { 0%,100%{ opacity:0.45; } 50%{ opacity:1; } }
       .nc-icon {
         font-size: 2.2rem; flex-shrink: 0; position: relative;
+        /* a square box, so it spins around its own centre */
+        display: inline-flex; align-items: center; justify-content: center; width: 1.25em; height: 1.25em; line-height: 1; transform-origin: 50% 50%;
         animation: ncSpin 7s linear infinite;
         filter: drop-shadow(0 0 10px #f9a825);
       }
@@ -6916,6 +6918,8 @@ class EasyAlertCard extends LitElement {
       }
       .it-icon {
         font-size: 2.2rem; flex-shrink: 0; position: relative;
+        /* a square box, so it spins around its own centre */
+        display: inline-flex; align-items: center; justify-content: center; width: 1.25em; height: 1.25em; line-height: 1; transform-origin: 50% 50%;
         filter: drop-shadow(0 0 14px #ff1744);
         animation: itSpin 1.8s linear infinite;
       }
@@ -7251,6 +7255,8 @@ class EasyAlertCard extends LitElement {
       @keyframes upSpinInner { to { transform: rotate(360deg); } }
       .up-icon {
         font-size: 2.2rem; flex-shrink: 0; position: relative;
+        /* a square box, so it spins around its own centre */
+        display: inline-flex; align-items: center; justify-content: center; width: 1.25em; height: 1.25em; line-height: 1; transform-origin: 50% 50%;
         filter: drop-shadow(0 0 8px rgba(0,229,255,0.7));
         animation: upIconSpin 3s linear infinite;
       }

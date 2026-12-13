@@ -71,6 +71,10 @@ R: dict[str, dict[str, tuple]] = {
     "breeze":      {"sh": ("k-rock", 2.2), "h": ("h-stream", 1.6), "g": ("g-pulse", 2.2), "cf": ("c-air", 2, "linear")},
     "heat":        {"sh": ("k-breathe", 1.6), "g": ("g-warm", 1.6), "h": ("h-up", 1.6), "cf": ("c-haze", 4)},
     "radiant":     {"sh": ("k-pulse", 1.8), "g": ("g-warm", 1.8), "h": ("h-breathe", 2.4), "cf": ("c-haze", 5)},
+    "fire-embers": {"sh": ("k-flick", 1.2), "g": ("g-warm", 1.6), "h": ("h-up", 2.4), "ic": ("i-flick", .9), "cf": ("c-blaze", 2.2), "dp": "embers"},
+    "fire-inferno": {"sh": ("k-flick", .8), "g": ("g-warm", 1), "h": ("h-up", 1.4), "ic": ("i-flick", .6), "cf": ("c-inferno", 1.4), "dp": "embers-fast"},
+    "fire-sparks": {"sh": ("k-flick", 1), "g": ("g-warm", 1.2), "h": ("h-breathe", 2), "ic": ("i-flick", .8), "dp": "sparks"},
+    "caution":     {"g": ("g-pulse", 2.4), "h": ("h-breathe", 3), "cf": ("c-scanv", 2.4)},
     "flame":       {"sh": ("k-flick", 1.2), "g": ("g-warm", 1.6), "h": ("h-up", 2.4), "ic": ("i-flick", .9)},
     "lamp":        {"g": ("g-pulse", 3), "h": ("h-breathe", 3), "ic": ("i-glow", 3)},
     "lamp-sweep":  {"g": ("g-pulse", 2.6), "cf": ("c-cone", 2.6), "ic": ("i-glow", 2.6)},
@@ -124,6 +128,13 @@ DROPS = {
     "spray": [(dx, up, 52, i * .14, 1.3) for i, (dx, up) in enumerate([(70, 14), (120, 18), (170, 20), (220, 20), (95, 16), (145, 19), (195, 20), (245, 18), (60, 10), (270, 16)])],
     "fan":   [(dx, up, 56, i * .12, 1.1) for i, (dx, up) in enumerate([(50, 12), (80, 16), (110, 18), (140, 18), (170, 16), (65, 14), (125, 18), (155, 17), (95, 17)])],
     "leak":  [(0, 0, 58, 0, 1.2), (3, 0, 58, .6, 1.2)],
+    # Embers (fire): (where along the banner, how high, drift, delay, seconds); they rise from the bottom and fade
+    "embers": [(x, 60 + (i * 17) % 40, (-1) ** i * (6 + i % 9), round(i * .23, 2), round(2.2 + (i % 4) * .35, 2))
+               for i, x in enumerate([30, 70, 110, 150, 200, 240, 290, 330, 370, 420, 460, 500, 90, 180, 270, 390])],
+    "embers-fast": [(x, 70 + (i * 13) % 30, (-1) ** i * (8 + i % 7), round(i * .12, 2), round(1.3 + (i % 3) * .25, 2))
+                    for i, x in enumerate([20, 50, 85, 120, 160, 195, 230, 270, 310, 345, 380, 420, 455, 490, 140, 300, 440, 65])],
+    # Sparks: shot out from the icon in short arcs
+    "sparks": [(dx, up, 30, round(i * .1, 2), 0.9) for i, (dx, up) in enumerate([(60, 22), (100, 30), (140, 26), (80, 34), (180, 24), (120, 36), (220, 20), (160, 32)])],
     "ink":   [(0, 0, 54, 0, 1.3), (-4, 0, 54, .65, 1.3)],
 }
 
@@ -211,12 +222,15 @@ D = [
     ("Security", "Window", "window-open-variant", "128,216,255", "window", "Bedroom window is open", "Open for 10 min", None),
     ("Security", "Window (tilt)", "window-open", CYAN, "window-tilt", "Bathroom window tilted", "Since 08:15", None),
     ("Security", "Window (slide)", "window-shutter-open", TEAL, "printhead", "Sliding window open", "Kitchen", None),
-    ("Security", "Fire", "fire-alert", RED, "flame", "Fire detected", "Kitchen smoke alarm", None),
+    ("Security", "Fire", "fire-alert", RED, "fire-embers", "Fire detected", "Kitchen smoke alarm", None),
+    ("Security", "Fire (inferno)", "fire", DORANGE, "fire-inferno", "Fire in the garage", "Heat sensor 68 °C", None),
+    ("Security", "Fire (sparks)", "fire-alert", ORANGE, "fire-sparks", "Fire detected", "Workshop", None),
+    ("Security", "Fire (flame)", "fire", RED, "flame", "Fire detected", "Kitchen", None),
     ("Security", "Smoke", "smoke-detector-variant-alert", GREY, "steam", "Smoke detected", "Hallway", None),
     ("Security", "Intruder", "account-alert", RED, "siren-ring", "Intruder detected", "Back garden camera", None),
     ("Alerts", "Emergency", "alarm-light", RED, "siren-ring", "Emergency", "Panic button pressed", None),
     ("Alerts", "Warning", "alert", ORANGE, "buzz", "Something needs attention", "Garage", None),
-    ("Alerts", "Caution", "alert-octagon", YELLOW, "garage", "Caution", "Wet floor", None),
+    ("Alerts", "Caution", "alert-octagon", YELLOW, "caution", "Caution", "Wet floor", None),
     ("Alerts", "Nuclear", "radioactive", AMBER, "siren", "Radiation warning", "Radon above limit", None),
     ("Alerts", "Toxic", "skull-crossbones", LGREEN, "bubbles", "Toxic gas detected", "Garage", None),
     ("Alerts", "Notification", "bell", BLUE, "motion", "New notification", "From your phone", None),
@@ -317,13 +331,13 @@ h2 { font-size: 15px; margin: 26px 0 2px; color: #ffa726; font-weight: 500; }
   clip-path: inset(0 round 14px); background: #1c1f23; color: #e8eaed; box-shadow: 0 8px 26px rgba(0,0,0,.4); cursor: pointer; }
 body.light .bn { background: #fff; color: #1f2328; box-shadow: 0 4px 16px rgba(0,0,0,.1); }
 .cf { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
-.sh { position: absolute; left: -12px; top: -12px; width: 88px; height: 88px; border-radius: 50%; z-index: 1;
+.sh { position: absolute; left: -6px; top: -6px; width: 88px; height: 88px; border-radius: 50%; z-index: 1;
   display: grid; place-items: center; background: rgba(var(--c), .2); transform-origin: 50% 50%; opacity: .85; }
 .sh .g, .sh .h { position: absolute; border-radius: 50%; pointer-events: none; }
 .sh .g { inset: -2px; box-shadow: 0 0 14px rgba(var(--c), .3); }
 .sh .h { inset: -1px; mix-blend-mode: screen; }
 body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
-.ic { position: relative; z-index: 2; font-size: 46px; line-height: 1; color: rgb(var(--c)); margin: 10px 0 0 10px; }
+.ic { position: relative; z-index: 2; font-size: 46px; line-height: 1; color: rgb(var(--c)); margin: 0; width: 46px; height: 46px; display: grid; place-items: center; }
 .tx { flex: 1; min-width: 0; position: relative; z-index: 2; }
 .bd { font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; color: rgb(var(--c)); font-weight: 600; }
 .ms { font-weight: 500; font-size: 15px; margin: 1px 0; }
@@ -381,10 +395,10 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 .run [data-g=g-rainbow].g, .g.rainbow { box-shadow: 0 0 24px 6px rgba(255,0,128,.8); }
 
 /* Halo (large and soft; lights the banner) */
-@keyframes h-breathe { 0%, 100% { box-shadow: 0 0 70px 16px rgba(var(--c), .28); } 50% { box-shadow: 0 0 120px 34px rgba(var(--c), calc(.3 + .25 * var(--i))); } }
-@keyframes h-ripple { 0% { box-shadow: 0 0 0 0 rgba(var(--c), .5), 0 0 40px 6px rgba(var(--c), .3); } 100% { box-shadow: 0 0 0 calc(46px * var(--i)) rgba(var(--c), 0), 0 0 90px 30px rgba(var(--c), 0); } }
-@keyframes h-police { 0%, 49% { box-shadow: 0 0 120px 40px rgba(255,30,60,.55); } 50%, 100% { box-shadow: 0 0 160px 60px rgba(60,140,255,.5); } }
-@keyframes h-up { 0% { box-shadow: 0 0 50px 10px rgba(var(--c), .25), 0 -10px 60px -10px rgba(var(--c), .2); } 50% { box-shadow: 0 0 90px 26px rgba(var(--c), .45), 0 -40px 90px -6px rgba(var(--c), calc(.3 + .3 * var(--i))); } 100% { box-shadow: 0 0 50px 10px rgba(var(--c), .25), 0 -10px 60px -10px rgba(var(--c), .2); } }
+@keyframes h-breathe { 0%, 100% { box-shadow: 0 0 70px 16px rgba(var(--c), .28); } 50% { box-shadow: 0 0 72px 56px rgba(var(--c), calc(.3 + .25 * var(--i))); } }
+@keyframes h-ripple { 0% { box-shadow: 0 0 0 0 rgba(var(--c), .5), 0 0 40px 6px rgba(var(--c), .3); } 100% { box-shadow: 0 0 0 calc(46px * var(--i)) rgba(var(--c), 0), 0 0 72px 38px rgba(var(--c), 0); } }
+@keyframes h-police { 0%, 49% { box-shadow: 0 0 72px 62px rgba(255,30,60,.55); } 50%, 100% { box-shadow: 0 0 72px 100px rgba(60,140,255,.5); } }
+@keyframes h-up { 0% { box-shadow: 0 0 50px 10px rgba(var(--c), .25), 0 -10px 60px -10px rgba(var(--c), .2); } 50% { box-shadow: 0 0 72px 34px rgba(var(--c), .45), 0 -40px 90px -6px rgba(var(--c), calc(.3 + .3 * var(--i))); } 100% { box-shadow: 0 0 50px 10px rgba(var(--c), .25), 0 -10px 60px -10px rgba(var(--c), .2); } }
 @keyframes h-steam { 0% { box-shadow: 0 0 40px 6px rgba(var(--c), .2), 10px -10px 40px -4px rgba(255,255,255,.0); } 50% { box-shadow: 0 0 70px 16px rgba(var(--c), .3), 20px -50px 60px 0 rgba(255,255,255, calc(.25 + .25 * var(--i))); } 100% { box-shadow: 0 0 40px 6px rgba(var(--c), .2), 30px -80px 60px 4px rgba(255,255,255,0); } }
 @keyframes h-stream { 0%, 100% { box-shadow: 30px 0 30px -14px rgba(var(--c), 0), -30px 0 30px -14px rgba(var(--c), 0); } 50% { box-shadow: 46px 0 40px -8px rgba(var(--c), calc(.4 + .3 * var(--i))), -30px 0 36px -10px rgba(var(--c), .35); } }
 @keyframes h-sweep { to { transform: rotate(360deg); } }
@@ -392,8 +406,8 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 @keyframes h-rays { to { transform: rotate(360deg); } }
 .run .h[data-k=h-rays] { background: repeating-conic-gradient(rgba(var(--c), calc(.3 + .35 * var(--i))) 0 7deg, transparent 7deg 26deg);
   -webkit-mask: radial-gradient(circle, transparent 42%, #000 46%, rgba(0,0,0,.6) 60%, transparent 72%); mask: radial-gradient(circle, transparent 42%, #000 46%, rgba(0,0,0,.6) 60%, transparent 72%); }
-@keyframes h-rgb { 0% { box-shadow: 0 0 100px 30px rgba(255,0,128,.5); filter: hue-rotate(0); } 100% { box-shadow: 0 0 100px 30px rgba(255,0,128,.5); filter: hue-rotate(360deg); } }
-@keyframes h-tv { 0%, 100% { box-shadow: 0 0 110px 30px rgba(var(--c), .4); } 33% { box-shadow: 0 0 110px 30px rgba(255,120,0,.38); } 66% { box-shadow: 0 0 110px 30px rgba(0,200,120,.35); } }
+@keyframes h-rgb { 0% { box-shadow: 0 0 72px 43px rgba(255,0,128,.5); filter: hue-rotate(0); } 100% { box-shadow: 0 0 72px 43px rgba(255,0,128,.5); filter: hue-rotate(360deg); } }
+@keyframes h-tv { 0%, 100% { box-shadow: 0 0 72px 47px rgba(var(--c), .4); } 33% { box-shadow: 0 0 72px 47px rgba(255,120,0,.38); } 66% { box-shadow: 0 0 72px 47px rgba(0,200,120,.35); } }
 
 /* Icon */
 @keyframes i-glow { 0%, 100% { filter: drop-shadow(0 0 3px rgba(var(--c), .7)); } 50% { filter: drop-shadow(0 0 calc(10px * var(--i)) rgba(var(--c), 1)) brightness(1.15); } }
@@ -406,6 +420,16 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 /* Police lights: the banner's tint turns red and blue with the light, fading out across the banner from the icon */
 @keyframes c-police { 0%, 49% { background-image: linear-gradient(90deg, rgba(255,30,60, calc(.22 + .12 * var(--i))) 0%, rgba(255,30,60,.08) 55%, rgba(255,30,60,0) 100%); }
   50%, 100% { background-image: linear-gradient(90deg, rgba(40,120,255, calc(.34 + .14 * var(--i))) 0%, rgba(40,120,255,.2) 35%, rgba(40,120,255,.09) 70%, rgba(40,120,255,.03) 100%); } }
+/* Fire: warm light rising from the bottom of the banner, flickering */
+@keyframes c-blaze { 0%, 100% { opacity: .75; background-position: 0 100%; } 30% { opacity: 1; background-position: 0 92%; } 60% { opacity: .85; background-position: 0 97%; } }
+.run .cf[data-k=c-blaze] { background: linear-gradient(0deg, rgba(255,90,0, calc(.28 + .12 * var(--i))) 0%, rgba(255,150,0,.14) 35%, rgba(255,150,0,0) 75%) 0 100% / 100% 130% no-repeat; }
+@keyframes c-inferno { 0%, 100% { opacity: .8; background-position: 0 100%, 0 0; } 25% { opacity: 1; background-position: 0 85%, 40px 0; }
+  50% { opacity: .9; background-position: 0 95%, 80px 0; } 75% { opacity: 1; background-position: 0 88%, 120px 0; } }
+.run .cf[data-k=c-inferno] { background: linear-gradient(0deg, rgba(255,60,0, calc(.38 + .14 * var(--i))) 0%, rgba(255,140,0,.22) 40%, rgba(255,200,0,0) 85%) 0 100% / 100% 140% no-repeat,
+  radial-gradient(60px 40px at 50% 100%, rgba(255,120,0,.25), transparent 70%) 0 0 / 160px 100% repeat-x; }
+/* Caution: a band of light that scans up and down the banner */
+@keyframes c-scanv { 0%, 100% { background-position: 0 -120%; } 50% { background-position: 0 220%; } }
+.run .cf[data-k=c-scanv] { background: linear-gradient(180deg, rgba(var(--c),0) 0%, rgba(var(--c), calc(.18 + .14 * var(--i))) 50%, rgba(var(--c),0) 100%) 0 0 / 100% 55% no-repeat; }
 @keyframes c-flash { 0%, 100% { background-color: rgba(var(--c), 0); } 50% { background-color: rgba(var(--c), calc(.12 + .14 * var(--i))); } }
 /* Shoot: a band of light that shoots across now and then (a pulse) */
 @keyframes c-shoot { 0% { background-position: -150% 0; } 100% { background-position: 250% 0; } }
@@ -499,6 +523,13 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 .dp { position: absolute; left: 40px; top: 22px; width: 5px; height: 7px; z-index: 3; opacity: 0; pointer-events: none;
   border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: rgb(var(--c)); box-shadow: 0 0 4px rgba(var(--c), .8); }
 .dp.fall { left: 30px; top: 50px; width: 5px; height: 8px; }
+/* Embers and sparks: glowing specks */
+.dp.ember { width: 4px; height: 4px; border-radius: 50%; background: radial-gradient(circle, #fff3b0 0 30%, rgb(255,150,30) 60%, rgba(255,80,0,.0) 100%);
+  box-shadow: 0 0 6px 2px rgba(255,110,0,.75); }
+.dp.ember:not(.spark) { left: calc(var(--dx) * 1px); top: auto; bottom: 2px; }
+@keyframes e-rise { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 12% { opacity: 1; }
+  50% { transform: translate(calc(var(--fall) * .5px), calc(var(--up) * -.5px)) scale(1); }
+  100% { transform: translate(calc(var(--fall) * 1px), calc(var(--up) * -1px)) scale(.3); opacity: 0; } }
 @keyframes d-arc { 0% { transform: translate(0, 0) scale(.5); opacity: 0; animation-timing-function: ease-out; } 8% { opacity: 1; }
   45% { transform: translate(calc(var(--dx) * .55px), calc(var(--up) * -1px)) scale(1); animation-timing-function: ease-in; }
   100% { transform: translate(calc(var(--dx) * 1px), calc(var(--fall) * 1px)) scale(.8); opacity: 0; } }
@@ -506,6 +537,7 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
   85% { opacity: 1; } 100% { transform: translate(calc(var(--dx) * 1px), calc(var(--fall) * 1px)) scaleY(1.3); opacity: 0; } }
 .run .dp { animation: d-arc calc(var(--t) / var(--sp)) infinite; animation-delay: var(--dl); }
 .run .dp.fall { animation-name: d-fall; }
+.run .dp.ember:not(.spark) { animation-name: e-rise; animation-timing-function: ease-out; }
 .run .cf[data-k=c-hue] { background: linear-gradient(90deg, rgba(255,0,128,.16), rgba(0,200,255,.12), rgba(120,255,0,.12)); }
 """
 
@@ -585,7 +617,7 @@ def band_of(value: float, bands: list) -> tuple[int, str, str]:
     return len(bands) - 1, bands[-1][1], bands[-1][2]
 
 
-PRIO = {"Window": "warning", "Window (tilt)": "warning", "Window (slide)": "warning", "Fire": "critical", "Smoke": "critical",
+PRIO = {"Window": "warning", "Window (tilt)": "warning", "Window (slide)": "warning", "Fire": "critical", "Fire (inferno)": "critical", "Fire (sparks)": "critical", "Fire (flame)": "critical", "Smoke": "critical",
         "Intruder": "critical", "Emergency": "critical", "Warning": "warning", "Caution": "warning", "Nuclear": "critical",
         "Toxic": "critical", "Battery low": "warning", "Voltage": "warning", "Lightning": "warning", "Storm": "warning",
         "Wind": "warning", "Frost": "info", "Heartbeat": "warning", "Success": "info", "Check": "info", "Celebration": "info",
@@ -660,7 +692,7 @@ def banner(d: tuple) -> str:
     drops = ""
     if "dp" in parts:
         kind = parts["dp"]
-        fall = " fall" if kind in ("leak", "ink") else ""
+        fall = " fall" if kind in ("leak", "ink") else " ember spark" if kind == "sparks" else " ember" if kind.startswith("embers") else ""
         drops = "".join(f'<i class="dp{fall}" style="--dx:{dx};--up:{up};--fall:{f};--dl:{dl}s;--t:{t}s"></i>' for dx, up, f, dl, t in DROPS[kind])
     if parts.get("cf", ("",))[0] == "c-wave":
         style += {"drum": ";--wvt:1.6s", "drum-fast": ";--wvt:.7s", "flood": ";--wvt:4s", "tank": ";--wvt:5s"}.get(r, "")
@@ -703,7 +735,7 @@ Material Design Icons (needs the internet to load). Our own designs, made to loo
 # ── The card's copy: custom_components/easy_alerts/frontend/easy-alert-designs.js ────────────────────────────
 CARD_OUT = Path(__file__).resolve().parents[2] / "custom_components" / "easy_alerts" / "frontend" / "easy-alert-designs.js"
 CLASSES = ["bn", "cf", "sh", "g", "h", "ic", "tx", "bd", "ms", "sc", "x", "val", "band", "prog-t", "prog", "bars", "low",
-           "dp", "fall", "fk", "run"]
+           "dp", "fall", "ember", "spark", "fk", "run"]
 CARD_EXTRA_CSS = r"""
 .ead, .ead * { box-sizing: border-box; }
 .ead { pointer-events: auto; margin: 0 auto; width: 100%; max-width: 520px; text-align: left; cursor: default;
@@ -800,7 +832,7 @@ export function designToast(o) {
   }
   let extra = "";
   if (K.dp) {
-    const fall = K.dp === "leak" || K.dp === "ink" ? " ead-fall" : "";
+    const fall = K.dp === "leak" || K.dp === "ink" ? " ead-fall" : K.dp === "sparks" ? " ead-ember ead-spark" : K.dp.startsWith("embers") ? " ead-ember" : "";
     extra = DROPS[K.dp].map(([dx, up, f, dl, t]) => `<i class="ead-dp${fall}" style="--dx:${dx};--up:${up};--fall:${f};--dl:${dl}s;--t:${t}s"></i>`).join("");
   }
   if (K.cf === "ead-c-frost") {

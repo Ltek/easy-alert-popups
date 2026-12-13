@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.13.51
+
+- **Fixed: glows that ended in a hard edge.** The large soft glows around a design's icon (the alarm's red and blue light, and the halos of most other designs) were wider than browsers draw smoothly, so they stopped in a visible line. They are now drawn within the range that fades out smoothly.
+- **Icons centred in the corner bubble:** every design's icon now sits in the middle of its bubble, so icons that turn (fans and others) turn around their own centre. The classic Info, Update and Notification looks' spinning icons also turn around their centre.
+- **Fire, more designs:** **Fire** now has embers rising across the banner over a flickering glow from below; **Fire (inferno)** is stronger and faster; **Fire (sparks)** throws sparks out from the icon; **Fire (flame)** is the old one.
+- **Caution:** a band of light scans up and down the banner instead of the moving stripes.
+- **Time-left bar:** just the bar, without the bright dot at its end (the glow and pulse stay).
+
 ## v2026.12.13.50
 
 - **The Alerts tab on a phone:** its introduction runs the full width with its buttons on a line under it (before, the text was squeezed into a narrow column one word per line). On a narrow screen each alert row puts its buttons under its name, the add buttons wrap, and settings rows stack their control under their name. Tab names stay on one line (the tab bar scrolls).
