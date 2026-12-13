@@ -1,5 +1,5 @@
 {
- "now_ms": 1797112522292,
+ "now_ms": 1797133955646,
  "tz": "UTC",
  "states": {
   "binary_sensor.front_door": {
@@ -125,8 +125,8 @@
    "attributes": {
     "friendly_name": "Kitchen Light"
    },
-   "last_changed": "2026-12-12T21:54:41.991Z",
-   "last_updated": "2026-12-12T21:54:41.991Z"
+   "last_changed": "2026-12-13T03:51:55.345Z",
+   "last_updated": "2026-12-13T03:51:55.345Z"
   },
   "sensor.no_registry": {
    "entity_id": "sensor.no_registry",
@@ -216,7 +216,7 @@
   },
   "sensor.last_seen": {
    "entity_id": "sensor.last_seen",
-   "state": "2026-12-12T19:55:11.992Z",
+   "state": "2026-12-13T01:52:25.345Z",
    "attributes": {
     "device_class": "timestamp",
     "friendly_name": "Last Seen"
@@ -226,7 +226,7 @@
   },
   "sensor.epoch_seen": {
    "entity_id": "sensor.epoch_seen",
-   "state": "1797112481",
+   "state": "1797133915",
    "attributes": {
     "friendly_name": "Epoch Seen"
    },
@@ -1928,8 +1928,8 @@
      {
       "entity": "binary_sensor.front_door",
       "time_range": {
-       "from": "21:50",
-       "to": "22:00"
+       "from": "03:47",
+       "to": "03:57"
       }
      }
     ]
@@ -1947,8 +1947,8 @@
      {
       "entity": "binary_sensor.front_door",
       "time_range": {
-       "from": "22:55",
-       "to": "23:55"
+       "from": "04:52",
+       "to": "05:52"
       }
      }
     ]
@@ -1964,8 +1964,8 @@
      {
       "entity": "binary_sensor.front_door",
       "time_range": {
-       "from": "21:53",
-       "to": "21:51"
+       "from": "03:50",
+       "to": "03:48"
       }
      }
     ]
@@ -3480,8 +3480,8 @@
          {
           "field": "time",
           "op": "between",
-          "value": "21:45",
-          "value2": "22:05"
+          "value": "03:42",
+          "value2": "04:02"
          },
          {
           "field": "domain",
@@ -3519,8 +3519,8 @@
          {
           "field": "time",
           "op": "between",
-          "value": "22:25",
-          "value2": "22:35"
+          "value": "04:22",
+          "value2": "04:32"
          },
          {
           "field": "domain",
@@ -3595,7 +3595,7 @@
           "field": "weekday",
           "op": "in",
           "values": [
-           "sat"
+           "sun"
           ]
          },
          {

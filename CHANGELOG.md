@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.12.49
+
+- **The Alerts tab on a phone:** its introduction runs the full width with its buttons on a line under it (before, the text was squeezed into a narrow column one word per line). On a narrow screen each alert row puts its buttons under its name, the add buttons wrap, and settings rows stack their control under their name. Tab names stay on one line (the tab bar scrolls).
+
 ## v2026.12.12.48
 
 - **Checkboxes stacked closer:** in settings sections (a target's Its cards, the popup and style editors), checkboxes that stand alone (no description, nothing that opens under them) sit close together with no line between them, as in House Modes. Ones with a description or settings under them keep their line.

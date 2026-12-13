@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.12.108
+// Version: v2026.12.13.109
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.12.108";
+const CARD_VERSION = "2026.12.13.109";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -12824,6 +12824,15 @@ class EasyAlertCardEditor extends LitElement {
       .add-alert-template-wrap .native-select { height: 100%; min-height: 40px; }
       @media (max-width: 480px) {
         .add-alert-row { flex-direction: column; }
+      }
+      /* A phone: an alert row's text takes the whole line, its buttons go under it, the add buttons wrap */
+      @media (max-width: 600px) {
+        .alert-item { flex-wrap: wrap; padding: 10px; }
+        .alert-item > .alert-summary-text { flex: 1 1 100%; min-width: 0; }
+        .alert-item > .alert-actions { flex: 1 1 100%; justify-content: flex-end; gap: 8px !important; }
+        .eac-act ha-icon { --mdc-icon-size: 22px !important; }
+        .alert-mode-btns, .eac-add-row { flex-wrap: wrap; }
+        .eac-row-body, .alert-form { padding-left: 4px; padding-right: 4px; }
       }
       /* First-time onboarding glow — draws attention to the templates dropdown */
       .add-alert-template-wrap.tpl-hint-glow {

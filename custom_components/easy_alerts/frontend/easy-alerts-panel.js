@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.12.48
+// Version: v2026.12.12.49
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -602,13 +602,15 @@ class EasyAlertPopupsPanel extends HTMLElement {
     for (const [n, t] of Object.entries(st.targets || {})) for (const id of t.ids || []) (used[id] ||= []).push(n);
     const unused = (st.alerts || []).filter((a) => !used[a.id]);
     return `
-      <div class="toolbar">
-        <div class="muted grow">Every alert: what to watch, what it says, and how it shows (Show as). <b>Collections</b> (optional) bundle them, so a
+      <div class="atop">
+        <div class="muted aintro">Every alert: what to watch, what it says, and how it shows (Show as). <b>Collections</b> (optional) bundle them, so a
           target can take many at once. Who sees them is set on the <a href="#" data-act="tab" data-v="targets">Targets</a> tab.</div>
+        <div class="abtns">
         <button class="btn" data-act="alerts-export" data-v="one" title="Downloads the alert you have open, with its style, rule set and targets (to share or keep)">Export this alert</button>
         <button class="btn" data-act="alerts-export" data-v="all" title="Downloads every alert, with the styles, rule sets and targets they use">Export all</button>
         <button class="btn" data-act="io-import" title="Adds alerts (and their styles, rule sets, popups) from an export file; you choose what to do with a name already in use">Import</button>
         <button class="btn ${saved ? "saved" : "accent"}" data-act="alerts-save" id="asavebtn" ${ae ? "" : "disabled"}>${saved ? "Saved" : "Save"}</button>
+        </div>
       </div>
       ${(st.groups || []).length ? `<div class="libuse">${st.groups.map((g) => `<span class="chip"><ha-icon class="mi" icon="mdi:folder-outline"></ha-icon>${esc(g)} <span class="muted">· ${(st.alerts || []).filter((a) => (a.groups || []).includes(g)).length}</span></span>`).join("")}</div>` : ""}
       ${unused.length ? `<div class="hint warn">Not in any target yet, so no screen shows them: ${unused.map((a) => esc(a.name || a.id)).join(", ")}.</div>` : ""}
@@ -1850,6 +1852,11 @@ const STYLE = `
   .seg button + button { border-left: 1px solid var(--eap-c-line); }
   .seg button.on { background: var(--ltek-c-accent); color: var(--ltek-c-on-accent); }
   .combo { position: relative; width: 100%; }
+  /* Alerts tab: its introduction above, its buttons on one line (Save on the right) */
+  .atop { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+  .atop .aintro { font-size: 14px; }
+  .abtns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .abtns #asavebtn { margin-left: auto; }
   /* ── v2 (the Targets tab first): Home Assistant's own look. Sections are HA cards, settings are rows with a title,
      a one-line description and the control beside them, normal text size, one level of framing ── */
   .v2 { font-size: 14px; }
@@ -1969,11 +1976,16 @@ const STYLE = `
   @media (max-width: 700px) {
     .top { gap: 4px 8px; padding: 4px 8px 0; grid-template-columns: 1fr; }
     .tabs { justify-self: stretch; width: 100%; overflow-x: auto; }
-    .tab { padding: 8px 10px; }
+    .tab { padding: 8px 10px; white-space: nowrap; flex: none; }
     .row-head { flex-wrap: wrap; }
     .item { flex-wrap: wrap; }
     .item .grow { flex-basis: 100%; }
     .toolbar { top: 92px; }
+    .body { padding: 8px; }
+    .v2 .hc.fold > .row-head, .v2 .hc.fold > .list, .v2 .hc.fold > section.grp { margin-left: 8px; margin-right: 8px; }
+    .v2 .srow { grid-template-columns: 1fr; gap: 6px; }
+    .abtns .btn { padding: 6px 10px; }
+    .editor { gap: 12px; }
     .tbl th:nth-child(2), .tbl td:nth-child(2), .tbl th:nth-child(4), .tbl td:nth-child(4) { display: none; }
   }
   .item.imp > input[type="checkbox"] { width: auto; flex: 0 0 auto; margin: 0; }
