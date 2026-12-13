@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.13.111
+// Version: v2026.12.13.112
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.13.111";
+const CARD_VERSION = "2026.12.13.112";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -1762,7 +1762,8 @@ const ET = {
     alert_disable: "Switch this alert off",
     alert_duplicate: "Duplicate alert",
     alert_edit: "Edit",
-    alert_meta_summary: "summary slide",
+    alert_meta_summary: "Summary slide",
+    alert_chip_off: "Off",
     alert_edit_close: "Close the editor",
     ruleset_duplicate: "Duplicate rule set",
     copy_suffix: "(copy)",
@@ -9127,7 +9128,8 @@ class EasyAlertCardEditor extends LitElement {
         <div class="alert-summary-text">
           ${this.libraryMode === "alerts" ? html`
           <div class="alert-entity-label">${this._libDot(alert)}<span>${alert.name || entityLabel}</span></div>
-          <div class="alert-msg-label">${alert.name ? html`${entityLabel} · ` : ""}${this._libMeta(alert)}</div>` : html`
+          ${alert.name ? html`<div class="alert-msg-label">${entityLabel}</div>` : ""}
+          ${this._libChips(alert)}` : html`
           <div class="alert-entity-label">${this._modeIcon(mode)} ${alert.name || html`${this._t("alert_num")} ${index + 1}: ${entityLabel}`}</div>
           ${alert.name ? html`<div class="alert-msg-label">${entityLabel}</div>` : (msgSnippet ? html`<div class="alert-msg-label">${msgSnippet}</div>` : "")}`}
           ${this.libraryMode === "alerts" ? "" : this._alertChips(alert)}
@@ -10374,6 +10376,23 @@ class EasyAlertCardEditor extends LitElement {
     const v = String(alert.priority || "info").toLowerCase();
     const c = { critical: "var(--error-color, #f44336)", warning: "var(--warning-color, #ff9800)", info: "var(--info-color, #2196f3)", low: "var(--disabled-color, #9e9e9e)" }[v] || "var(--info-color, #2196f3)";
     return html`<span class="eac-pdot" style="background:${c}" title="${this._t(`priority_${v}`)}"></span>`;
+  }
+  _libChips(alert) {
+    const sh = globalThis.__easyAlertShared, pre = sh?.presetStyles?.() || [];
+    const st = alert.style ? sh?.style?.(alert.style) : null;
+    const p = pre.find((x) => x.id === (st?.look || alert.style));
+    const pr = String(alert.priority || "info").toLowerCase();
+    const c = (icon, t, cls = "") => html`<span class="rs-chip rs-chip--static ${cls}">${icon ? html`<ha-icon class="eac-mi" icon="${icon}"></ha-icon>` : ""}${t}</span>`;
+    return html`<div class="rs-chips rs-chips--summary">
+      <span class="rs-chip rs-chip--static">${this._libDot(alert)}${this._t(`priority_${pr}`)}</span>
+      ${c("mdi:palette-outline", alert.style ? (sh?.styles?.().includes(alert.style) ? alert.style : p?.name || alert.style) + (p ? ` · ${p.kind}` : "") : this._t("style_default"))}
+      ${alert.popup ? c("mdi:window-maximize", alert.popup) : alert.overlay === false ? c("mdi:eye-off-outline", this._t("show_as_none"), "rs-chip--off") : ""}
+      ${(alert.groups || []).map((g) => c("mdi:folder-outline", g))}
+      ${alert.group ? c("mdi:view-carousel-outline", this._t("alert_meta_summary")) : ""}
+      ${alert.persistent ? c("mdi:pin-outline", this._t("alert_chip_persistent")) : ""}
+      ${alert.trigger_delay ? c("mdi:timer-sand", `${alert.trigger_delay}s`) : ""}
+      ${alert.enabled === false ? c("mdi:eye-off-outline", this._t("alert_chip_off"), "rs-chip--off") : ""}
+    </div>`;
   }
   _libMeta(alert) {
     const sh = globalThis.__easyAlertShared, pre = sh?.presetStyles?.() || [];
@@ -13878,8 +13897,11 @@ class EasyAlertCardEditor extends LitElement {
       .helper-text { font-size: var(--ltek-fs-small); }
       .native-select-label { font-size: var(--ltek-fs-body); }
       .native-select { font-size: var(--ltek-fs-label); }
-      .alert-entity-label { font-size: var(--ltek-fs-label); }
-      .alert-msg-label { font-size: var(--ltek-fs-small); }
+      .alert-entity-label { font-size: 16px; font-weight: 500; }
+      .alert-msg-label { font-size: 14px; margin-top: 2px; }
+      .rs-chips--summary { margin-top: 6px; }
+      .rs-chip.rs-chip--static { font-size: 13px; padding: 3px 10px; line-height: 1.3; }
+      .rs-chip--static .eac-mi { --mdc-icon-size: 15px; color: var(--primary-color, #03a9f4); }
       .alert-icon-badge { font-size: var(--ltek-icon-lg); }
       .eac-act ha-icon, .btn-icon ha-icon { --mdc-icon-size: var(--ltek-icon-sm); }
       .form-row-inline, .toggle-row { font-size: var(--ltek-fs-label); }

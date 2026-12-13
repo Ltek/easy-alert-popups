@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.13.52
+
+- **List rows read the same on every tab** (Alerts, Rule Sets, Targets, Popups, Styles, as the Alert Presets do): the name, then one line of text saying what it is (what an alert watches, a popup's view, a target's screens), then its properties as chips with an icon (priority with a coloured dot, style, collections, how it shows, phones, speakers, time…). Names are 16 px, the text line 14 px and chips 13 px, larger than before, Alert Presets included.
+- **Styles tab:** My styles and Preset styles each fold closed and open from their title.
+
 ## v2026.12.13.51
 
 - **Fixed: glows that ended in a hard edge.** The large soft glows around a design's icon (the alarm's red and blue light, and the halos of most other designs) were wider than browsers draw smoothly, so they stopped in a visible line. They are now drawn within the range that fades out smoothly.

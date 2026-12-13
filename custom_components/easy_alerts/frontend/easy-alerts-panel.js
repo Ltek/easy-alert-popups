@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.13.51
+// Version: v2026.12.13.52
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -21,6 +21,9 @@ const ICON = {
 const SROW = (title, desc, ctl, wide = false) => `<div class="srow ${wide ? "wide" : ""}"><div class="sinfo"><div class="stitle">${title}</div>${desc ? `<div class="sdesc">${desc}</div>` : ""}</div><div class="sctl">${ctl}</div></div>`;
 /** An on / off switch over a checkbox (its change event is the checkbox's). */
 const SWITCH = (attrs, on, label) => `<label class="tgl" title="${label}"><input type="checkbox" ${attrs} ${on ? "checked" : ""} aria-label="${label}"><span></span></label>`;
+/** A property chip on a list row (as the Alert Presets'): an icon and a short text. tone: "off" (greyed) or a priority. */
+const CHIP = (icon, text, tone = "") => `<span class="pchip ${tone}">${PRIO_DOT[tone] ? `<i class="pdot" style="background:${PRIO_DOT[tone]}"></i>` : icon ? `<ha-icon icon="${icon}"></ha-icon>` : ""}${esc(text)}</span>`;
+const PRIO_DOT = { critical: "var(--error-color, #f44336)", warning: "var(--warning-color, #ff9800)", info: "var(--info-color, #2196f3)", low: "var(--disabled-color, #9e9e9e)" };
 /** An icon button, the same everywhere on the page (as on the Alerts tab: 24 px icons, 12 px apart in .iacts). */
 const IB = (act, v, icon, title, cls = "") => `<button class="ibtn ${cls}" data-act="${act}"${v != null ? ` data-v="${String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))}"` : ""} title="${title}" aria-label="${title}"><ha-icon icon="${icon}"></ha-icon></button>`;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -281,6 +284,15 @@ class EasyAlertPopupsPanel extends HTMLElement {
     }
     const fresh = (this._tab === "popups" && this._edit && !this._edit.old_name) || (this._tab === "banners" && this._be && !this._be.old_name)
       || (this._tab === "targets" && this._te && !this._te.old_name);
+    if (this._tab === "banners" && !this._be) { // My styles / Preset styles: each card folds (open to start with)
+      for (const card of body.querySelectorAll(":scope > .hc.fold")) {
+        const h = card.querySelector(":scope > h2.fold-title");
+        if (!h) continue;
+        const key = `fold:${h.textContent.trim()}`;
+        card.classList.add("cfold"); card.classList.toggle("shut", !!this._shutFolds?.has(key));
+        h.dataset.act = "fold"; h.dataset.v = key;
+      }
+    }
     groups.forEach(([sec, h], i) => {
       const key = `${this._tab}:${h.firstChild?.textContent?.trim() || i}`;
       if (fresh && i === 0 && !this._subSeen?.has(key)) { (this._openSubs ||= new Set()).add(key); (this._subSeen ||= new Set()).add(key); }
@@ -367,7 +379,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       ${lib.length ? `<div class="bgrid">${lib.map(([name, st]) => `
         <div class="bcard">
           ${this._styleSlot(st, st.message || st.name || name)}
-          <div class="bfoot"><div class="grow"><div class="name">${esc(name)}</div><div class="muted">${esc([this._presetName(st.look || "info"), st.design && st.design !== st.look ? this._presetName(st.design) + " banner" : "", st.position, st.acknowledge ? "until acknowledged" : "", (uses[name] || []).length ? `${uses[name].length} alert${uses[name].length === 1 ? "" : "s"}` : "not used"].filter(Boolean).join(" · "))}</div></div>
+          <div class="bfoot"><div class="grow"><div class="name">${esc(name)}</div><div class="pchips">${CHIP("mdi:palette-outline", this._presetName(st.look || "info"))}${st.design && st.design !== st.look ? CHIP("mdi:animation-outline", this._presetName(st.design) + " banner") : ""}${st.position ? CHIP("mdi:arrow-expand-all", st.position) : ""}${st.acknowledge ? CHIP("mdi:check-decagram-outline", "until acknowledged") : ""}${CHIP("mdi:alert-outline", (uses[name] || []).length ? `${uses[name].length} alert${uses[name].length === 1 ? "" : "s"}` : "not used", (uses[name] || []).length ? "" : "off")}</div></div>
             <div class="iacts">${IB("ban-here", name, "mdi:play-outline", "Preview: show it as a banner on this screen")}${IB("ban-edit", name, "mdi:pencil-outline", "Edit")}</div></div>
         </div>`).join("")}</div>`
         : `<div class="empty">No styles of your own yet. Copy a preset below, or <button class="btn primary" data-act="ban-new">${ICON.plus} New style</button></div>`}
@@ -870,7 +882,12 @@ class EasyAlertPopupsPanel extends HTMLElement {
       ${tg.length ? `<div class="list hc">${tg.map(([name, t]) => `
         <div class="item">
           <div class="grow"><div class="name">${esc(name)}</div>
-            <div class="muted">${esc(this._who(t))} · ${(t.ids || []).length} alert${(t.ids || []).length === 1 ? "" : "s"}${(t.groups || []).length ? ` (collections ${esc(t.groups.join(", "))})` : ""}${t.banners === false ? " · only in cards" : " · banners and popups too"}${(t.phones || []).length ? ` · ${t.phones.length} phone${t.phones.length === 1 ? "" : "s"}` : ""}${(t.speakers || []).length ? ` · ${t.speakers.length} speaker${t.speakers.length === 1 ? "" : "s"}` : ""}</div></div>
+            <div class="muted">${esc(this._who(t))}</div>
+            <div class="pchips">${CHIP("mdi:alert-outline", `${(t.ids || []).length} alert${(t.ids || []).length === 1 ? "" : "s"}`)}
+              ${(t.groups || []).map((g) => CHIP("mdi:folder-outline", g)).join("")}
+              ${CHIP(t.banners === false ? "mdi:card-outline" : "mdi:message-alert-outline", t.banners === false ? "only in cards" : "banners and popups")}
+              ${(t.phones || []).length ? CHIP("mdi:cellphone-message", `${t.phones.length} phone${t.phones.length === 1 ? "" : "s"}`) : ""}
+              ${(t.speakers || []).length ? CHIP("mdi:speaker", `${t.speakers.length} speaker${t.speakers.length === 1 ? "" : "s"}`) : ""}</div></div>
           <div class="iacts">${IB("tgt-edit", name, "mdi:pencil-outline", "Edit")}</div>
         </div>`).join("")}</div>`
         : `<div class="empty">No targets yet, so no screen shows any alert. <button class="btn primary" data-act="tgt-new">${ICON.plus} New target</button></div>`}</div>`;
@@ -1136,8 +1153,13 @@ class EasyAlertPopupsPanel extends HTMLElement {
       ${pops.length ? `<div class="list">${pops.map(([name, p]) => `
         <div class="item">
           <div class="grow">
-            <div class="name">${esc(name)} ${p.priority ? `<span class="badge ${esc(p.priority)}">${esc(p.priority)}</span>` : ""}</div>
-            <div class="muted">${esc(what(p))} · to ${esc(who(p))}${(p.phones || []).length ? ` · phones: ${esc(p.phones.join(", "))}` : ""}</div>
+            <div class="name">${esc(name)}</div>
+            <div class="muted">${esc(what(p))}</div>
+            <div class="pchips">${CHIP("", p.priority || this._state.settings?.defaults?.priority || "info", p.priority || "info")}
+              ${CHIP(p.view ? "mdi:view-dashboard-outline" : p.card ? "mdi:card-outline" : "mdi:message-alert-outline", p.view ? "Dashboard view" : p.card ? "Cards" : "Banner")}
+              ${CHIP("mdi:monitor-cellphone", who(p))}
+              ${(p.phones || []).length ? CHIP("mdi:cellphone-message", `${p.phones.length} phone${p.phones.length === 1 ? "" : "s"}`) : ""}
+              ${p.duration != null ? CHIP("mdi:timer-outline", Number(p.duration) ? `${p.duration} s` : "until closed") : ""}</div>
           </div>
           <div class="iacts">${IB("test-here", name, "mdi:play-outline", "Preview: show it on this screen")}${IB("send", name, "mdi:send-outline", "Test send: send it now, to its own targets")}${IB("edit", name, "mdi:pencil-outline", "Edit")}</div>
         </div>`).join("")}</div>`
@@ -1507,6 +1529,7 @@ data:
     if (!b) return;
     const act = b.dataset.act, v = b.dataset.v;
     if (act === "menu") { this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })); return; }
+    if (act === "fold") { const o = (this._shutFolds ||= new Set()); if (o.has(v)) o.delete(v); else o.add(v); b.closest(".hc.fold")?.classList.toggle("shut", o.has(v)); return; }
     if (act === "sub") { // open / close a section (kept across redraws)
       const o = (this._openSubs ||= new Set());
       if (o.has(v)) o.delete(v); else o.add(v);
@@ -1938,6 +1961,23 @@ const STYLE = `
   .mi { --mdc-icon-size: 16px; margin-right: 4px; vertical-align: -3px; color: var(--secondary-text-color); }
   .opt .mi { --mdc-icon-size: 18px; }
   .ico ha-icon { --mdc-icon-size: 20px; color: var(--secondary-text-color); }
+  /* Property chips on list rows (the same look as the Alert Presets' chips) */
+  .pchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .pchip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 14px; font-size: 13px; line-height: 1.3;
+    background: color-mix(in srgb, var(--primary-color, #03a9f4) 16%, transparent); color: var(--primary-text-color); }
+  .pchip ha-icon { --mdc-icon-size: 15px; color: var(--primary-color, #03a9f4); }
+  .pchip.off { background: color-mix(in srgb, var(--secondary-text-color, #888) 14%, transparent); color: var(--secondary-text-color); }
+  .pchip .pdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+  .pchip.critical, .pchip.warning, .pchip.info, .pchip.low { text-transform: capitalize; }
+  .v2 .item .name, .v2 .bfoot .name { font-size: 16px; font-weight: 500; }
+  .v2 .item .grow > .muted { font-size: 14px; margin-top: 2px; }
+  /* A card that folds (Styles: My styles, Preset styles) */
+  .v2 .hc.cfold > h2.fold-title { cursor: pointer; display: flex; align-items: center; gap: 8px; user-select: none; }
+  .v2 .hc.cfold > h2.fold-title::after { content: ""; margin-left: auto; width: 10px; height: 10px; border-right: 2px solid var(--secondary-text-color);
+    border-bottom: 2px solid var(--secondary-text-color); transform: rotate(45deg); transition: transform .2s; margin-right: 6px; }
+  .v2 .hc.cfold.shut > h2.fold-title::after { transform: rotate(-45deg); }
+  .v2 .hc.cfold.shut > :not(h2) { display: none !important; }
+  .v2 .hc.cfold.shut { padding-bottom: 0; }
   .iacts { display: inline-flex; align-items: center; gap: 12px; flex: none; }
   .ibtn { background: none; border: 0; padding: 4px; line-height: 0; border-radius: 6px; cursor: pointer; color: var(--secondary-text-color, #aaa); }
   .ibtn ha-icon { --mdc-icon-size: 24px; }
