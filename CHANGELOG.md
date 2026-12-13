@@ -1,6 +1,6 @@
 # Changelog
 
-## v2026.12.12.49
+## v2026.12.13.50
 
 - **The Alerts tab on a phone:** its introduction runs the full width with its buttons on a line under it (before, the text was squeezed into a narrow column one word per line). On a narrow screen each alert row puts its buttons under its name, the add buttons wrap, and settings rows stack their control under their name. Tab names stay on one line (the tab bar scrolls).
 
