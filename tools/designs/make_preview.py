@@ -104,7 +104,9 @@ R: dict[str, dict[str, tuple]] = {
     "paper":       {"sh": ("k-buzz", .2), "g": ("g-pulse", 1.2), "cf": ("c-paper", 1.2)},
     "ink":         {"g": ("g-strobe", .9), "ic": ("i-blink", .9)},
     "ink-drop":    {"g": ("g-pulse", 1.2), "ic": ("i-glow", 1.2), "dp": "ink"},
-    "pump":        {"sh": ("k-pulse", .9), "g": ("g-ring", .9), "h": ("h-ripple", 1.8)},
+    "pump":        {"sh": ("k-spin", 1.1, "linear"), "g": ("g-ring", .9), "h": ("h-ripple", 1.8)},
+    "water-plant": {"g": ("g-pulse", 2.4), "h": ("h-breathe", 2.4), "dp": "water"},
+    "radiate":     {"sh": ("k-pulse", 1.8), "g": ("g-pulse", 1.8), "ic": ("i-glow", 1.8), "cf": ("c-radiate", 1.8, "ease-out")},
     "spray":       {"sh": ("k-rock", 2.4), "h": ("h-breathe", 2.4), "dp": "spray"},
     "spray-corner": {"sh": ("k-rock", 1.6), "g": ("g-pulse", 1.6), "dp": "fan"},
     "airflow":     {"sh": ("k-breathe", 3), "h": ("h-up", 1.6), "cf": ("c-air", 1.6, "linear")},
@@ -128,6 +130,8 @@ DROPS = {
     "spray": [(dx, up, 52, i * .14, 1.3) for i, (dx, up) in enumerate([(70, 14), (120, 18), (170, 20), (220, 20), (95, 16), (145, 19), (195, 20), (245, 18), (60, 10), (270, 16)])],
     "fan":   [(dx, up, 56, i * .12, 1.1) for i, (dx, up) in enumerate([(50, 12), (80, 16), (110, 18), (140, 18), (170, 16), (65, 14), (125, 18), (155, 17), (95, 17)])],
     "leak":  [(0, 0, 58, 0, 1.2), (3, 0, 58, .6, 1.2)],
+    # Watering: drops fall from above the icon onto it (up = where across, fall = how far down)
+    "water": [(0, 28, 20, 0, 1.1), (0, 38, 22, .37, 1.1), (0, 47, 19, .73, 1.1), (0, 33, 21, .55, 1.1), (0, 43, 20, .18, 1.1)],
     # Embers (fire): (where along the banner, how high, drift, delay, seconds); they rise from the bottom and fade
     "embers": [(x, 60 + (i * 17) % 40, (-1) ** i * (6 + i % 9), round(i * .23, 2), round(2.2 + (i % 4) * .35, 2))
                for i, x in enumerate([30, 70, 110, 150, 200, 240, 290, 330, 370, 420, 460, 500, 90, 180, 270, 390])],
@@ -210,7 +214,7 @@ D = [
     ("Levels", "CO₂", "molecule-co2", None, "level-rise", "Open a window", "Office", ("level", 1640, "ppm", CO2)),
     ("Levels", "VOC", "air-filter", None, "level-haze", "VOCs are high", "Workshop", ("level", 900, "ppb", VOC)),
     ("Levels", "Pressure", "gauge", None, "level", "Pressure falling", "Rain likely", ("level", 986, "mbar", PRES)),
-    ("Levels", "Light (lux)", "brightness-5", None, "level-rays", "It's getting dark", "Living room", ("level", 42, "lx", LUX)),
+    ("Levels", "Light (lux)", "weather-night", None, "level-rays", "It's getting dark", "Living room", ("level", 42, "lx", LUX)),
     ("Levels", "Pollen: grass", "grass", None, "pollen", "Grass pollen high", "Today", ("level", 3, "", POLLEN)),
     ("Levels", "Pollen: trees", "forest", None, "pollen", "Tree pollen moderate", "Today", ("level", 2, "", POLLEN)),
     ("Levels", "Pollen: weeds", "flower-pollen", None, "pollen", "Weed pollen low", "Today", ("level", 1, "", POLLEN)),
@@ -231,7 +235,7 @@ D = [
     ("Alerts", "Emergency", "alarm-light", RED, "siren-ring", "Emergency", "Panic button pressed", None),
     ("Alerts", "Warning", "alert", ORANGE, "buzz", "Something needs attention", "Garage", None),
     ("Alerts", "Caution", "alert-octagon", YELLOW, "caution", "Caution", "Wet floor", None),
-    ("Alerts", "Nuclear", "radioactive", AMBER, "siren", "Radiation warning", "Radon above limit", None),
+    ("Alerts", "Nuclear", "radioactive", AMBER, "radiate", "Radiation warning", "Radon above limit", None),
     ("Alerts", "Toxic", "skull-crossbones", LGREEN, "bubbles", "Toxic gas detected", "Garage", None),
     ("Alerts", "Notification", "bell", BLUE, "motion", "New notification", "From your phone", None),
     ("Alerts", "Tip", "lightbulb-on", YELLOW, "lamp", "Tip of the day", "Close the blinds at noon", None),
@@ -245,7 +249,7 @@ D = [
     ("Power and devices", "Battery", "battery-charging-high", GREEN, "battery", "Battery charging", "Phone · 78 %", None),
     ("Power and devices", "Voltage", "flash-alert", YELLOW, "current", "Voltage spike", "Mains · 252 V", None),
     ("Power and devices", "Satellite", "satellite-uplink", BLUE, "signal", "Satellite link down", "Dish", None),
-    ("Appliances", "Plant", "sprout", GREEN, "drip", "Plant needs water", "Monstera · 18 % moisture", None),
+    ("Appliances", "Plant", "sprout", GREEN, "water-plant", "Plant needs water", "Monstera · 18 % moisture", None),
     ("Weather", "Lightning", "weather-lightning", PURPLE, "buzz", "Lightning nearby", "3 km away", None),
     ("Weather", "Storm", "weather-pouring", BLUE, "drip", "Heavy rain", "Next hour", None),
     ("Weather", "Wind", "weather-windy", LBLUE, "breeze", "Strong wind", "62 km/h gusts", None),
@@ -432,6 +436,10 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 .run .cf[data-k=c-scanv] { background: linear-gradient(180deg, rgba(var(--c),0) 0%, rgba(var(--c), calc(.18 + .14 * var(--i))) 50%, rgba(var(--c),0) 100%) 0 0 / 100% 55% no-repeat; }
 @keyframes c-flash { 0%, 100% { background-color: rgba(var(--c), 0); } 50% { background-color: rgba(var(--c), calc(.12 + .14 * var(--i))); } }
 /* Shoot: a band of light that shoots across now and then (a pulse) */
+/* Radiation: rounded waves leave the bubble and spread out to the right */
+@keyframes c-radiate { 0% { transform: scale(.6); opacity: 0; } 15% { opacity: 1; } 100% { transform: scale(9); opacity: 0; } }
+.run .cf[data-k=c-radiate] { transform-origin: 38px 50%;
+  background: radial-gradient(circle at 38px 50%, transparent 26px, rgba(var(--c), calc(.2 + .2 * var(--i))) 38px, rgba(var(--c), .08) 50px, transparent 62px); }
 @keyframes c-shoot { 0% { background-position: -150% 0; } 100% { background-position: 250% 0; } }
 .run .cf[data-k=c-shoot] { background: linear-gradient(105deg, transparent 35%, rgba(var(--c), calc(.12 + .14 * var(--i))) 50%, transparent 65%) 0 0 / 60% 100% no-repeat; }
 /* Flow: a gradient that keeps flowing, with no start or end. --fd: 1 = left to right (away from the icon, the
@@ -523,6 +531,7 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 .dp { position: absolute; left: 40px; top: 22px; width: 5px; height: 7px; z-index: 3; opacity: 0; pointer-events: none;
   border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: rgb(var(--c)); box-shadow: 0 0 4px rgba(var(--c), .8); }
 .dp.fall { left: 30px; top: 50px; width: 5px; height: 8px; }
+.dp.rain { left: calc(var(--up) * 1px); top: -8px; }
 /* Embers and sparks: glowing specks */
 .dp.ember { width: 4px; height: 4px; border-radius: 50%; background: radial-gradient(circle, #fff3b0 0 30%, rgb(255,150,30) 60%, rgba(255,80,0,.0) 100%);
   box-shadow: 0 0 6px 2px rgba(255,110,0,.75); }
@@ -692,7 +701,7 @@ def banner(d: tuple) -> str:
     drops = ""
     if "dp" in parts:
         kind = parts["dp"]
-        fall = " fall" if kind in ("leak", "ink") else " ember spark" if kind == "sparks" else " ember" if kind.startswith("embers") else ""
+        fall = " fall" if kind in ("leak", "ink") else " fall rain" if kind == "water" else " ember spark" if kind == "sparks" else " ember" if kind.startswith("embers") else ""
         drops = "".join(f'<i class="dp{fall}" style="--dx:{dx};--up:{up};--fall:{f};--dl:{dl}s;--t:{t}s"></i>' for dx, up, f, dl, t in DROPS[kind])
     if parts.get("cf", ("",))[0] == "c-wave":
         style += {"drum": ";--wvt:1.6s", "drum-fast": ";--wvt:.7s", "flood": ";--wvt:4s", "tank": ";--wvt:5s"}.get(r, "")
@@ -735,7 +744,7 @@ Material Design Icons (needs the internet to load). Our own designs, made to loo
 # ── The card's copy: custom_components/easy_alerts/frontend/easy-alert-designs.js ────────────────────────────
 CARD_OUT = Path(__file__).resolve().parents[2] / "custom_components" / "easy_alerts" / "frontend" / "easy-alert-designs.js"
 CLASSES = ["bn", "cf", "sh", "g", "h", "ic", "tx", "bd", "ms", "sc", "x", "val", "band", "prog-t", "prog", "bars", "low",
-           "dp", "fall", "ember", "spark", "fk", "run"]
+           "dp", "fall", "rain", "ember", "spark", "fk", "run"]
 CARD_EXTRA_CSS = r"""
 .ead, .ead * { box-sizing: border-box; }
 .ead { pointer-events: auto; margin: 0 auto; width: 100%; max-width: 520px; text-align: left; cursor: default;
@@ -832,7 +841,7 @@ export function designToast(o) {
   }
   let extra = "";
   if (K.dp) {
-    const fall = K.dp === "leak" || K.dp === "ink" ? " ead-fall" : K.dp === "sparks" ? " ead-ember ead-spark" : K.dp.startsWith("embers") ? " ead-ember" : "";
+    const fall = K.dp === "leak" || K.dp === "ink" ? " ead-fall" : K.dp === "water" ? " ead-fall ead-rain" : K.dp === "sparks" ? " ead-ember ead-spark" : K.dp.startsWith("embers") ? " ead-ember" : "";
     extra = DROPS[K.dp].map(([dx, up, f, dl, t]) => `<i class="ead-dp${fall}" style="--dx:${dx};--up:${up};--fall:${f};--dl:${dl}s;--t:${t}s"></i>`).join("");
   }
   if (K.cf === "ead-c-frost") {

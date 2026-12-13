@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.13.53
+
+- **Designs:** Water pump spins. Plant: the drops fall from above the plant onto it. Light (lux) / "It's getting dark" shows a moon. Nuclear (radiation): rounded waves spread from the icon to the right, instead of the alarm flash.
+
 ## v2026.12.13.52
 
 - **List rows read the same on every tab** (Alerts, Rule Sets, Targets, Popups, Styles, as the Alert Presets do): the name, then one line of text saying what it is (what an alert watches, a popup's view, a target's screens), then its properties as chips with an icon (priority with a coloured dot, style, collections, how it shows, phones, speakers, time…). Names are 16 px, the text line 14 px and chips 13 px, larger than before, Alert Presets included.

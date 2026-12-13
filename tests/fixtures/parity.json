@@ -1,5 +1,5 @@
 {
- "now_ms": 1797172560637,
+ "now_ms": 1797191365340,
  "tz": "UTC",
  "states": {
   "binary_sensor.front_door": {
@@ -125,8 +125,8 @@
    "attributes": {
     "friendly_name": "Kitchen Light"
    },
-   "last_changed": "2026-12-13T14:35:20.336Z",
-   "last_updated": "2026-12-13T14:35:20.336Z"
+   "last_changed": "2026-12-13T19:48:45.039Z",
+   "last_updated": "2026-12-13T19:48:45.039Z"
   },
   "sensor.no_registry": {
    "entity_id": "sensor.no_registry",
@@ -216,7 +216,7 @@
   },
   "sensor.last_seen": {
    "entity_id": "sensor.last_seen",
-   "state": "2026-12-13T12:35:50.336Z",
+   "state": "2026-12-13T17:49:15.039Z",
    "attributes": {
     "device_class": "timestamp",
     "friendly_name": "Last Seen"
@@ -226,7 +226,7 @@
   },
   "sensor.epoch_seen": {
    "entity_id": "sensor.epoch_seen",
-   "state": "1797172520",
+   "state": "1797191325",
    "attributes": {
     "friendly_name": "Epoch Seen"
    },
@@ -1928,8 +1928,8 @@
      {
       "entity": "binary_sensor.front_door",
       "time_range": {
-       "from": "14:30",
-       "to": "14:40"
+       "from": "19:44",
+       "to": "19:54"
       }
      }
     ]
@@ -1947,8 +1947,8 @@
      {
       "entity": "binary_sensor.front_door",
       "time_range": {
-       "from": "15:35",
-       "to": "16:35"
+       "from": "20:49",
+       "to": "21:49"
       }
      }
     ]
@@ -1964,8 +1964,8 @@
      {
       "entity": "binary_sensor.front_door",
       "time_range": {
-       "from": "14:33",
-       "to": "14:31"
+       "from": "19:47",
+       "to": "19:45"
       }
      }
     ]
@@ -3480,8 +3480,8 @@
          {
           "field": "time",
           "op": "between",
-          "value": "14:25",
-          "value2": "14:45"
+          "value": "19:39",
+          "value2": "19:59"
          },
          {
           "field": "domain",
@@ -3519,8 +3519,8 @@
          {
           "field": "time",
           "op": "between",
-          "value": "15:05",
-          "value2": "15:15"
+          "value": "20:19",
+          "value2": "20:29"
          },
          {
           "field": "domain",
