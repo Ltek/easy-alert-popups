@@ -1,5 +1,14 @@
 # Changelog
 
+## v2026.12.13.54
+
+- **New designs, from Anashost's HA-Animated-cards:**
+  - Alarm armed (a radar beam turns inside the shape, sonar rings leave it), Alarm disarmed (a sheen passes down the shape, which floats), Alarm triggered (strobe, shockwave and shaking icon) and Alarm arming (breathing glow). Each fills the banner with its colour from the shape.
+  - Washing machine (drum): the drum turns in the machine's window.
+  - Printer (scan): a laser line sweeps across the banner.
+  - Smart plug (arcs): the shape pulses and sparks turn around it.
+- **Pollen designs:** two soft clouds of the level's colour turn behind the banner, faster as the level rises (Low, Moderate, High).
+
 ## v2026.12.13.53
 
 - **Designs:** Water pump spins. Plant: the drops fall from above the plant onto it. Light (lux) / "It's getting dark" shows a moon. Nuclear (radiation): rounded waves spread from the icon to the right, instead of the alarm flash.

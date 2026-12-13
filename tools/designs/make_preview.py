@@ -105,6 +105,13 @@ R: dict[str, dict[str, tuple]] = {
     "ink":         {"g": ("g-strobe", .9), "ic": ("i-blink", .9)},
     "ink-drop":    {"g": ("g-pulse", 1.2), "ic": ("i-glow", 1.2), "dp": "ink"},
     "pump":        {"sh": ("k-spin", 1.1, "linear"), "g": ("g-ring", .9), "h": ("h-ripple", 1.8)},
+    "wash-drum":   {"sh": ("k-pulse", 1.8), "g": ("g-ultra", 1.8), "h": ("h-drum", .6, "cubic-bezier(.4,0,.2,1)")},
+    "laser":       {"sh": ("k-buzz", .25), "g": ("g-pulse", 1.6), "ic": ("i-glow", 1.6), "cf": ("c-laser", 2.5)},
+    "plug-arcs":   {"sh": ("k-plug", 1.2), "g": ("g-ultra", 1.8), "h": ("h-arcs", 1.2, "linear")},
+    "alarm-armed": {"g": ("g-sonar", 2, "ease-out"), "h": ("h-radar", 2, "linear"), "ic": ("i-breathe", 2), "cf": ("c-fill", 2)},
+    "alarm-disarmed": {"sh": ("k-bob", 3), "h": ("h-sheen", 3), "ic": ("i-breathe", 3), "cf": ("c-fill", 4)},
+    "alarm-triggered": {"g": ("g-sonar", .5, "linear"), "h": ("h-panic", .5, "steps(2)"), "ic": ("i-shake", .1, "linear"), "cf": ("c-fill", .5)},
+    "alarm-pending": {"g": ("g-arming", 1), "ic": ("i-breathe", 2), "cf": ("c-fill", 2)},
     "water-plant": {"g": ("g-pulse", 2.4), "h": ("h-breathe", 2.4), "dp": "water"},
     "radiate":     {"sh": ("k-pulse", 1.8), "g": ("g-pulse", 1.8), "ic": ("i-glow", 1.8), "cf": ("c-radiate", 1.8, "ease-out")},
     "spray":       {"sh": ("k-rock", 2.4), "h": ("h-breathe", 2.4), "dp": "spray"},
@@ -148,6 +155,10 @@ D = [
     ("Security", "Alarm", "alarm-light", PINK, "siren", "Alarm triggered", "Living room motion", None),
     ("Security", "Alarm (round)", "shield-alert", RED, "siren-ring", "Intruder alarm", "Back door opened while armed", None),
     ("Security", "Alarm panel", "shield-home", GREEN, "shield", "Alarm armed: away", "All doors closed", None),
+    ("Security", "Alarm armed", "shield-lock", RED, "alarm-armed", "Alarm armed: away", "All doors closed", None),
+    ("Security", "Alarm disarmed", "shield-off", GREEN, "alarm-disarmed", "Alarm disarmed", "Welcome home", None),
+    ("Security", "Alarm triggered", "shield-alert", DORANGE, "alarm-triggered", "Alarm triggered", "Back door", None),
+    ("Security", "Alarm arming", "shield-sync", ORANGE, "alarm-pending", "Alarm arming", "Leave within 60 s", None),
     ("Security", "Lock", "lock-open-variant", RED, "lock", "Front door unlocked", "By keypad · 2 min ago", None),
     ("Security", "Open door", "door-open", ORANGE, "door", "Patio door is open", "Open for 5 min", None),
     ("Security", "Garage door", "garage-open", ORANGE, "garage", "Garage door is opening", "Left door", None),
@@ -161,6 +172,7 @@ D = [
     ("Security", "Mailbox", "mailbox-up", ORANGE, "mail", "The post has arrived", "Mailbox opened 10:42", None),
     ("Power and devices", "Smart plug", "power-plug", GREEN, "current", "Heater plug is on", "1,240 W", None),
     ("Power and devices", "Smart plug (pulse)", "power-socket-eu", GREEN, "power-pulse", "Coffee machine on", "860 W", None),
+    ("Power and devices", "Smart plug (arcs)", "power-socket-eu", GREEN, "plug-arcs", "Kettle plug is on", "2,100 W", None),
     ("Power and devices", "Plug", "power-socket-eu", LGREEN, "plug-glow", "Charger plugged in", "12 W", None),
     ("Power and devices", "Charger", "ev-station", GREEN, "charge", "Car is charging", "64 % · 7.2 kW", ("fill", 64)),
     ("Power and devices", "Solar panels", "solar-power-variant", AMBER, "solar", "Solar is producing", "4.6 kW", None),
@@ -187,6 +199,7 @@ D = [
     ("Power and devices", "LED clock", "clock-digital", CYAN, "pixels", "Clock shows a message", "Bin day tomorrow", None),
     ("Appliances", "Washing machine", "washing-machine", BLUE, "drum", "Washer running", "Rinse", ("progress", 62, "32 min left")),
     ("Appliances", "Washing machine (bubbles)", "washing-machine", CYAN, "bubbles", "The washer is done", "Cotton 40°", None),
+    ("Appliances", "Washing machine (drum)", "washing-machine", BLUE, "wash-drum", "Washer running", "Cotton 40°", None),
     ("Appliances", "Washing machine (spin)", "washing-machine", BLUE, "drum-fast", "Washer spinning", "1,400 rpm", ("progress", 88, "6 min left")),
     ("Appliances", "Dishwasher", "dishwasher", TEAL, "swash", "Dishwasher running", "Eco", ("progress", 40, "1 h 10 min left")),
     ("Appliances", "Kettle", "kettle-steam", BROWN, "steam", "Kettle boiled", "100 °C", None),
@@ -196,6 +209,7 @@ D = [
     ("Appliances", "3D printer", "printer-3d-nozzle", PURPLE, "printhead", "Print running", "Layer 112 of 300", ("progress", 37, "2 h 4 min left")),
     ("Appliances", "3D printer (layers)", "printer-3d", PURPLE, "layers", "Print finished", "Benchy · 1 h 12 min", None),
     ("Appliances", "Printer", "printer", AMBER, "paper", "Printing", "3 of 12 pages", None),
+    ("Appliances", "Printer (scan)", "printer", BLUE, "laser", "Printing", "Page 2 of 5", None),
     ("Appliances", "Printer ink (colours)", "printer-alert", PINK, "ink", "Ink is low", "Cyan 8 %", ("bars", [8, 54, 71, 33])),
     ("Appliances", "Printer ink (drops)", "water", PURPLE, "ink-drop", "Order ink", "Magenta 5 %", ("bars", [62, 5, 48, 70])),
     ("Appliances", "Printer ink (black)", "printer", "96,108,120", "ink", "Black ink low", "11 %", ("bars", [11])),
@@ -386,6 +400,7 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 @keyframes k-tilt { 0%, 100% { transform: perspective(120px) rotateX(0); } 50% { transform: perspective(120px) rotateX(calc(-30deg * var(--i))); } }
 @keyframes k-walk { 0%, 100% { transform: translate(calc(-3px * var(--i)), 0); } 25% { transform: translate(0, calc(-2px * var(--i))); } 50% { transform: translate(calc(3px * var(--i)), 0); } 75% { transform: translate(0, calc(-2px * var(--i))); } }
 @keyframes k-roam { 0%, 100% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(calc(6px * var(--i)), calc(-3px * var(--i))) rotate(25deg); } 50% { transform: translate(calc(8px * var(--i)), calc(3px * var(--i))) rotate(90deg); } 75% { transform: translate(calc(2px * var(--i)), calc(5px * var(--i))) rotate(160deg); } }
+@keyframes k-plug { 0%, 100% { transform: scale(1); } 25% { transform: scale(calc(1 + .05 * var(--i))) translateY(-1px); } 50% { transform: scale(calc(1 + .08 * var(--i))) translateY(-2px); } 75% { transform: scale(calc(1 + .04 * var(--i))) translateY(-1px); } }
 @keyframes k-wobble { 0%, 100% { transform: rotate(-4deg) translateX(-2px); } 50% { transform: rotate(4deg) translateX(2px); } }
 
 /* Glow (just around the shape) */
@@ -395,6 +410,13 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 @keyframes g-warm { 0%, 100% { box-shadow: 0 0 14px 8px rgba(var(--c), .75), 0 -12px 24px -6px rgba(255,200,0,.4); } 33% { box-shadow: 0 0 22px 10px rgba(var(--c), 1), 0 -18px 30px -8px rgba(255,160,0,.55); } 66% { box-shadow: 0 0 18px 9px rgba(var(--c), .9), 0 -8px 20px -6px rgba(255,220,0,.35); } }
 @keyframes g-strobe { 0%, 100% { box-shadow: 0 0 10px rgba(var(--c), .3); } 10% { box-shadow: 0 0 34px 10px rgba(var(--c), 1); } 20% { box-shadow: 0 0 10px rgba(var(--c), .3); } 30% { box-shadow: 0 0 30px 8px rgba(var(--c), .9); } }
 @keyframes g-tv { 0%, 100% { box-shadow: 0 0 24px 6px rgba(var(--c), .7); } 33% { box-shadow: 0 0 24px 6px rgba(255,120,0,.65); } 66% { box-shadow: 0 0 24px 6px rgba(0,200,120,.6); } }
+@keyframes g-ultra { 0%, 100% { box-shadow: 0 0 10px 3px rgba(var(--c), .6), 0 0 20px 8px rgba(var(--c), .3); } 50% { box-shadow: 0 0 18px 6px rgba(var(--c), calc(.6 + .3 * var(--i))), 0 0 32px 12px rgba(var(--c), .4); } }
+/* Sonar: a ring leaves the shape and fades (alarm armed; fast for triggered) */
+@keyframes g-sonar { 0% { transform: scale(1); opacity: .8; border-width: 2px; } 100% { transform: scale(2.5); opacity: 0; border-width: 0; } }
+.run .g[data-k=g-sonar] { border: 2px solid rgba(var(--c), .6); box-shadow: none; }
+.run[data-r=alarm-triggered] .g[data-k=g-sonar] { animation-name: g-shock; }
+@keyframes g-shock { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes g-arming { 0%, 100% { box-shadow: 0 0 10px rgba(var(--c), .5); } 50% { box-shadow: 0 0 30px rgba(var(--c), 1); } }
 @keyframes g-rainbow { to { filter: hue-rotate(360deg); } }
 .run [data-g=g-rainbow].g, .g.rainbow { box-shadow: 0 0 24px 6px rgba(255,0,128,.8); }
 
@@ -407,6 +429,26 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 @keyframes h-stream { 0%, 100% { box-shadow: 30px 0 30px -14px rgba(var(--c), 0), -30px 0 30px -14px rgba(var(--c), 0); } 50% { box-shadow: 46px 0 40px -8px rgba(var(--c), calc(.4 + .3 * var(--i))), -30px 0 36px -10px rgba(var(--c), .35); } }
 @keyframes h-sweep { to { transform: rotate(360deg); } }
 .run .h[data-k=h-sweep] { background: conic-gradient(from 0deg, rgba(var(--c), calc(.35 + .4 * var(--i))), transparent 28%); mix-blend-mode: normal; }
+/* Washing drum: wet clothes turning in the machine's window, behind the icon */
+@keyframes h-drum { to { transform: rotate(360deg); } }
+.run .h[data-k=h-drum] { inset: auto; left: calc(50% - 10px); top: calc(50% - 7px); width: 20px; height: 20px; mix-blend-mode: normal; filter: blur(.8px); opacity: .75;
+  background: conic-gradient(from 0deg, transparent 0deg, rgb(var(--c)) 40deg, transparent 100deg, rgb(var(--c)) 160deg, rgb(var(--c)) 200deg, transparent 280deg, rgb(var(--c)) 320deg); }
+/* Smart plug arcs: small sparks around the shape, flickering as they turn */
+@keyframes h-arcs { 0% { transform: rotate(0); box-shadow: -22px -12px 0 -9px rgba(var(--c), 0), 24px 8px 0 -9px rgba(var(--c), 0); }
+  25% { box-shadow: -22px -12px 0 -9px rgba(var(--c), 1), 24px 8px 0 -9px rgba(var(--c), .75); }
+  50% { box-shadow: -16px 6px 0 -9px rgba(var(--c), .6), 20px -16px 0 -9px rgba(var(--c), 1); }
+  75% { box-shadow: -24px 8px 0 -9px rgba(var(--c), .85), 18px 0 0 -9px rgba(var(--c), .5); }
+  100% { transform: rotate(360deg); box-shadow: -22px -12px 0 -9px rgba(var(--c), 0), 24px 8px 0 -9px rgba(var(--c), 0); } }
+.run .h[data-k=h-arcs] { mix-blend-mode: normal; }
+/* Alarm armed: a radar beam turns inside the shape */
+@keyframes h-radar { to { transform: rotate(360deg); } }
+.run .h[data-k=h-radar] { inset: 0; mix-blend-mode: normal; background: conic-gradient(from 0deg, transparent 0%, rgba(var(--c), .9) 20%, transparent 40%); }
+/* Alarm disarmed: a light sheen passes down the shape */
+@keyframes h-sheen { 0% { background-position: 0 150%; opacity: 0; } 20%, 80% { opacity: 1; } 100% { background-position: 0 -50%; opacity: 0; } }
+.run .h[data-k=h-sheen] { inset: 0; mix-blend-mode: normal; background: linear-gradient(to bottom, transparent, rgba(255,255,255,.4), transparent) 0 0 / 100% 200% no-repeat; }
+/* Alarm triggered: the shape strobes */
+@keyframes h-panic { 0% { background-color: rgba(var(--c), .2); box-shadow: 0 0 10px rgba(var(--c), 1); } 100% { background-color: rgba(var(--c), .6); box-shadow: 0 0 50px rgba(var(--c), 1); } }
+.run .h[data-k=h-panic] { inset: 0; mix-blend-mode: normal; }
 @keyframes h-rays { to { transform: rotate(360deg); } }
 .run .h[data-k=h-rays] { background: repeating-conic-gradient(rgba(var(--c), calc(.3 + .35 * var(--i))) 0 7deg, transparent 7deg 26deg);
   -webkit-mask: radial-gradient(circle, transparent 42%, #000 46%, rgba(0,0,0,.6) 60%, transparent 72%); mask: radial-gradient(circle, transparent 42%, #000 46%, rgba(0,0,0,.6) 60%, transparent 72%); }
@@ -418,6 +460,8 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 @keyframes i-flick { 0%, 100% { filter: brightness(1.1) hue-rotate(0); } 20% { filter: brightness(1.45) hue-rotate(-12deg); } 40% { filter: brightness(.9) hue-rotate(8deg); } 60% { filter: brightness(1.5) hue-rotate(-18deg); } 80% { filter: brightness(1.2) hue-rotate(6deg); } }
 @keyframes i-hue { to { filter: hue-rotate(360deg) drop-shadow(0 0 6px currentColor); } }
 @keyframes i-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes i-breathe { 0%, 100% { transform: scale(1); opacity: .85; } 50% { transform: scale(calc(1 + .15 * var(--i))); opacity: 1; } }
+@keyframes i-shake { 0%, 100% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(-3px, 3px) rotate(-5deg); } 50% { transform: translate(3px, -3px) rotate(5deg); } 75% { transform: translate(-3px, -3px) rotate(-5deg); } }
 @keyframes i-buzz { 0%, 100% { transform: translate(0); } 50% { transform: translate(1px, -1px); } }
 
 /* The whole banner */
@@ -436,6 +480,18 @@ body.light .sh .h { mix-blend-mode: multiply; opacity: .55; }
 .run .cf[data-k=c-scanv] { background: linear-gradient(180deg, rgba(var(--c),0) 0%, rgba(var(--c), calc(.18 + .14 * var(--i))) 50%, rgba(var(--c),0) 100%) 0 0 / 100% 55% no-repeat; }
 @keyframes c-flash { 0%, 100% { background-color: rgba(var(--c), 0); } 50% { background-color: rgba(var(--c), calc(.12 + .14 * var(--i))); } }
 /* Shoot: a band of light that shoots across now and then (a pulse) */
+/* Printer scan: a laser line sweeps across the banner */
+@keyframes c-laser { 0% { background-position: -60% 0; opacity: 0; } 10%, 90% { opacity: 1; } 100% { background-position: 160% 0; opacity: 0; } }
+.run .cf[data-k=c-laser] { filter: blur(1.5px);
+  background: linear-gradient(100deg, transparent 20%, rgba(var(--c), .35) 44%, rgba(var(--c), .95) 49%, rgba(255,255,255,.8) 50%, rgba(var(--c), .95) 51%, rgba(var(--c), .35) 56%, transparent 80%) 0 0 / 30% 100% no-repeat; }
+/* Alarm: the banner fills with the alarm's colour from the shape, and ebbs */
+@keyframes c-fill { 0%, 100% { opacity: .1; transform: scale(.8); } 50% { opacity: .6; transform: scale(1.5); } }
+.run .cf[data-k=c-fill] { transform-origin: 38px 50%; mix-blend-mode: screen; background: radial-gradient(circle at 38px 50%, rgba(var(--c), .4) 0%, transparent 70%); }
+/* Pollen aura: two soft clouds of the level's colour turn slowly behind the banner; faster when the level is higher */
+@keyframes c-aura { to { transform: rotate(360deg); } }
+.run .cf[data-k=c-pollen]::before { content: ""; position: absolute; left: -50%; top: -250%; width: 200%; height: 600%; z-index: -1; pointer-events: none; opacity: .8;
+  background: radial-gradient(circle 150px at 50% 50%, rgba(var(--c), .55), transparent), radial-gradient(circle 130px at 72% 62%, rgba(var(--c), .4), transparent);
+  filter: blur(40px); animation: c-aura calc(4s / var(--i) / var(--i)) linear infinite; }
 /* Radiation: rounded waves leave the bubble and spread out to the right */
 @keyframes c-radiate { 0% { transform: scale(.6); opacity: 0; } 15% { opacity: 1; } 100% { transform: scale(9); opacity: 0; } }
 .run .cf[data-k=c-radiate] { transform-origin: 38px 50%;
@@ -630,7 +686,7 @@ PRIO = {"Window": "warning", "Window (tilt)": "warning", "Window (slide)": "warn
         "Intruder": "critical", "Emergency": "critical", "Warning": "warning", "Caution": "warning", "Nuclear": "critical",
         "Toxic": "critical", "Battery low": "warning", "Voltage": "warning", "Lightning": "warning", "Storm": "warning",
         "Wind": "warning", "Frost": "info", "Heartbeat": "warning", "Success": "info", "Check": "info", "Celebration": "info",
-        "Countdown": "info", "Hourglass": "info", "Timer (pulse)": "warning", "Timer (ring)": "info", "Plant": "info", "Door": "warning", "Radar": "warning", "Leak": "critical", "Flood": "critical", "Water": "critical", "Volt": "warning", "Battery (3D)": "warning", "Temperature": "warning", "Glass": "info", "Void": "critical"}
+        "Countdown": "info", "Hourglass": "info", "Timer (pulse)": "warning", "Timer (ring)": "info", "Plant": "info", "Alarm armed": "warning", "Alarm disarmed": "info", "Alarm triggered": "critical", "Alarm arming": "warning", "Door": "warning", "Radar": "warning", "Leak": "critical", "Flood": "critical", "Water": "critical", "Volt": "warning", "Battery (3D)": "warning", "Temperature": "warning", "Glass": "info", "Void": "critical"}
 
 
 def prio_for(fam: str, r: str, extra, name: str = "") -> str:
