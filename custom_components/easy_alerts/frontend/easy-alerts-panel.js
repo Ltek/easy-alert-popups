@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.16.61
+// Version: v2026.12.16.62
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -701,7 +701,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
           <div id="ae-pv-none" class="hint">Open an alert to see it here. ▶ on a row shows it as a banner on this screen.</div>
           <div id="ae-pv" style="display:none">
             <div class="hint" id="ae-pv-name"></div>
-            <div class="hint">As a banner:</div>
+            <div id="ae-pv-pop" class="pv-pop" style="display:none"></div>
+            <div id="ae-pv-bh" class="hint">As a banner:</div>
             <div class="pv-frame bpv" id="ae-pv-b"></div>
             <div class="hint">In Easy Alert Card:</div>
             <div class="pv-frame"><div id="ae-pv-c"></div></div>
@@ -724,7 +725,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
       el.hass = this._hass; el.profileMode = true; el.libraryMode = "alerts"; el._groupNames = st.groups || [];
       // the tab's buttons, in the editor's Configured alerts box
       el.addEventListener("eac-lib-action", (ev) => { const { act, v } = ev.detail || {};
-        if (act === "alerts-save") this._saveAlerts().then(() => this._render()); else if (act === "alerts-export") this._exportAlerts(v === "one"); else if (act === "io-import") this._importFile(); });
+        if (act === "popup-here") this._send(v, true);
+        else if (act === "alerts-save") this._saveAlerts().then(() => this._render()); else if (act === "alerts-export") this._exportAlerts(v === "one"); else if (act === "io-import") this._importFile(); });
       el.addEventListener("eac-alert-editing", () => setTimeout(() => this._alertPreview(), 0));
       el.setConfig(conf);
       el.addEventListener("config-changed", (ev) => {
@@ -764,6 +766,16 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const name = this._root.getElementById("ae-pv-name");
     if (name) name.textContent = a.name || a.message || "";
     if (!this._bannerCssOnce()) { clearTimeout(this._apT); this._apT = setTimeout(() => this._alertPreview(), 400); return; }
+    // shown as a popup: it opens that popup and has no banner
+    const pop = this._root.getElementById("ae-pv-pop"), bh = this._root.getElementById("ae-pv-bh"), bb = this._root.getElementById("ae-pv-b");
+    const pn = String(a.popup || "").trim();
+    if (pop) {
+      pop.style.display = pn ? "" : "none";
+      if (bh) bh.style.display = pn ? "none" : ""; if (bb) bb.style.display = pn ? "none" : "";
+      if (pn) pop.innerHTML = this._state?.popups?.[pn]
+        ? `<div class="hint"><b>Shown as the popup “${esc(pn)}”</b>, on the screens of its targets: no banner. ${IB("test-here", pn, "mdi:play-outline", "Show the popup on this screen")}</div>`
+        : `<div class="hint warn">Shown as the popup “${esc(pn)}”, which doesn't exist: nothing shows. Pick another in Show as.</div>`;
+    }
     // the banner
     const st = a.style ? sh.style?.(a.style) : null;
     const es = states[ent], fname = es?.attributes?.friendly_name || ent || "";

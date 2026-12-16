@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.16.62
+
+- **Alerts tab: an alert shown as a popup no longer previews as a banner.** On screens it only ever opened its popup;
+  the preview now says so ("Shown as the popup “front-entry”: no banner", with ▶ to show that popup here, or a
+  warning if the popup doesn't exist), and ▶ on its row shows the popup, not a banner.
+
 ## v2026.12.16.61
 
 - **No more Back buttons.** The tabs are the way back: tapping the open tab leaves an editor (it asks first when

@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.16.116
+// Version: v2026.12.16.117
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.16.116";
+const CARD_VERSION = "2026.12.16.117";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2154,7 +2154,7 @@ const ET = {
     time_section: "Time on screen",
     announce_section: "Sound, speech and push",
     style_above: "Its look: the Style at the top of this alert.",
-    alert_preview_here: "Preview: show it as a banner on this screen",
+    alert_preview_here: "Preview: show it on this screen (its banner, or the popup it opens)",
     style_library: "Styles →",
     style_help: "Its whole look, in the card and as a banner, and how its banner behaves.",
     style_in_card_help: "A popup shows its view; this is the alert's look in a card.",
@@ -10260,6 +10260,10 @@ class EasyAlertCardEditor extends LitElement {
   }
   /** The Alerts tab's ▶: this alert as a banner (or its popup), on this screen only. */
   _previewLibAlert(a) {
+    if (a?.popup) { // shown as a popup: that popup, on this screen (it has no banner)
+      this.dispatchEvent(new CustomEvent("eac-lib-action", { detail: { act: "popup-here", v: String(a.popup) } }));
+      return;
+    }
     const sh = globalThis.__easyAlertShared;
     const v = this.libView(a);
     sh?.previewOverlay?.({ custom_themes: v.themes, overlay_mode: true }, v.alert, this._hass, this._lang, a.message || a.name || "Test");
