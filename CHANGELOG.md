@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.16.57
+
+- **Fix: Popups → New popup didn't offer "Doorbell (Easy Ring Styler)"** when the page was opened directly (after a
+  reload, or from the sidebar first thing). It only looked for the card's code on the page, which loads with a
+  dashboard. It now also finds Easy Ring Styler in your dashboard resources, and loads it so the popup's preview can
+  draw the card.
+
 ## v2026.12.16.56
 
 - **Doorbell popup from Easy Ring Styler, no YAML.** With Easy Ring Styler Card installed, Popups → New popup offers

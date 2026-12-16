@@ -55,6 +55,13 @@ await test("labels: the card's name, else the live camera's name", () => {
   assert.equal(R.ringLabel({ config: RING({ live_entity: "camera.x" }) }, states), "camera.x");
 });
 
+await test("installed: found in the dashboards' resources too (this page doesn't load them)", () => {
+  assert.equal(R.ringInResources([{ url: "/hacsfiles/easy-ring-styler-card/easy-ring-styler-card.js?hacstag=123" }]), true);
+  assert.equal(R.ringInResources([{ url: "/local/easy-ring-styler-card.js" }]), true);
+  assert.equal(R.ringInResources([{ url: "/hacsfiles/easy-ring-styler-card-extra/x.js" }, { url: "/local/other.js" }]), false);
+  assert.equal(R.ringInResources(null), false);
+});
+
 await test("naming: doorbell, then doorbell-2…; alert ids with _", () => {
   assert.equal(R.freeName("doorbell", []), "doorbell");
   assert.equal(R.freeName("doorbell", ["doorbell", "doorbell-2"]), "doorbell-3");

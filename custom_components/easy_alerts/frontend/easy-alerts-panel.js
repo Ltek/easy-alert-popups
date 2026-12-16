@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.16.56
+// Version: v2026.12.16.57
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -126,6 +126,11 @@ function ringAlert(config, states, popupName, id) {
   if (eid.startsWith("binary_sensor.")) return { alert: { ...base, state: "on" } }; // off → on
   return { skip: `${eid} is neither an event nor a binary sensor, so no alert was made: show the popup from an automation (popup: ${popupName}).` };
 }
+/** The dashboards' resources ([{url}]) include Easy Ring Styler Card. */
+function ringInResources(list) {
+  return (Array.isArray(list) ? list : []).some((r) => /easy-ring-styler-card(\.js)?(\?|$)/.test(String(r?.url || "")));
+}
+const r_isModule = (res, url) => (res.find((r) => r.url === url)?.res_type || res.find((r) => r.url === url)?.type || "module") === "module";
 /** Read every dashboard (the default one too) and find the cards. One that can't be read (YAML, a strategy) is skipped. */
 async function ringScan(ws) {
   let list = [];
@@ -1516,6 +1521,22 @@ class EasyAlertPopupsPanel extends HTMLElement {
         ${RING_DURATION} s. You can change everything in the popup's editor next.</div>${body}</div>`;
   }
 
+  /** Easy Ring Styler is installed: its card is loaded here, or it's one of the dashboards' resources (this page
+   *  doesn't load those: they load with a dashboard). */
+  async _ringInstalled() {
+    if (customElements.get("easy-ring-styler-card")) return true;
+    if (this._ringRes === undefined) {
+      try {
+        const res = await this._ws({ type: "lovelace/resources" });
+        this._ringRes = ringInResources(res);
+        // load it here too, so the popup editor's preview can draw the card
+        const url = this._ringRes && res.find((r) => ringInResources([r]))?.url;
+        if (url && r_isModule(res, url)) import(url).catch(() => {});
+      } catch (_) { this._ringRes = false; }
+    }
+    return this._ringRes;
+  }
+
   async _ringClick(act, v) {
     if (act === "ring-back") { this._ring = null; this._render(); return; }
     if (act === "ring-blank") { this._ring = null; this._newEdit(null, {}); return; }
@@ -2024,7 +2045,7 @@ data:
     if (act === "msg-x") { this._msg = null; this._render(); return; }
     if (act === "reload") { this._reload(); return; }
     if (act === "new") { // with Easy Ring Styler installed: a blank popup, or a doorbell from one of its cards
-      if (customElements.get("easy-ring-styler-card")) { this._ring = { step: "choose" }; this._render(); } else this._newEdit(null, {});
+      if (await this._ringInstalled()) { this._ring = { step: "choose" }; this._render(); } else this._newEdit(null, {});
       return;
     }
     if (act.startsWith("ring-")) { await this._ringClick(act, v); return; }
@@ -2518,5 +2539,5 @@ const STYLE = `
   .fctl.incl { align-items: flex-start; } .incl details { margin-top: 4px; } .incl summary { cursor: pointer; }
 `;
 
-EasyAlertPopupsPanel.RING = { freeName, ringFindCards, ringLabel, ringPopupCard, ringAlert, ringScan }; // for the tests
+EasyAlertPopupsPanel.RING = { ringInResources, freeName, ringFindCards, ringLabel, ringPopupCard, ringAlert, ringScan }; // for the tests
 if (!customElements.get("easy-alerts-panel")) customElements.define("easy-alerts-panel", EasyAlertPopupsPanel);
