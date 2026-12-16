@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.16.59
+// Version: v2026.12.16.60
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -1644,7 +1644,11 @@ class EasyAlertPopupsPanel extends HTMLElement {
       return l.length ? `<h3>${title} <span class="muted">· ${l.length}</span></h3><div class="muted">${intro}</div><div class="list">${l.map(row).join("")}</div>` : "";
     };
     return `<div class="hc fold"><h2 class="fold-title">Status</h2>
-      <div class="fold-intro">What in your setup can't work, or doesn't reach anything yet. The Status tab is marked when there's something here.
+      <div class="row-head"><div class="muted">What in your setup can't work, or doesn't reach anything yet. The Status tab is marked when
+        there's something here. <b>Export</b> saves the findings with your setup as one file, to review or to ask for advice;
+        <b>Copy</b> puts the same on the clipboard, to paste into a message.</div>
+        <button class="btn" data-act="st-export" title="Downloads the findings, your setup and what they refer to, as one file">Export</button>
+        <button class="btn" data-act="st-copy" title="Copies the same to the clipboard">Copy</button>
         ${IB("st-refresh", null, "mdi:refresh", "Check again")}</div>
       ${!s ? `<div class="muted pad">Checking…</div>` : s.err ? `<div class="msg err">${esc(s.err)}</div>`
         : !(s.found || []).length ? `<div class="empty"><ha-icon icon="mdi:check-circle-outline"></ha-icon> Everything is set up: no gaps or problems found.</div>`
@@ -2066,6 +2070,15 @@ data:
     if (act.startsWith("nt-")) { await this._ntClick(act, v); return; }
     if (act === "st-refresh") { this._st = null; this._render(); await this._stLoad(); return; }
     if (act === "st-open") { await this._stOpen(v); return; }
+    if (act === "st-export" || act === "st-copy") {
+      try {
+        const r = await this._ws({ type: `${DOMAIN}/admin/status_export` });
+        const note = " It holds your logins' and devices' names: check it before sharing it publicly.";
+        if (act === "st-export") { this._download(`easy-alerts-status-${this._stamp()}.json`, r); this._toast(`Exported ${r.problems} problem(s) and ${r.gaps} gap(s) with your setup.${note}`); }
+        else { await navigator.clipboard.writeText(JSON.stringify(r, null, 2)); this._toast(`Copied ${r.problems} problem(s) and ${r.gaps} gap(s) with your setup.${note}`); }
+      } catch (err) { this._toast(err?.message || String(err), true); }
+      return;
+    }
     if (act === "ban-new") { this._openBanner("", null); return; }
     if (act === "sty-preset") {
       const d = this._designs().find((x) => x.id === v.replace(/^d:/, "")) || {};

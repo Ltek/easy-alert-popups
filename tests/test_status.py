@@ -67,3 +67,27 @@ async def test_status_clean(hass: HomeAssistant, hass_ws_client) -> None:
     await client.send_json_auto_id({"type": f"{DOMAIN}/admin/status"})
     r: dict[str, Any] = (await client.receive_json())["result"]
     assert r == {"found": [], "problems": 0, "gaps": 0}
+
+
+async def test_status_export(hass: HomeAssistant, hass_ws_client) -> None:
+    hass.services.async_register("notify", "mobile_app_s23", lambda c: None)
+    hass.states.async_set("event.front_ding", "2026-12-16T10:00:00+00:00", {"event_type": "ring", "device_class": "doorbell"})
+    assert await async_setup_component(hass, "script", {"script": {"ring": {"sequence": [
+        {"action": "easy_alerts.show", "data": {"popup": "doorbell", "title": "Door"}}]}}})
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    hub.set_named("doorbell", {"message": "Door"})
+    hub.set_alerts([{"id": "a", "entity": "event.front_ding", "popup": "doorbell"}, {"id": "b", "entity": "binary_sensor.gone"}])
+    hub.set_target("all", {"everyone": True, "alerts": ["a", "b"]})
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/status_export"})
+    r = (await client.receive_json())["result"]
+    assert r["easy_alerts_status"] == 1 and r["problems"] == 1 and r["found"][0]["key"] == "b"
+    assert r["setup"]["kind"] == "backup" and {a["id"] for a in r["setup"]["alerts"]} == {"a", "b"}
+    assert r["watched_entities"] == {"event.front_ding": {"state": "2026-12-16T10:00:00+00:00", "name": None,
+                                                          "device_class": "doorbell", "event_type": "ring"},
+                                     "binary_sensor.gone": None}
+    assert r["automation_calls"] == [{"source": "script.ring", "name": "ring", "kind": "yaml", "on": True,
+                                      "path": "sequence.0", "action": "easy_alerts.show", "popup": "doorbell",
+                                      "title": "Door", "to": ["every screen"], "enabled": True}]
+    assert "mobile_app_s23" in r["notify_services"]

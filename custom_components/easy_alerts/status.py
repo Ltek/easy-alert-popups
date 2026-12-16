@@ -113,3 +113,32 @@ def check(hass: HomeAssistant, hub: Any) -> list[dict[str, Any]]:
 
 def counts(found: list[dict[str, Any]]) -> dict[str, int]:
     return {"problems": sum(1 for f in found if f["level"] == "problem"), "gaps": sum(1 for f in found if f["level"] == "gap")}
+
+
+def report(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
+    """Everything needed to review the findings and suggest changes, as one file: the findings, the setup (as a
+    backup has it), the automations' and scripts' easy_alerts calls, what the alerts watch now, and the phones,
+    speakers and devices that exist. No history, logs, or states beyond what the alerts watch."""
+    from .const import VERSION  # noqa: PLC0415
+    from .hub import _iso_now  # noqa: PLC0415
+
+    found = check(hass, hub)
+    watched: dict[str, Any] = {}
+    for a in hub.alerts.values():
+        e = a.get("entity")
+        if e and not _tpl(e) and not str(e).startswith("notification."):
+            st = hass.states.get(str(e))
+            watched[str(e)] = None if st is None else {
+                "state": st.state, "name": st.attributes.get("friendly_name"), "device_class": st.attributes.get("device_class"),
+                **({"event_type": st.attributes.get("event_type")} if str(e).startswith("event.") else {})}
+    calls = []
+    for s in (hub.inventory.sources() if hub.inventory else []):
+        for c in s.get("calls") or []:
+            if c.get("type") == "easy_alerts":
+                calls.append({"source": s["entity_id"], "name": s["name"], "kind": s["kind"], "on": s["on"], "path": c["path"],
+                              "action": c["action"], **{k: c[k] for k in ("popup", "style", "banner", "title", "message", "to", "enabled") if c.get(k) not in (None, "")}})
+    notify = sorted(hass.services.async_services().get("notify", {}))
+    return {"easy_alerts_status": 1, "version": VERSION, "made": _iso_now(), **counts(found), "found": found,
+            "setup": hub.backup(), "automation_calls": calls, "watched_entities": watched,
+            "notify_services": notify, "media_players": sorted(s.entity_id for s in hass.states.async_all("media_player")),
+            "devices": [{k: d.get(k) for k in ("label", "name", "user", "open")} for d in hub.device_list()]}

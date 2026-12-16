@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.16.60
+
+- **Status: Export and Copy.** One file with the findings and what's needed to review them: your setup (as a backup
+  has it), the automations' and scripts' Easy Alerts calls, what each alert's entity is now (or that it's missing),
+  and the notify actions, media players and devices there are. **Copy** puts it on the clipboard to paste into a
+  message. It holds your logins' and devices' names: check it before sharing it publicly.
+
 ## v2026.12.16.59
 
 - **Status tab (new).** Lists what in your setup can't work and what doesn't reach anything yet, each with a button to

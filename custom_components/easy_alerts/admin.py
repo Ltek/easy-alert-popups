@@ -26,7 +26,7 @@ def async_register(hass: HomeAssistant) -> None:
     for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml, ws_activity_clear,
                 ws_alerts_save, ws_target_save, ws_target_delete, ws_library_save, ws_device_ack, ws_banner_save, ws_banner_delete, ws_style_save, ws_style_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore,
                 ws_backup, ws_restore, ws_file_plan, ws_file_import, ws_diagnostics, ws_logs_clear,
-                ws_notify_sources, ws_notify_history, ws_notify_history_clear, ws_notify_render, ws_notify_test, ws_status):
+                ws_notify_sources, ws_notify_history, ws_notify_history_clear, ws_notify_render, ws_notify_test, ws_status, ws_status_export):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -679,3 +679,16 @@ async def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnect
         await hub.inventory.async_refresh_files()
     found = status.check(hass, hub)
     connection.send_result(msg["id"], {"found": found, **status.counts(found)})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/status_export"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_status_export(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The Status tab's findings with what's needed to review them, as one file."""
+    from . import status  # noqa: PLC0415
+
+    hub = _hub(hass)
+    if hub.inventory:
+        await hub.inventory.async_refresh_files()
+    connection.send_result(msg["id"], status.report(hass, hub))

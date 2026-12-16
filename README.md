@@ -192,7 +192,7 @@ Easy Alerts & Popups → **Configure** (⚙). Admins only.
 
 | Tab | What's on it |
 |---|---|
-| **Status** | What in your setup can't work (an alert's popup, style, rule set or entity that isn't there; a target's or popup's phone or speaker that's gone; an automation sending a popup or style that doesn't exist) and what doesn't reach anything yet (an alert in no target, a popup nothing opens, a target with no alerts or nobody), each with a button to open it. The tab is outlined, with a count, while there's anything |
+| **Status** | What in your setup can't work (an alert's popup, style, rule set or entity that isn't there; a target's or popup's phone or speaker that's gone; an automation sending a popup or style that doesn't exist) and what doesn't reach anything yet (an alert in no target, a popup nothing opens, a target with no alerts or nobody), each with a button to open it. The tab is outlined, with a count, while there's anything. **Export** (or **Copy**, to paste into a message) gives the findings with your setup, the automations' Easy Alerts calls and what the alerts watch, as one file to review or ask for advice on |
 | **Popups** | Your saved popups, each with **▶ Here** (this screen only), **Send** (to its own targets) and **Edit**. The editor picks a dashboard view from a searchable list or takes cards as YAML; picks targets, logins, devices and phones; and shows a live preview and the automation code to copy |
 | **Styles** | Your styles above the presets (classic looks and animated designs, one family at a time), with a banner and a card preview, **Show Preview** and **Test Send** |
 | **Alerts** | Every alert, edited with Easy Alert Card's own editor: condition, message, collections, style and Show as |
