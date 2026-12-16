@@ -127,7 +127,8 @@ def find_calls(actions: Any, path: str = "actions") -> tuple[list[dict[str, Any]
                               "message": _text(data.get("message") if "message" in data else data.get("media_content_id", "")),
                               "data": data.get("data") if isinstance(data.get("data"), dict) else None,
                               "templated": templated or _has_tpl(target) or _has_tpl(data.get("target")),
-                              "enabled": on, "_raw": {"data": data, "target": target}})
+                              "enabled": on, "_raw": {"data": data, "target": target},
+                              **({k: _text(data[k]) for k in ("popup", "style", "banner") if data.get(k)} if kind["type"] == "easy_alerts" else {})})
             for sc in _scripts_called(svc, data, target):
                 if sc not in scripts:
                     scripts.append(sc)

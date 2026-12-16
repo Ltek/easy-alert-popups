@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.16.58
+// Version: v2026.12.16.59
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -297,12 +297,13 @@ class EasyAlertPopupsPanel extends HTMLElement {
       <a class="issue" href="https://github.com/Ltek/easy-alert-popups/issues" target="_blank" rel="noopener">🐛 Report an issue</a>
       ${this._state?.version ? `<span class="ver">v${esc(this._state.version)}</span>` : ""}</div>`;
     const st = this._state;
-    const tabs = [["popups", "Popups"], ["banners", "Styles"], ["alerts", "Alerts"], ["targets", "Targets"], ["rulesets", "Rule Sets"], ["devices", "Devices"], ["notifications", "Notifications"], ["activity", "Activity"], ["settings", "Settings"]];
+    const tabs = [["status", "Status"], ["popups", "Popups"], ["banners", "Styles"], ["alerts", "Alerts"], ["targets", "Targets"], ["rulesets", "Rule Sets"], ["devices", "Devices"], ["notifications", "Notifications"], ["activity", "Activity"], ["settings", "Settings"]];
     this._main.innerHTML = `
       <div class="top">
         <div class="lead">${this._narrow ? `<button class="icon menu" data-act="menu" title="Menu">${ICON.menu}</button>` : ""}
         <div class="title">Easy Alerts & Popups</div></div>
-        <div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${this._tab === k ? "on" : ""}" data-act="tab" data-v="${k}">${l}</button>`).join("")}</div>
+        <div class="tabs">${tabs.map(([k, l]) => { const sc = k === "status" ? st?.status : null, n = sc ? (sc.problems || 0) + (sc.gaps || 0) : 0;
+          return `<button class="tab ${this._tab === k ? "on" : ""} ${n ? "needs" : ""}" data-act="tab" data-v="${k}"${n ? ` title="${sc.problems} problem(s), ${sc.gaps} gap(s) in your setup"` : ""}>${l}${n ? `<span class="tabn">${n}</span>` : ""}</button>`; }).join("")}</div>
       </div>
       ${this._msg ? `<div class="msg ${this._msg.err ? "err" : ""}">${esc(this._msg.text)}<button class="icon" data-act="msg-x">✕</button></div>` : ""}
       <div class="body v2">${!st ? `<div class="muted">Loading…</div>` : st.error ? `<div class="msg err">${esc(st.error)}</div>`
@@ -314,6 +315,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         : this._tab === "targets" ? (this._te ? this._renderTargetEditor() : this._imp ? this._renderImport() : this._renderTargets())
         : this._tab === "devices" ? this._renderDevices()
         : this._tab === "notifications" ? this._renderNotifications()
+        : this._tab === "status" ? this._renderStatus()
         : this._tab === "activity" ? this._renderActivity() : this._renderSettings()}${foot}</div>`;
     if (this._edit) this._renderPreview();
     if (this._tab === "banners") { this._drawBanners(); this._stylePreview(); }
@@ -689,12 +691,6 @@ class EasyAlertPopupsPanel extends HTMLElement {
       <div class="atop">
         <div class="muted aintro">Every alert: what to watch, what it says, and how it shows (Show as). <b>Collections</b> (optional) bundle them, so a
           target can take many at once. Who sees them is set on the <a href="#" data-act="tab" data-v="targets">Targets</a> tab.</div>
-        <div class="abtns">
-        <button class="btn" data-act="alerts-export" data-v="one" title="Downloads the alert you have open, with its style, rule set and targets (to share or keep)">Export this alert</button>
-        <button class="btn" data-act="alerts-export" data-v="all" title="Downloads every alert, with the styles, rule sets and targets they use">Export all</button>
-        <button class="btn" data-act="io-import" title="Adds alerts (and their styles, rule sets, popups) from an export, as a file or pasted; you choose what to do with a name already in use">Import</button>
-        <button class="btn ${saved ? "saved" : "accent"}" data-act="alerts-save" id="asavebtn" ${ae ? "" : "disabled"}>${saved ? "Saved" : "Save"}</button>
-        </div>
       </div>
       ${(st.groups || []).length ? `<div class="libuse">${st.groups.map((g) => `<span class="chip"><ha-icon class="mi" icon="mdi:folder-outline"></ha-icon>${esc(g)} <span class="muted">· ${(st.alerts || []).filter((a) => (a.groups || []).includes(g)).length}</span></span>`).join("")}</div>` : ""}
       ${unused.length ? `<div class="hint warn">Not in any target yet, so no screen shows them: ${unused.map((a) => esc(a.name || a.id)).join(", ")}.</div>` : ""}
@@ -726,6 +722,9 @@ class EasyAlertPopupsPanel extends HTMLElement {
       const el = await this._cardEditor();
       if (this._ae !== ae) return;
       el.hass = this._hass; el.profileMode = true; el.libraryMode = "alerts"; el._groupNames = st.groups || [];
+      // the tab's buttons, in the editor's Configured alerts box
+      el.addEventListener("eac-lib-action", (ev) => { const { act, v } = ev.detail || {};
+        if (act === "alerts-save") this._saveAlerts().then(() => this._render()); else if (act === "alerts-export") this._exportAlerts(v === "one"); else if (act === "io-import") this._importFile(); });
       el.addEventListener("eac-alert-editing", () => setTimeout(() => this._alertPreview(), 0));
       el.setConfig(conf);
       el.addEventListener("config-changed", (ev) => {
@@ -735,9 +734,9 @@ class EasyAlertPopupsPanel extends HTMLElement {
         ae.config = c; ae.dirty = true;
         try { el.setConfig(c); } catch (_) {}
         setTimeout(() => this._alertPreview(), 0);
-        const b = this._root.getElementById("asavebtn"); if (b) { b.disabled = false; b.textContent = "Save"; b.classList.remove("saved"); b.classList.add("accent"); }
+        this._aeButtons();
       });
-      ae.el = el;
+      ae.el = el; this._aeButtons();
     } catch (err) { ae.err = err?.message || String(err); }
     this._render();
   }
@@ -937,6 +936,19 @@ class EasyAlertPopupsPanel extends HTMLElement {
       () => this._toast(`Exported ${alerts.length} alert(s) to ${name}.`));
   }
 
+  /** The Alerts tab's buttons, drawn in the editor's Configured alerts box (Save shows whether there's anything to save). */
+  _aeButtons() {
+    const ae = this._ae, el = ae?.el;
+    if (!el) return;
+    const saved = !ae.dirty;
+    el.libActions = [
+      { act: "alerts-export", v: "one", label: "Export this alert", title: "Downloads the alert you have open, with its style, rule set and targets (to share or keep)" },
+      { act: "alerts-export", v: "all", label: "Export all", title: "Downloads every alert, with the styles, rule sets and targets they use" },
+      { act: "io-import", label: "Import", title: "Adds alerts (and their styles, rule sets, popups) from an export, as a file or pasted" },
+      { act: "alerts-save", label: saved ? "Saved" : "Save", cls: saved ? "saved" : "accent", disabled: saved }];
+    try { el.requestUpdate?.(); } catch (_) {}
+  }
+
   async _saveAlerts() {
     const ae = this._ae;
     if (!ae) return;
@@ -948,7 +960,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         const { theme, ...rest } = a; return { ...rest, style: theme }; // an alert's look is its style
       });
       const r = await this._ws({ type: `${DOMAIN}/admin/alerts_save`, alerts });
-      ae.dirty = false; ae.config = { ...ae.config, alerts: r.alerts }; try { ae.el?.setConfig(ae.config); } catch (_) {}
+      ae.dirty = false; ae.config = { ...ae.config, alerts: r.alerts }; try { ae.el?.setConfig(ae.config); } catch (_) {} this._aeButtons();
       await this._reload(); this._toast("Saved: every screen and card showing them follows.");
     } catch (err) { this._toast(err?.message || String(err), true); }
   }
@@ -1611,6 +1623,49 @@ class EasyAlertPopupsPanel extends HTMLElement {
     } catch (err) { this._toast(err?.message || String(err), true); }
   }
 
+  // ── Status: gaps and problems in what's set up ──────────────────────────────────────────────────────────────
+  async _stLoad() {
+    try { this._st = await this._ws({ type: `${DOMAIN}/admin/status` }); }
+    catch (err) { this._st = { err: err?.message || String(err), found: [] }; }
+    if (this._state) this._state.status = { problems: this._st.problems || 0, gaps: this._st.gaps || 0 };
+    this._render();
+  }
+
+  _renderStatus() {
+    const s = this._st;
+    const KIND = { alert: ["mdi:alert-outline", "Alert"], target: ["mdi:target", "Target"], popup: ["mdi:card-outline", "Popup"],
+      automation: ["mdi:robot-outline", "Automation or script"] };
+    const row = (f) => `<div class="item"><div class="ico"><ha-icon icon="${f.level === "problem" ? "mdi:alert-circle-outline" : "mdi:information-outline"}"></ha-icon></div>
+      <div class="grow"><div class="name">${esc(f.name)}</div><div class="muted">${esc(f.text)}</div>
+        <div class="pchips">${CHIP(KIND[f.kind]?.[0] || "", KIND[f.kind]?.[1] || f.kind)}${CHIP("", f.level === "problem" ? "Problem" : "Gap", f.level === "problem" ? "critical" : "warning")}</div></div>
+      <div class="iacts">${IB("st-open", `${f.kind}|${f.key}`, "mdi:arrow-right", "Open it")}</div></div>`;
+    const part = (lvl, title, intro) => {
+      const l = (s?.found || []).filter((f) => f.level === lvl);
+      return l.length ? `<h3>${title} <span class="muted">· ${l.length}</span></h3><div class="muted">${intro}</div><div class="list">${l.map(row).join("")}</div>` : "";
+    };
+    return `<div class="hc fold"><h2 class="fold-title">Status</h2>
+      <div class="fold-intro">What in your setup can't work, or doesn't reach anything yet. The Status tab is marked when there's something here.
+        ${IB("st-refresh", null, "mdi:refresh", "Check again")}</div>
+      ${!s ? `<div class="muted pad">Checking…</div>` : s.err ? `<div class="msg err">${esc(s.err)}</div>`
+        : !(s.found || []).length ? `<div class="empty"><ha-icon icon="mdi:check-circle-outline"></ha-icon> Everything is set up: no gaps or problems found.</div>`
+        : part("problem", "Problems", "Something points at what isn't there (a popup, a style, a rule set, an entity, a phone), so it can't work.")
+          + part("gap", "Gaps", "Set up, but not reaching anything yet.")}</div>`;
+  }
+
+  async _stOpen(v) {
+    const i = v.indexOf("|"), kind = v.slice(0, i), key = v.slice(i + 1);
+    const go = (tab) => { this._tab = tab; this._edit = null; this._te = null; this._ae = null; this._be = null; this._ring = null; };
+    if (kind === "popup") { go("popups"); this._newEdit(key, this._state.popups?.[key] || {}); return; }
+    if (kind === "target") { go("targets"); this._render(); this._openTarget(key, this._state.targets?.[key]); return; }
+    if (kind === "automation") { go("notifications"); this._ntState().view = "sources"; this._ntState().sq = this._srcName(key) === key ? key : this._srcName(key); await this._ntLoad(); return; }
+    if (kind === "alert") {
+      go("alerts"); this._render();
+      const idx = (this._state.alerts || []).findIndex((a) => a.id === key);
+      const open = () => { const el = this._ae?.el; if (!el) return false; el._editingIndex = idx; el.requestUpdate?.(); return true; };
+      if (idx >= 0 && !open()) { let n = 0; const t = setInterval(() => { if (open() || ++n > 40) clearInterval(t); }, 100); }
+    }
+  }
+
   _renderPopups() {
     const pops = Object.entries(this._state.popups || {}).sort(([a], [b]) => a.localeCompare(b));
     const what = (p) => p.view ? (this._dash.find((o) => o.value === p.view)?.label || p.view) : p.card ? "Cards" : `Banner: ${p.message || ""}`;
@@ -2006,9 +2061,11 @@ data:
     if (act === "tab") {
       if ((this._te?.dirty || this._be?.dirty || this._ae?.dirty) && !confirm("Leave without saving?")) return;
       if (this._le?.dirty && !confirm("Leave without saving?")) return;
-      this._tab = v; this._edit = null; this._te = null; this._ae = null; this._be = null; this._imp = null; this._le = null; this._ring = null; this._render(); if (v !== "popups") this._reload(); if (v === "notifications" || v === "targets") this._ntLoad(v === "targets" ? "src" : "both"); return;
+      this._tab = v; this._edit = null; this._te = null; this._ae = null; this._be = null; this._imp = null; this._le = null; this._ring = null; this._render(); if (v !== "popups") this._reload(); if (v === "notifications" || v === "targets") this._ntLoad(v === "targets" ? "src" : "both"); if (v === "status") { this._st = null; this._stLoad(); } return;
     }
     if (act.startsWith("nt-")) { await this._ntClick(act, v); return; }
+    if (act === "st-refresh") { this._st = null; this._render(); await this._stLoad(); return; }
+    if (act === "st-open") { await this._stOpen(v); return; }
     if (act === "ban-new") { this._openBanner("", null); return; }
     if (act === "sty-preset") {
       const d = this._designs().find((x) => x.id === v.replace(/^d:/, "")) || {};
@@ -2262,13 +2319,18 @@ const STYLE = `
     background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff);
     position: sticky; top: 0; z-index: 5; flex-wrap: wrap; box-sizing: border-box; }
   /* Title on the left, tabs centred on the page (the empty third column balances the title) */
-  .top { display: grid; grid-template-columns: 1fr auto 1fr; }
+  .top { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(0, 1fr); }
   .lead { display: flex; align-items: center; gap: var(--ltek-sp-3); min-width: 0; }
   .title { font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tabs { display: flex; gap: var(--ltek-sp-1); justify-self: center; }
+  .tabs { display: flex; gap: var(--ltek-sp-1); justify-self: center; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 4px 2px; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; }
   .tab { background: none; border: 0; color: inherit; opacity: .75; padding: var(--ltek-sp-3) var(--ltek-sp-5); font: inherit; font-size: 14px;
     cursor: pointer; border-bottom: 2px solid transparent; }
   .tab.on { opacity: 1; border-bottom-color: currentColor; }
+  .tab.needs { opacity: 1; box-shadow: inset 0 0 0 2px var(--accent-color, #ff9800); border-radius: 8px; }
+  .tab .tabn { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; font-size: 12px; line-height: 18px;
+    text-align: center; background: var(--accent-color, #ff9800); color: var(--text-accent-color, var(--text-primary-color, #fff)); }
   .body { max-width: 1100px; margin: 0 auto; padding: var(--ltek-sp-6); }
   .muted, .hint { color: var(--eap-c-label); font-size: var(--ltek-fs-small); }
   .hint { margin: 0 0 var(--ltek-sp-3); }

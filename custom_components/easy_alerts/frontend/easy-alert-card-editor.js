@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.16.115
+// Version: v2026.12.16.116
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.16.115";
+const CARD_VERSION = "2026.12.16.116";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -6639,6 +6639,7 @@ class EasyAlertCardEditor extends LitElement {
       _hass: {},
       _activeSection: { type: String },
       _editingIndex: { type: Number },
+      libActions: { attribute: false },
       _rsEditing: { type: Number },
       _filterPreviewOpen: { type: Object },
       _alertModeFilter: { type: Object },
@@ -9062,12 +9063,14 @@ class EasyAlertCardEditor extends LitElement {
 
   /** A top-level box on the Easy Alerts & Popups page's Alerts tab: a › chevron, an accent title and a line saying
    *  what's in it; the title folds it. */
-  _libBox(cls, icon, title, sub, open, toggle, body) {
+  _libBox(cls, icon, title, sub, open, toggle, body, buttons = []) {
     return html`<section class="eac-libbox ${cls} ${open ? "is-open" : ""}">
       <div class="eac-libbox-h" role="button" tabindex="0" aria-expanded="${open}" @click="${toggle}"
-        @keydown="${(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}">
+        @keydown="${(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(); } }}">
         <span class="eac-libbox-chev"></span><ha-icon class="eac-mi" icon="${icon}"></ha-icon>
-        <span class="eac-libbox-t">${title}</span><span class="eac-libbox-s">${sub}</span></div>
+        <span class="eac-libbox-t">${title}</span><span class="eac-libbox-s">${sub}</span>
+        ${buttons.length ? html`<span class="eac-libbox-btns">${buttons.map((b) => html`<button class="eac-libbtn ${b.cls || ""}" title="${b.title || ""}"
+          ?disabled="${!!b.disabled}" @click="${(e) => { e.stopPropagation(); this.dispatchEvent(new CustomEvent("eac-lib-action", { detail: { act: b.act, v: b.v } })); }}">${b.label}</button>`)}</span>` : ""}</div>
       ${open ? html`<div class="eac-libbox-b">${body}</div>` : ""}</section>`;
   }
 
@@ -9092,7 +9095,7 @@ class EasyAlertCardEditor extends LitElement {
         ${this._priorityMigrated ? notice(`↕ ${this._t("priority_migration_notice")}`, () => { this._priorityMigrated = false; }) : ""}
         ${this._lookMigrated ? notice(this._t("look_migration_notice").replace("{n}", this._lookMigrated.moved).replace("{m}", this._lookMigrated.made), () => { this._lookMigrated = null; }) : ""}
         ${alerts.length === 0 ? html`<div class="empty-alerts">${this._t("no_alerts")}</div>`
-          : this._libOrder(alerts).map((index) => this._renderAlertItem(alerts[index], index))}`)}
+          : this._libOrder(alerts).map((index) => this._renderAlertItem(alerts[index], index))}`, this.libActions || [])}
     `;
   }
 
@@ -13775,6 +13778,38 @@ class EasyAlertCardEditor extends LitElement {
       .eac-libbox-s {
         font-size: 13px;
         color: var(--secondary-text-color, #888);
+      }
+      .eac-libbox-btns {
+        margin-left: auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .eac-libbtn {
+        font: inherit;
+        font-size: 14px;
+        padding: 6px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+        border: 1px solid var(--divider-color, #e0e0e0);
+        background: none;
+        color: var(--primary-text-color);
+      }
+      .eac-libbtn:hover:not([disabled]) {
+        border-color: var(--primary-color, #03a9f4);
+      }
+      .eac-libbtn[disabled] {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .eac-libbtn.accent {
+        background: var(--primary-color, #03a9f4);
+        border-color: var(--primary-color, #03a9f4);
+        color: var(--text-primary-color, #fff);
+      }
+      .eac-libbtn.saved {
+        border-color: var(--success-color, #4caf50);
+        color: var(--success-color, #4caf50);
       }
       .eac-libbox-b {
         padding: 0 12px 12px;

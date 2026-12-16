@@ -1,5 +1,19 @@
 # Changelog
 
+## v2026.12.16.59
+
+- **Status tab (new).** Lists what in your setup can't work and what doesn't reach anything yet, each with a button to
+  open it:
+  - **Problems:** an alert's popup, style or rule set that doesn't exist; an alert watching an entity Home Assistant
+    doesn't have, or nothing; a target's or popup's phone or speaker that's gone; a popup going to a target that's
+    gone; an automation or script sending a popup or style that doesn't exist.
+  - **Gaps:** an alert in no target (so no screen shows it), a popup no alert, automation or script opens, a target
+    with no alerts, or one that names nobody.
+  - The tab is outlined in the accent colour, with a count, while there's anything to look at.
+- **Alerts tab:** Export this alert, Export all, Import and Save are in the Configured alerts box now, not at the top
+  of the page.
+- The page's title no longer gets cut off by the tabs; when they don't fit, they scroll.
+
 ## v2026.12.16.58
 
 - **Import: paste it in.** Import (on Alerts, Styles, Popups and Rule Sets) opens a page with **Open a file…** and a

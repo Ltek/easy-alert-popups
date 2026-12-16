@@ -26,7 +26,7 @@ def async_register(hass: HomeAssistant) -> None:
     for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml, ws_activity_clear,
                 ws_alerts_save, ws_target_save, ws_target_delete, ws_library_save, ws_device_ack, ws_banner_save, ws_banner_delete, ws_style_save, ws_style_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore,
                 ws_backup, ws_restore, ws_file_plan, ws_file_import, ws_diagnostics, ws_logs_clear,
-                ws_notify_sources, ws_notify_history, ws_notify_history_clear, ws_notify_render, ws_notify_test):
+                ws_notify_sources, ws_notify_history, ws_notify_history_clear, ws_notify_render, ws_notify_test, ws_status):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -66,6 +66,7 @@ def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         "notify_log": list(hub.matcher.notify.log) if hub.matcher else [],
         "banner_log": list(hub.banner_log),
         "snoozes": hub.snooze_list(),
+        "status": _status_counts(hass, hub),
         "settings": {"sidebar": hub.sidebar, "defaults": hub.defaults(),
                      "ack_cycle": hub.settings.get("ack_cycle"), "ack_cue": hub.settings.get("ack_cue"),
                      "history_days": hub.notify_history.days, "history_max": hub.notify_history.max_items,
@@ -655,3 +656,26 @@ async def ws_notify_test(hass: HomeAssistant, connection: websocket_api.ActiveCo
         connection.send_error(msg["id"], "failed", f"{action} failed: {err}")
         return
     connection.send_result(msg["id"], {"preview": preview, "sent": True})
+
+
+def _status_counts(hass: HomeAssistant, hub: Hub) -> dict[str, int]:
+    from . import status  # noqa: PLC0415
+
+    try:
+        return status.counts(status.check(hass, hub))
+    except Exception:  # noqa: BLE001 - the page still opens; the Status tab says what failed
+        return {"problems": 0, "gaps": 0}
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/status"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The gaps and problems in what's set up (the Status tab)."""
+    from . import status  # noqa: PLC0415
+
+    hub = _hub(hass)
+    if hub.inventory:
+        await hub.inventory.async_refresh_files()
+    found = status.check(hass, hub)
+    connection.send_result(msg["id"], {"found": found, **status.counts(found)})
