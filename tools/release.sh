@@ -50,6 +50,7 @@ for t in easyalert-rules easyalert-coexist easyalert-overlay-card easyalert-wake
   timeout 300 node $TESTS/$t.test.mjs > /tmp/eap-$t.log 2>&1 || { tail -20 /tmp/eap-$t.log; echo "card test $t failed"; exit 1; }
   tail -1 /tmp/eap-$t.log; rm -f /tmp/eap-$t.log
 done
+timeout 60 node tests/ring-starter.test.mjs | tail -1 || { echo "doorbell starter test failed"; exit 1; }
 # The rule engines: the card's decides the parity cases, the integration's Python one must agree (tests/test_engine.py)
 ( cd $TESTS && TZ=UTC timeout 60 node easyalert-parity.mjs )
 ~/.venvs/easy-alert-popups/bin/python -m pytest -q -p no:logging

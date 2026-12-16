@@ -1248,3 +1248,42 @@ async def test_backup_import_restore_and_diagnostics(hass: HomeAssistant, hass_w
     from custom_components.easy_alerts.diagnostics import async_get_config_entry_diagnostics  # noqa: PLC0415
 
     assert (await async_get_config_entry_diagnostics(hass, None))["version"]
+
+
+async def test_doorbell_starter_alerts_fire_on_a_ring(hass: HomeAssistant, hass_ws_client, freezer) -> None:
+    """2026.12.16: what Popups → New popup → Doorbell (Easy Ring Styler) saves (tests/ring-starter.test.mjs checks the
+    page makes exactly these): the popup with the card's copy, and alerts that match a ring and nothing else."""
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    client = await hass_ws_client(hass)
+    card = {"type": "custom:easy-ring-styler-card", "live_entity": "camera.front", "doorbell_entity": "event.front_ding",
+            "dashboard_behavior": "interactive", "dashboard_start": "live", "dashboard_live_muted": False}
+    await client.send_json_auto_id({"type": f"{DOMAIN}/admin/popup_save", "name": "doorbell",
+                                    "popup": {"card": card, "title": "Someone is at the front door", "duration": 60}})
+    assert (await client.receive_json())["success"]
+    assert hub.named["doorbell"]["card"] == card and hub.named["doorbell"]["duration"] == 60
+    t0 = "2026-12-16T10:00:00.000+00:00"
+    hass.states.async_set("event.front_ding", t0, {"event_type": "ring", "device_class": "doorbell"})
+    hass.states.async_set("binary_sensor.bell", "off")
+    await hass.async_block_till_done()
+    _alerts(hub, [
+        {"name": "Doorbell", "entity": "event.front_ding", "message": "Someone is at the front door", "popup": "doorbell",
+         "on_change": True, "auto_dismiss_after": 60,
+         "conditions": [{"entity": "{entity}", "attribute": "event_type", "state": ["ring", "press", "single_press", "ding"]}]},
+        {"name": "Doorbell", "entity": "binary_sensor.bell", "message": "Someone is at the front door", "popup": "doorbell", "state": "on"}])
+    await _tick(hass)
+    assert hub.matcher.results["a0"] == [] and hub.matcher.results["a1"] == [], "nothing at the start"
+    hass.states.async_set("event.front_ding", "2026-12-16T10:05:00.000+00:00", {"event_type": "motion", "device_class": "doorbell"})
+    await _tick(hass)
+    assert hub.matcher.results["a0"] == [], "another event type isn't a ring"
+    hass.states.async_set("event.front_ding", "2026-12-16T10:06:00.000+00:00", {"event_type": "ring", "device_class": "doorbell"})
+    hass.states.async_set("binary_sensor.bell", "on")
+    await _tick(hass)
+    assert hub.matcher.results["a0"] == ["event.front_ding"], "a ring: a new timestamp with event_type ring"
+    assert hub.matcher.results["a1"] == ["binary_sensor.bell"], "off → on"
+    freezer.tick(61)
+    await _tick(hass, 61)
+    assert hub.matcher.results["a0"] == [], "gone after 60 s, so the next ring opens it again"
+    hass.states.async_set("event.front_ding", "2026-12-16T10:08:00.000+00:00", {"event_type": "press", "device_class": "doorbell"})
+    await _tick(hass)
+    assert hub.matcher.results["a0"] == ["event.front_ding"], "press on a doorbell is a ring too"

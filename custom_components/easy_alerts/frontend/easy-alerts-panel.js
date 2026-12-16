@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.13.55
+// Version: v2026.12.16.56
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -66,6 +66,76 @@ function viewToCard(conf, vref, section = "") {
   const shown = cards.filter((c) => c && c.type && !(view.sections && c.type === "heading"));
   if (!shown.length) return null;
   return { card: shown.length === 1 ? shown[0] : { type: "vertical-stack", cards: shown }, title: view.title };
+}
+
+// ── Doorbell starter: a popup (and its alert) from an Easy Ring Styler card already on a dashboard ─────────────────
+const RING_TYPE = "custom:easy-ring-styler-card";
+const RING_TITLE = "Someone is at the front door";
+const RING_DURATION = 60;
+const RING_EVENT_TYPES = ["ring"];
+const RING_DOORBELL_TYPES = ["press", "single_press", "ding"]; // also a ring, on an event entity of device class doorbell
+/** A name not taken yet: base, base-2, base-3… (sep "_" for alert ids). */
+function freeName(base, taken, sep = "-", fallback = "item") {
+  const t = taken instanceof Set ? taken : new Set(taken || []);
+  const re = sep === "_" ? /[^a-z0-9_]+/g : /[^a-z0-9_-]+/g;
+  const b = String(base || "").toLowerCase().replace(re, sep).replace(/^[-_]+|[-_]+$/g, "").slice(0, 36) || fallback;
+  let n = b, i = 2;
+  while (t.has(n)) n = `${b}${sep}${i++}`;
+  return n;
+}
+/** Every Easy Ring Styler card in the dashboards' configs ([{url_path, title, config}]), at any depth (stacks, grids,
+ *  conditional cards, sections): [{dash, dashTitle, view, viewTitle, config}]. */
+function ringFindCards(dashboards) {
+  const out = [];
+  const walk = (node, at, depth) => {
+    if (depth > 30 || node == null || typeof node !== "object") return;
+    if (Array.isArray(node)) { for (const x of node) walk(x, at, depth + 1); return; }
+    if (node.type === RING_TYPE) { out.push({ ...at, config: node }); return; }
+    for (const v of Object.values(node)) if (v && typeof v === "object") walk(v, at, depth + 1);
+  };
+  for (const d of dashboards || []) {
+    const views = Array.isArray(d?.config?.views) ? d.config.views : [];
+    views.forEach((v, i) => walk(v, { dash: d.url_path ?? null, dashTitle: d.title || d.url_path || "Overview",
+      view: v?.path || String(i), viewTitle: v?.title || v?.path || `View ${i + 1}` }, 0));
+  }
+  return out;
+}
+/** What to call a found card: its name, else its live camera's name. */
+function ringLabel(found, states) {
+  const c = found?.config || {};
+  const live = c.live_entity || c.recording_entity || c.snapshot_entity;
+  return String(c.name || c.title || states?.[live]?.attributes?.friendly_name || live || "Easy Ring Styler card");
+}
+/** The popup's cards: the card as it is, set to stream live, unmuted and tappable, without opening its own viewer. */
+function ringPopupCard(config) {
+  const c = JSON.parse(JSON.stringify(config || {}));
+  delete c.doorbell_open_viewer;
+  return { ...c, type: RING_TYPE, dashboard_behavior: "interactive", dashboard_start: "live", dashboard_live_muted: false };
+}
+/** The alert that shows the popup when the card's doorbell rings: { alert } or { skip: why }. */
+function ringAlert(config, states, popupName, id) {
+  const eid = String(config?.doorbell_entity || "").trim();
+  if (!eid) return { skip: "The card has no doorbell_entity, so no alert was made: show the popup from an automation (popup: " + popupName + ")." };
+  const base = { id, name: "Doorbell", entity: eid, message: RING_TITLE, popup: popupName };
+  if (eid.startsWith("event.")) {
+    const bell = states?.[eid]?.attributes?.device_class === "doorbell";
+    // an event entity's state is the time of its last event: each ring is a change to a new one
+    return { alert: { ...base, on_change: true, auto_dismiss_after: RING_DURATION,
+      conditions: [{ entity: "{entity}", attribute: "event_type", state: [...RING_EVENT_TYPES, ...(bell ? RING_DOORBELL_TYPES : [])] }] } };
+  }
+  if (eid.startsWith("binary_sensor.")) return { alert: { ...base, state: "on" } }; // off → on
+  return { skip: `${eid} is neither an event nor a binary sensor, so no alert was made: show the popup from an automation (popup: ${popupName}).` };
+}
+/** Read every dashboard (the default one too) and find the cards. One that can't be read (YAML, a strategy) is skipped. */
+async function ringScan(ws) {
+  let list = [];
+  try { list = await ws({ type: "lovelace/dashboards/list" }); } catch (_) {}
+  const dashes = [{ url_path: null, title: "Overview" }, ...(list || []).filter((d) => d && d.url_path)];
+  const read = await Promise.all(dashes.map(async (d) => {
+    try { return { url_path: d.url_path, title: d.title, config: await ws({ type: "lovelace/config", url_path: d.url_path }) }; }
+    catch (_) { return null; }
+  }));
+  return ringFindCards(read.filter(Boolean));
 }
 
 class EasyAlertPopupsPanel extends HTMLElement {
@@ -232,7 +302,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       ${this._msg ? `<div class="msg ${this._msg.err ? "err" : ""}">${esc(this._msg.text)}<button class="icon" data-act="msg-x">✕</button></div>` : ""}
       <div class="body v2">${!st ? `<div class="muted">Loading…</div>` : st.error ? `<div class="msg err">${esc(st.error)}</div>`
         : this._fi ? this._renderFileImport()
-        : this._tab === "popups" ? (this._edit ? this._renderEditor() : this._renderPopups())
+        : this._tab === "popups" ? (this._edit ? this._renderEditor() : this._ring ? this._renderRing() : this._renderPopups())
         : this._tab === "banners" ? (this._be ? this._renderBannerEditor() : this._renderBanners())
         : this._tab === "rulesets" || this._tab === "themes" ? this._renderLibrary(this._tab)
         : this._tab === "alerts" ? this._renderAlerts()
@@ -502,13 +572,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
   }
 
   /** A name for a copy of a preset that isn't taken yet (doorbell, doorbell-2…). */
-  _freeName(base) {
-    const taken = new Set(Object.keys(this._state.styles || {}));
-    let n = String(base).toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 36) || "banner", i = 2;
-    const b = n;
-    while (taken.has(n)) n = `${b}-${i++}`;
-    return n;
-  }
+  _freeName(base, taken = Object.keys(this._state.styles || {})) { return freeName(base, taken, "-", "banner"); }
   _bannerShown() { const b = this._be.b; return { ...b, message: b.message || "The washer is done", duration: b.duration ?? 8 }; }
   _bannerYaml() { return `action: ${DOMAIN}.show\ndata:\n  style: ${this._be.name || "washer-done"}\n  message: ${this._be.b.message || "The washer is done"}`; }
   _bannerRefresh() {
@@ -1415,6 +1479,88 @@ class EasyAlertPopupsPanel extends HTMLElement {
     catch (err) { this._toast(err?.message || String(err), true); }
     this._render();
   }
+  // ── New popup: blank, or a doorbell from an Easy Ring Styler card on a dashboard ─────────────────────────────
+  _renderRing() {
+    const r = this._ring;
+    const head = `<div class="toolbar"><button class="btn" data-act="ring-back">${ICON.back} Popups</button></div>`;
+    if (r.step === "choose") return `${head}<div class="hc fold"><h2 class="fold-title">New popup</h2>
+      <div class="fold-intro">Start from nothing, or from a doorbell card you already have.</div>
+      <div class="list">
+        <div class="item"><div class="ico"><ha-icon icon="mdi:card-plus-outline"></ha-icon></div><div class="grow">
+          <div class="name">Blank popup</div><div class="muted">A dashboard view, cards or a banner, set up by hand.</div></div>
+          <button class="btn" data-act="ring-blank">Choose</button></div>
+        <div class="item"><div class="ico"><ha-icon icon="mdi:doorbell-video"></ha-icon></div><div class="grow">
+          <div class="name">Doorbell (Easy Ring Styler)</div>
+          <div class="muted">The live camera from one of your Easy Ring Styler cards, opened when the doorbell rings. No YAML.</div></div>
+          <button class="btn primary" data-act="ring-start">Choose</button></div>
+      </div></div>`;
+    const states = this._hass?.states || {};
+    const pick = r.cards?.[r.pick];
+    const bell = pick?.config?.doorbell_entity;
+    const body = r.loading ? `<div class="muted pad">Looking through your dashboards…</div>`
+      : r.err ? `<div class="msg err">${esc(r.err)}</div>`
+      : !r.cards.length ? `<div class="empty">No Easy Ring Styler card on any dashboard this page can read. Add one to a dashboard
+          (dashboards in YAML or made by a strategy can't be read here), or start from a blank popup.</div>`
+      : `<div class="list">${r.cards.map((f, i) => `<label class="item ringpick">
+          <input type="radio" name="ringpick" data-ring="pick" value="${i}" ${i === r.pick ? "checked" : ""}>
+          <div class="grow"><div class="name">${esc(ringLabel(f, states))}</div>
+            <div class="muted">${esc(f.dashTitle)} › ${esc(f.viewTitle)}</div>
+            <div class="pchips">${f.config.live_entity ? CHIP("mdi:cctv", f.config.live_entity) : ""}
+              ${f.config.doorbell_entity ? CHIP("mdi:doorbell", f.config.doorbell_entity) : CHIP("mdi:doorbell", "no doorbell_entity", "off")}</div></div></label>`).join("")}</div>
+        ${SROW("Also make the alert", bell ? `Opens this popup when ${esc(states[bell]?.attributes?.friendly_name || bell)} rings, on the screens of every target that shows banners.`
+          : "This card has no doorbell_entity, so there's nothing to watch: send the popup from an automation instead.",
+          SWITCH(`data-ring="alert" ${bell ? "" : "disabled"}`, r.alert && !!bell, "Also make the alert"))}
+        <div class="row-btns"><button class="btn primary" data-act="ring-create" ${pick ? "" : "disabled"}>Create the doorbell popup</button></div>`;
+    return `${head}<div class="hc fold"><h2 class="fold-title">Doorbell (Easy Ring Styler)</h2>
+      <div class="fold-intro">Pick the card. The popup is a copy of it, set to start live with sound, titled “${RING_TITLE}”, closing after
+        ${RING_DURATION} s. You can change everything in the popup's editor next.</div>${body}</div>`;
+  }
+
+  async _ringClick(act, v) {
+    if (act === "ring-back") { this._ring = null; this._render(); return; }
+    if (act === "ring-blank") { this._ring = null; this._newEdit(null, {}); return; }
+    if (act === "ring-start") {
+      this._ring = { step: "pick", loading: true, cards: [], pick: -1, alert: true };
+      this._render();
+      try { this._ring.cards = await ringScan((m) => this._ws(m)); } catch (err) { this._ring.err = err?.message || String(err); }
+      if (!this._ring) return;
+      this._ring.loading = false;
+      if (this._ring.cards.length === 1) this._ring.pick = 0;
+      this._render(); return;
+    }
+    if (act === "ring-create") await this._ringCreate();
+  }
+
+  async _ringCreate() {
+    const r = this._ring, f = r?.cards?.[r.pick];
+    if (!f) return;
+    const st = this._state, states = this._hass?.states || {};
+    const name = freeName("doorbell", Object.keys(st.popups || {}), "-", "doorbell");
+    const notes = [];
+    try {
+      await this._ws({ type: `${DOMAIN}/admin/popup_save`, name, popup: { card: ringPopupCard(f.config), title: RING_TITLE, duration: RING_DURATION } });
+      if (r.alert) {
+        const id = freeName("doorbell_ring", (st.alerts || []).map((a) => a.id), "_", "doorbell");
+        const res = ringAlert(f.config, states, name, id);
+        if (res.skip) notes.push(res.skip);
+        else {
+          await this._ws({ type: `${DOMAIN}/admin/alerts_save`, alerts: [...(st.alerts || []), res.alert] });
+          const tg = Object.entries(st.targets || {}).filter(([, t]) => t.banners !== false);
+          for (const [tn, t] of tg) {
+            const { ids, ...keep } = t;
+            await this._ws({ type: `${DOMAIN}/admin/target_save`, name: tn, old_name: tn, target: { ...keep, alerts: [...(t.alerts || []), id] } });
+          }
+          notes.push(tg.length ? `The alert “Doorbell” opens it on the screens of ${tg.map(([tn]) => tn).join(", ")}.`
+            : "The alert “Doorbell” is made, but no target shows banners yet: add it to one on the Targets tab.");
+        }
+      }
+      await this._reload();
+      this._ring = null;
+      this._newEdit(name, this._state.popups?.[name] || {});
+      this._toast(`Made the popup “${name}”. ${notes.join(" ")} Check it, then ▶ to show it on this screen.`);
+    } catch (err) { this._toast(err?.message || String(err), true); }
+  }
+
   _renderPopups() {
     const pops = Object.entries(this._state.popups || {}).sort(([a], [b]) => a.localeCompare(b));
     const what = (p) => p.view ? (this._dash.find((o) => o.value === p.view)?.label || p.view) : p.card ? "Cards" : `Banner: ${p.message || ""}`;
@@ -1810,7 +1956,7 @@ data:
     if (act === "tab") {
       if ((this._te?.dirty || this._be?.dirty || this._ae?.dirty) && !confirm("Leave without saving?")) return;
       if (this._le?.dirty && !confirm("Leave without saving?")) return;
-      this._tab = v; this._edit = null; this._te = null; this._ae = null; this._be = null; this._imp = null; this._le = null; this._render(); if (v !== "popups") this._reload(); if (v === "notifications" || v === "targets") this._ntLoad(v === "targets" ? "src" : "both"); return;
+      this._tab = v; this._edit = null; this._te = null; this._ae = null; this._be = null; this._imp = null; this._le = null; this._ring = null; this._render(); if (v !== "popups") this._reload(); if (v === "notifications" || v === "targets") this._ntLoad(v === "targets" ? "src" : "both"); return;
     }
     if (act.startsWith("nt-")) { await this._ntClick(act, v); return; }
     if (act === "ban-new") { this._openBanner("", null); return; }
@@ -1877,7 +2023,11 @@ data:
     }
     if (act === "msg-x") { this._msg = null; this._render(); return; }
     if (act === "reload") { this._reload(); return; }
-    if (act === "new") { this._newEdit(null, {}); return; }
+    if (act === "new") { // with Easy Ring Styler installed: a blank popup, or a doorbell from one of its cards
+      if (customElements.get("easy-ring-styler-card")) { this._ring = { step: "choose" }; this._render(); } else this._newEdit(null, {});
+      return;
+    }
+    if (act.startsWith("ring-")) { await this._ringClick(act, v); return; }
     if (act === "edit") { this._newEdit(v, this._state.popups[v]); return; }
     if (act === "cancel") { if (this._edit?.dirty && !confirm("Leave without saving?")) return; this._edit = null; this._pv = null; this._render(); return; }
     if (act === "mode") { this._edit.mode = v; this._edit.dirty = true; this._render(); return; }
@@ -1980,6 +2130,7 @@ data:
   async _onChange(ev) {
     const t = ev.target;
     if (t.dataset.nts && t.dataset.nts !== "search") { await this._ntChange(t); return; }
+    if (t.dataset.ring && this._ring) { if (t.dataset.ring === "pick") this._ring.pick = Number(t.value); else this._ring.alert = t.checked; this._render(); return; }
     if (t.dataset.to && this._te) {
       const tt = this._te.t, k = t.dataset.to, v = t.dataset.v;
       tt.speakers ||= []; tt.phones ||= [];
@@ -2268,8 +2419,10 @@ const STYLE = `
   .ntsrc > .ntcalls { margin: 0; border-radius: 0; }
   .ntsrc > .ntcalls > .item { border-left: 0; border-right: 0; border-bottom: 0; border-radius: 0; padding-left: 28px; }
   .muted.small { font-size: 13px; }
+  label.item.ringpick { cursor: pointer; } label.item.ringpick input[type=radio] { width: 18px; height: 18px; margin: 0 4px; accent-color: var(--primary-color); }
   .v2 .hc.fold > .pchips, .v2 .hc.fold > .ntfil, .v2 .hc.fold > .ntsrc, .v2 .hc.fold > .msg, .v2 .hc.fold > button.btn,
-  .v2 .hc.fold > h3 { margin-left: 16px; margin-right: 16px; }
+  .v2 .hc.fold > h3, .v2 .hc.fold > .row-btns { margin-left: 16px; margin-right: 16px; }
+  .v2 .hc.fold > .row-btns { margin-bottom: 16px; }
   .v2 .hc.fold > button.btn { margin-bottom: 16px; }
   .ntfil select { width: auto !important; }
   @media (max-width: 600px) { .ntq { max-width: none; } .ntsrc > .ntcalls > .item { padding-left: 12px; } }
@@ -2365,4 +2518,5 @@ const STYLE = `
   .fctl.incl { align-items: flex-start; } .incl details { margin-top: 4px; } .incl summary { cursor: pointer; }
 `;
 
+EasyAlertPopupsPanel.RING = { freeName, ringFindCards, ringLabel, ringPopupCard, ringAlert, ringScan }; // for the tests
 if (!customElements.get("easy-alerts-panel")) customElements.define("easy-alerts-panel", EasyAlertPopupsPanel);

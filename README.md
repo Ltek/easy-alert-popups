@@ -45,7 +45,7 @@ Moving from [AlertTicker Card](https://github.com/djdevil/AlertTicker-Card)? See
 - [Terms](#-terms) — the words used on every page
 - [Features at a Glance](#features-at-a-glance)
 - [The Easy Alerts & Popups page](#-the-easy-alerts--popups-page)
-- [Popups](#-popups) — show, fields, close, popups defined once
+- [Popups](#-popups) — show, fields, close, the Easy Ring Styler doorbell, popups defined once
 - [Styles](#-styles) — looks, designs, banners until acknowledged
 - [Alerts](#-alerts) — Show as, collections, checked by Home Assistant
 - [Targets](#-targets) — who sees which alerts, cards, import
@@ -326,6 +326,26 @@ triggers:
     event_type: easy_alerts_closed
     event_data: {popup_id: doorbell}
 ```
+
+### Doorbell popup from Easy Ring Styler
+
+With [Easy Ring Styler Card](https://github.com/Ltek/easy-ring-styler-card) installed (v2026.12.16.49 or later),
+**Popups → New popup** offers **Doorbell (Easy Ring Styler)**: no YAML.
+
+1. It finds every Easy Ring Styler card on your dashboards (inside stacks, grids, conditional cards and sections),
+   listed by the card's name or its live camera's, with the dashboard and view. Dashboards in YAML or made by a
+   strategy can't be read here and are skipped.
+2. Pick one. The popup **doorbell** (or `doorbell-2`…) is a copy of that card set to start live, with sound and
+   tappable (`dashboard_behavior: interactive`, `dashboard_start: live`, `dashboard_live_muted: false`, without
+   `doorbell_open_viewer`), titled "Someone is at the front door", closing after 60 s, for every screen.
+3. **Also make the alert** (on by default) adds the alert **Doorbell**, which opens the popup when the card's
+   `doorbell_entity` rings: an `event.*` entity's new event with `event_type` `ring` (or `press`, `single_press`,
+   `ding` on a doorbell), or a `binary_sensor.*` going from off to on. It's added to every target that shows
+   banners. A card without a `doorbell_entity` gets no alert: send the popup from an automation (`popup: doorbell`).
+4. The popup opens in its editor to check; **▶** shows it on this screen.
+
+On a screen, the popup's card takes over the camera's live stream from the dashboard's card and hands it back when
+the popup closes, and the card's own viewer waits while the popup is open.
 
 ### Popups defined once
 

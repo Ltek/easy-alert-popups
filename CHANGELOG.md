@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.16.56
+
+- **Doorbell popup from Easy Ring Styler, no YAML.** With Easy Ring Styler Card installed, Popups → New popup offers
+  **Doorbell (Easy Ring Styler)**: pick one of your Easy Ring Styler cards (found on every dashboard, at any depth),
+  and it makes the popup **doorbell** (a copy of the card, live with sound, "Someone is at the front door", 60 s) and,
+  if you like, the alert **Doorbell** that opens it when the card's doorbell rings (an event's ring, or a binary
+  sensor turning on), in every target that shows banners. The popup opens in its editor to check and ▶ test.
+
 ## v2026.12.13.55
 
 - **Notifications tab (new): one place for every notification in the house.**
