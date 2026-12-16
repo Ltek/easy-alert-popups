@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.16.61
+
+- **No more Back buttons.** The tabs are the way back: tapping the open tab leaves an editor (it asks first when
+  something isn't saved, now in the popup editor too). On a narrow screen the open tab is scrolled into view.
+- **An editor's actions are on its title row** (Save, ▶, Send, Duplicate, Delete), not in a bar above the card; the row
+  stays in view while the editor scrolls. The same for the import pages, the doorbell starter (with Cancel) and the
+  Rule Sets tab (Export, Import, Save).
+
 ## v2026.12.16.60
 
 - **Status: Export and Copy.** One file with the findings and what's needed to review them: your setup (as a backup

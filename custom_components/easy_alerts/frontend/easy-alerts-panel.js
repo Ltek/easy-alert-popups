@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.16.60
+// Version: v2026.12.16.61
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -317,6 +317,10 @@ class EasyAlertPopupsPanel extends HTMLElement {
         : this._tab === "notifications" ? this._renderNotifications()
         : this._tab === "status" ? this._renderStatus()
         : this._tab === "activity" ? this._renderActivity() : this._renderSettings()}${foot}</div>`;
+    { // the tabs scroll on a narrow screen: keep the open one in view (it's the way back from an editor)
+      const tb = this._root.querySelector(".tabs"), on = tb?.querySelector(".tab.on");
+      if (tb && on && tb.scrollWidth > tb.clientWidth) tb.scrollLeft = Math.max(0, on.offsetLeft - tb.offsetLeft - (tb.clientWidth - on.offsetWidth) / 2);
+    }
     if (this._edit) this._renderPreview();
     if (this._tab === "banners") { this._drawBanners(); this._stylePreview(); }
     if (this._le && (this._tab === "rulesets" || this._tab === "themes")) {
@@ -496,14 +500,10 @@ class EasyAlertPopupsPanel extends HTMLElement {
     return `
       <div class="editor ${this._narrow ? "narrow" : ""}">
         <div class="form">
-          <div class="toolbar">
-            <button class="btn" data-act="ban-back">${ICON.back} Styles</button>
-            <div class="grow"></div>
+          <div class="hc fold"><div class="fold-head"><h2 class="fold-title">${esc(e.name || "New style")}</h2><div class="tacts">
             <button class="btn ${saved ? "saved" : "accent"}" data-act="ban-save" id="bsavebtn">${saved ? "Saved" : "Save"}</button>
             <div class="iacts">${IB("ban-here-edit", null, "mdi:play-outline", "Preview: saves, then shows it on this screen")}${IB("ban-send-edit", null, "mdi:send-outline", "Test send: saves, then shows it on every open screen")}
-            ${e.old_name ? IB("ban-dup", null, "mdi:content-copy", "Duplicate") + IB("ban-del", null, "mdi:delete-outline", "Delete this style", "del") : ""}</div>
-          </div>
-          <div class="hc fold"><h2 class="fold-title">${esc(e.name || "New style")}</h2><div class="fold-intro"><b>An alert's look</b>, in Easy Alert Card and as a banner, and how its banner behaves. Changes apply when you Save.</div>
+            ${e.old_name ? IB("ban-dup", null, "mdi:content-copy", "Duplicate") + IB("ban-del", null, "mdi:delete-outline", "Delete this style", "del") : ""}</div></div></div><div class="fold-intro"><b>An alert's look</b>, in Easy Alert Card and as a banner, and how its banner behaves. Changes apply when you Save.</div>
           <section class="grp">
             <h4>Style</h4>
             ${row("Name", `<input data-bf="__name" value="${esc(e.name)}" placeholder="washer-done">`, `Alerts pick it on the Alerts tab; automations use <code id="bname">style: ${esc(e.name || "washer-done")}</code>. Lower case, numbers, _ or -.`)}
@@ -632,16 +632,16 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const items = kind === "rulesets" ? (st.rule_sets || []).map((r) => [String(r.id), r.name || r.id]) : Object.entries(st.themes || {}).map(([k, t]) => [k, t.name || k]);
     const saved = le && !le.dirty;
     return `
-      <div class="toolbar">
-        <div class="muted grow">${kind === "rulesets"
-          ? "Rule sets: which entities (or notifications) an alert covers. Every alert can use any of them; a change here changes it for all."
-          : "Your themes (copies of the built-in ones with your own look). Every alert can use any of them."}</div>
+      <div class="hc fold"><div class="fold-head"><h2 class="fold-title">${kind === "rulesets" ? "Rule Sets" : "Themes"}</h2><div class="tacts">
         ${kind === "rulesets" ? `<button class="btn" data-act="io-export" data-v="rule_sets" title="Downloads every rule set as a file (to share or keep)">Export</button>
         <button class="btn" data-act="io-import" title="Adds rule sets from an export, as a file or pasted; you choose what to do with a name already in use">Import</button>` : ""}
         <button class="btn ${saved ? "saved" : "accent"}" data-act="lib-save" id="lsavebtn" ${le ? "" : "disabled"}>${saved ? "Saved" : "Save"}</button>
-      </div>
+      </div></div>
+      <div class="fold-intro">${kind === "rulesets"
+          ? "Rule sets: which entities (or notifications) an alert covers. Every alert can use any of them; a change here changes it for all."
+          : "Your themes (copies of the built-in ones with your own look). Every alert can use any of them."}</div>
       ${items.length ? `<div class="libuse">${items.map(([id, n]) => `<span class="chip">${esc(n)} <span class="muted">${(uses[id] || []).length ? "· " + esc(uses[id].join(", ")) : "· not used"}</span></span>`).join("")}</div>` : ""}
-      <section class="grp hc"><div id="le-ed"></div></section>`;
+      <section class="grp grp-lib"><div id="le-ed"></div></section></div>`;
   }
 
   async _openLibrary(kind) {
@@ -854,7 +854,6 @@ class EasyAlertPopupsPanel extends HTMLElement {
 
   _renderFileImport() {
     if (this._fi.step === "source") return `
-      <div class="toolbar"><button class="btn" data-act="fi-close">${ICON.back} Back</button></div>
       <div class="hc fold"><h2 class="fold-title">Import</h2>
         <div class="fold-intro">Alerts, styles, popups and rule sets from an export (Export on any tab), as a file or pasted.
           Nothing changes until you've chosen what to add.</div>
@@ -876,13 +875,12 @@ class EasyAlertPopupsPanel extends HTMLElement {
           .map(([v, l]) => `<option value="${v}" ${c === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>`;
     };
     return `
-      <div class="toolbar"><button class="btn" data-act="fi-close">${ICON.back} Back</button><div class="grow"></div>
-        <button class="btn accent" data-act="fi-apply" ${n ? "" : "disabled"}>Import ${n}</button></div>
-      <h3>Import</h3>
-      <div class="muted">From ${esc(fi.data.exported || "a file")}${fi.data.version ? ` (version ${esc(fi.data.version)})` : ""}. Nothing changes until you press Import.
+      <div class="hc fold"><div class="fold-head"><h2 class="fold-title">Import</h2><div class="tacts"><button class="btn" data-act="fi-close">Cancel</button>
+        <button class="btn accent" data-act="fi-apply" ${n ? "" : "disabled"}>Import ${n}</button></div></div>
+      <div class="fold-intro">From ${esc(fi.data.exported || "a file")}${fi.data.version ? ` (version ${esc(fi.data.version)})` : ""}. Nothing changes until you press Import.
         A copy gets a new name; alerts follow their rule set's, style's and popup's new names. Imported alerts aren't in any
         target yet: add them on the Targets tab.</div>
-      ${Object.entries(by).map(([k, l]) => `<h3>${KIND[k] || k} <span class="muted">· ${l.length}</span></h3><div class="list">${l.map(row).join("")}</div>`).join("")}`;
+      ${Object.entries(by).map(([k, l]) => `<h3>${KIND[k] || k} <span class="muted">· ${l.length}</span></h3><div class="list">${l.map(row).join("")}</div>`).join("")}</div>`;
   }
 
   async _restoreFile() {
@@ -1289,14 +1287,10 @@ class EasyAlertPopupsPanel extends HTMLElement {
     return `
       <div class="editor ${this._narrow ? "narrow" : ""}">
         <div class="form">
-          <div class="toolbar">
-            <button class="btn" data-act="tgt-back">${ICON.back} Targets</button>
-            <div class="grow"></div>
-            <button class="btn ${saved ? "saved" : "accent"}" data-act="tgt-save" id="tsavebtn">${saved ? "Saved" : "Save"}</button>
-            ${e.old_name ? `<div class="iacts">${IB("tgt-dup", null, "mdi:content-copy", "Duplicate")}${IB("tgt-del", null, "mdi:delete-outline", "Delete this target", "del")}</div>` : ""}
-          </div>
           <div class="hc fold">
-            <h2 class="fold-title">${esc(e.name || "New target")}</h2>
+            <div class="fold-head"><h2 class="fold-title">${esc(e.name || "New target")}</h2><div class="tacts">
+            <button class="btn ${saved ? "saved" : "accent"}" data-act="tgt-save" id="tsavebtn">${saved ? "Saved" : "Save"}</button>
+            ${e.old_name ? `<div class="iacts">${IB("tgt-dup", null, "mdi:content-copy", "Duplicate")}${IB("tgt-del", null, "mdi:delete-outline", "Delete this target", "del")}</div>` : ""}</div></div>
             <div class="fold-intro"><b>Who sees which alerts.</b> Pick the screens (or card IDs) and the alerts; its phones and
               speakers get every alert in it. Changes apply when you Save.</div>
             ${SROW("Name", `Automations can send to it too: <code>targets: [${esc(e.name || "kitchen-tablet")}]</code>`,
@@ -1468,12 +1462,11 @@ class EasyAlertPopupsPanel extends HTMLElement {
     if (im.done) {
       const d = im.done;
       return `
-        <div class="toolbar"><button class="btn" data-act="imp-close">${ICON.back} Targets</button></div>
-        <h3>Imported</h3>
-        <div>${d.cards} card(s) now show ${d.targets.length} target(s): <b>${d.targets.map(esc).join(", ")}</b>, on ${d.dashboards.map(esc).join(", ")}. Their alerts are on the Alerts tab, each target listing its own.</div>
+        <div class="hc fold"><div class="fold-head"><h2 class="fold-title">Imported</h2><div class="tacts"><button class="btn" data-act="imp-close">Done</button></div></div>
+        <div class="fold-intro">${d.cards} card(s) now show ${d.targets.length} target(s): <b>${d.targets.map(esc).join(", ")}</b>, on ${d.dashboards.map(esc).join(", ")}. Their alerts are on the Alerts tab, each target listing its own.</div>
         <div class="muted">The dashboards as they were are saved in <code>${esc(d.backup_path)}</code> in your configuration folder.
           Reload your screens (a wall tablet too) to see the change.</div>
-        <div style="margin-top:12px"><button class="btn" data-act="imp-restore" data-v="${esc(d.backup)}">Undo: put the dashboards back</button></div>`;
+        <div class="row-btns"><button class="btn" data-act="imp-restore" data-v="${esc(d.backup)}">Undo: put the dashboards back</button></div></div>`;
     }
     const cards = im.cards || [];
     const can = cards.filter((c) => c.can_change);
@@ -1489,13 +1482,9 @@ class EasyAlertPopupsPanel extends HTMLElement {
     const picked = cards.filter((c, i) => c.can_change && im.pick[i]);
     const nProf = new Set(picked.map((c) => im.names[cards.indexOf(c)])).size;
     return `
-      <div class="toolbar">
-        <button class="btn" data-act="imp-close">${ICON.back} Targets</button>
-        <div class="grow"></div>
-        <button class="btn accent" data-act="imp-apply" ${picked.length ? "" : "disabled"}>Import ${picked.length} card(s)</button>
-      </div>
-      <h3>Import from dashboards</h3>
-      <div class="muted">A dry run: nothing has changed yet. Each card below has its own alerts. Importing puts them on the
+      <div class="hc fold"><div class="fold-head"><h2 class="fold-title">Import from dashboards</h2><div class="tacts"><button class="btn" data-act="imp-close">Cancel</button>
+        <button class="btn accent" data-act="imp-apply" ${picked.length ? "" : "disabled"}>Import ${picked.length} card(s)</button></div></div>
+      <div class="fold-intro">A dry run: nothing has changed yet. Each card below has its own alerts. Importing puts them on the
         Alerts tab, makes a target with that name listing them, and leaves the card with just
         <code>target: &lt;name&gt;</code>, in the same place on its dashboard. Cards with the same settings get the same name,
         so they share one target. Every dashboard that changes is backed up first, and you can put it back afterwards.</div>
@@ -1503,7 +1492,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         <div class="muted" style="margin-top:8px">${picked.length} card(s) chosen → ${nProf} target(s).${cards.length - can.length ? ` ${cards.length - can.length} on YAML dashboards can't be changed here.` : ""}</div>`
         : `<div class="empty">No Easy Alert Card with its own alerts on your dashboards.</div>`}
       ${(im.backups || []).length ? `<h3>Earlier imports</h3><div class="list">${im.backups.map((b) => `<div class="item"><div class="grow">${esc(b.id.replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/, "$1-$2-$3 $4:$5"))}<div class="muted">${esc(b.dashboards.join(", "))}</div></div>
-        <button class="btn small" data-act="imp-restore" data-v="${esc(b.id)}">Put these dashboards back</button></div>`).join("")}</div>` : ""}`;
+        <button class="btn small" data-act="imp-restore" data-v="${esc(b.id)}">Put these dashboards back</button></div>`).join("")}</div>` : ""}</div>`;
   }
 
   async _importScan() {
@@ -1528,8 +1517,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
   // ── New popup: blank, or a doorbell from an Easy Ring Styler card on a dashboard ─────────────────────────────
   _renderRing() {
     const r = this._ring;
-    const head = `<div class="toolbar"><button class="btn" data-act="ring-back">${ICON.back} Popups</button></div>`;
-    if (r.step === "choose") return `${head}<div class="hc fold"><h2 class="fold-title">New popup</h2>
+    if (r.step === "choose") return `<div class="hc fold"><h2 class="fold-title">New popup</h2>
       <div class="fold-intro">Start from nothing, or from a doorbell card you already have.</div>
       <div class="list">
         <div class="item"><div class="ico"><ha-icon icon="mdi:card-plus-outline"></ha-icon></div><div class="grow">
@@ -1557,7 +1545,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
           : "This card has no doorbell_entity, so there's nothing to watch: send the popup from an automation instead.",
           SWITCH(`data-ring="alert" ${bell ? "" : "disabled"}`, r.alert && !!bell, "Also make the alert"))}
         <div class="row-btns"><button class="btn primary" data-act="ring-create" ${pick ? "" : "disabled"}>Create the doorbell popup</button></div>`;
-    return `${head}<div class="hc fold"><h2 class="fold-title">Doorbell (Easy Ring Styler)</h2>
+    return `<div class="hc fold"><div class="fold-head"><h2 class="fold-title">Doorbell (Easy Ring Styler)</h2><div class="tacts"><button class="btn" data-act="ring-back">Cancel</button></div></div>
       <div class="fold-intro">Pick the card. The popup is a copy of it, set to start live with sound, titled “${RING_TITLE}”, closing after
         ${RING_DURATION} s. You can change everything in the popup's editor next.</div>${body}</div>`;
   }
@@ -1711,14 +1699,10 @@ class EasyAlertPopupsPanel extends HTMLElement {
     return `
       <div class="editor ${this._narrow ? "narrow" : ""}">
         <div class="form">
-          <div class="toolbar">
-            <button class="btn" data-act="cancel">${ICON.back} Popups</button>
-            <div class="grow"></div>
+          <div class="hc fold"><div class="fold-head"><h2 class="fold-title">${esc(e.name || "New popup")}</h2><div class="tacts">
             <button class="btn ${saved ? "saved" : "accent"}" data-act="save" id="savebtn">${saved ? "Saved" : "Save"}</button>
             <div class="iacts">${IB("test-edit", null, "mdi:play-outline", "Preview: saves, then shows it on this screen")}${IB("send-edit", null, "mdi:send-outline", "Test send: saves, then sends it to its own targets")}
-            ${e.old_name ? IB("duplicate", null, "mdi:content-copy", "Duplicate") + IB("delete", null, "mdi:delete-outline", "Delete this popup", "del") : ""}</div>
-          </div>
-          <div class="hc fold"><h2 class="fold-title">${esc(e.name || "New popup")}</h2><div class="fold-intro"><b>A popup or banner automations send by name.</b> What it shows, how long, to whom and where. Changes apply when you Save.</div>
+            ${e.old_name ? IB("duplicate", null, "mdi:content-copy", "Duplicate") + IB("delete", null, "mdi:delete-outline", "Delete this popup", "del") : ""}</div></div></div><div class="fold-intro"><b>A popup or banner automations send by name.</b> What it shows, how long, to whom and where. Changes apply when you Save.</div>
           <section class="grp">
             <h4>What it shows</h4>
             ${row("Name", `<input data-f="__name" value="${esc(e.name)}" placeholder="doorbell">`, `What automations use: <code>popup: ${esc(e.name || "doorbell")}</code>. Lower case, numbers, _ or -.`)}
@@ -2063,9 +2047,9 @@ data:
       b.closest("section.sub")?.classList.toggle("open", o.has(v)); return;
     }
     if (act === "tab") {
-      if ((this._te?.dirty || this._be?.dirty || this._ae?.dirty) && !confirm("Leave without saving?")) return;
+      if ((this._te?.dirty || this._be?.dirty || this._ae?.dirty || this._edit?.dirty) && !confirm("Leave without saving?")) return;
       if (this._le?.dirty && !confirm("Leave without saving?")) return;
-      this._tab = v; this._edit = null; this._te = null; this._ae = null; this._be = null; this._imp = null; this._le = null; this._ring = null; this._render(); if (v !== "popups") this._reload(); if (v === "notifications" || v === "targets") this._ntLoad(v === "targets" ? "src" : "both"); if (v === "status") { this._st = null; this._stLoad(); } return;
+      this._tab = v; this._edit = null; this._te = null; this._ae = null; this._be = null; this._imp = null; this._le = null; this._ring = null; this._fi = null; this._pv = null; this._render(); if (v !== "popups") this._reload(); if (v === "notifications" || v === "targets") this._ntLoad(v === "targets" ? "src" : "both"); if (v === "status") { this._st = null; this._stLoad(); } return;
     }
     if (act.startsWith("nt-")) { await this._ntClick(act, v); return; }
     if (act === "st-refresh") { this._st = null; this._render(); await this._stLoad(); return; }
@@ -2465,6 +2449,15 @@ const STYLE = `
   .v2 .te-ed { padding: 0 16px 12px; }
   .v2 .hc.fold { padding: 8px 0 4px; }
   .v2 .fold-title { font-size: var(--ha-card-header-font-size, 24px); font-weight: 400; margin: 12px 16px 8px; color: var(--ha-card-header-color, var(--primary-text-color)); }
+  /* An editor's title row: its name, and its actions (Save, preview, send, duplicate, delete) on the right; it stays
+     in view while the editor scrolls */
+  .v2 .fold-head { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; position: sticky; top: 56px; z-index: 3;
+    background: var(--ha-card-background, var(--card-background-color)); border-radius: var(--ha-card-border-radius, 12px) var(--ha-card-border-radius, 12px) 0 0; }
+  .v2 .fold-head > .fold-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .v2 .fold-head > .tacts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 16px 0 auto; }
+  .v2 .hc.fold > .libuse { margin: 0 16px 8px; }
+  .v2 .hc.fold > section.grp.grp-lib { margin: 0 8px 8px; border: 0; padding: 0; }
+  .v2 .hc.fold > .fold-intro + h3, .v2 .hc.fold > .list:last-child { margin-bottom: 16px; }
   .v2 .fold-intro { font-size: 14px; line-height: 1.5; margin: 0 16px 12px; color: var(--primary-text-color); }
   .v2 .hc.fold > .srow { border-top: 0; padding-top: 4px; }
   .v2 .hc.fold > section.grp, .v2 .hc.fold > section.grp.sub, .v2 .hc.fold > section.grp.sub.open {
@@ -2605,6 +2598,8 @@ const STYLE = `
     .item { flex-wrap: wrap; }
     .item .grow { flex-basis: 100%; }
     .toolbar { top: 92px; }
+    .v2 .fold-head { top: 92px; }
+    .v2 .fold-head > .tacts { margin: 0 8px 8px; width: 100%; }
     .body { padding: 8px; }
     .v2 .hc.fold > .row-head, .v2 .hc.fold > .list, .v2 .hc.fold > section.grp { margin-left: 8px; margin-right: 8px; }
     .v2 .srow { grid-template-columns: 1fr; gap: 6px; }
