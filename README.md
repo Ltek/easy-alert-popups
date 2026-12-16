@@ -482,7 +482,8 @@ your backups. A card shows its own alerts' history; its Clear history clears the
 ### Export and import
 
 Alerts, Styles, Popups and Rule Sets each have **Export** and **Import** (the Alerts tab also exports just the alert
-you have open). An export file holds those items; importing one lists what's in it, and for a name already in use you
+you have open). An export file holds those items. **Import** takes the file, or its text pasted in (from a message or a forum
+post); it lists what's in it, and for a name already in use you
 choose **Add as a copy**, **Replace mine** or **Skip**. Copies get new names, and alerts follow their rule set's,
 style's and popup's new names. Targets can be exported but come back only with a backup.
 

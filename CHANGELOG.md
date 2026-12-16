@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.16.58
+
+- **Import: paste it in.** Import (on Alerts, Styles, Popups and Rule Sets) opens a page with **Open a file…** and a
+  box to paste an export's text, from a message, a forum post or another Home Assistant.
+- **Alerts tab:** **Alert Presets** is a box of its own, above a **Configured alerts** box (the add buttons and your
+  alerts). Each folds from its title; presets start folded. Easy Alert Card's own editor is unchanged.
+
 ## v2026.12.16.57
 
 - **Fix: Popups → New popup didn't offer "Doorbell (Easy Ring Styler)"** when the page was opened directly (after a

@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.16.57
+// Version: v2026.12.16.58
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -451,7 +451,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
           (place, size, timing, until acknowledged). It sets no priority: that's the alert's. Each alert picks one (Alerts
           tab); automations use <code>style: &lt;name&gt;</code>. A preset can be used as it is, by its id.</div>
 <button class="btn" data-act="io-export" data-v="styles" title="Downloads every style as a file (to share or keep)">Export</button>
-        <button class="btn" data-act="io-import" title="Adds styles from an export file; you choose what to do with a name already in use">Import</button>
+        <button class="btn" data-act="io-import" title="Adds styles from an export, as a file or pasted; you choose what to do with a name already in use">Import</button>
         <button class="btn primary" data-act="ban-new">${ICON.plus} New style</button>
       </div>
       ${lib.length ? `<div class="bgrid">${lib.map(([name, st]) => `
@@ -635,7 +635,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
           ? "Rule sets: which entities (or notifications) an alert covers. Every alert can use any of them; a change here changes it for all."
           : "Your themes (copies of the built-in ones with your own look). Every alert can use any of them."}</div>
         ${kind === "rulesets" ? `<button class="btn" data-act="io-export" data-v="rule_sets" title="Downloads every rule set as a file (to share or keep)">Export</button>
-        <button class="btn" data-act="io-import" title="Adds rule sets from an export file; you choose what to do with a name already in use">Import</button>` : ""}
+        <button class="btn" data-act="io-import" title="Adds rule sets from an export, as a file or pasted; you choose what to do with a name already in use">Import</button>` : ""}
         <button class="btn ${saved ? "saved" : "accent"}" data-act="lib-save" id="lsavebtn" ${le ? "" : "disabled"}>${saved ? "Saved" : "Save"}</button>
       </div>
       ${items.length ? `<div class="libuse">${items.map(([id, n]) => `<span class="chip">${esc(n)} <span class="muted">${(uses[id] || []).length ? "· " + esc(uses[id].join(", ")) : "· not used"}</span></span>`).join("")}</div>` : ""}
@@ -692,7 +692,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         <div class="abtns">
         <button class="btn" data-act="alerts-export" data-v="one" title="Downloads the alert you have open, with its style, rule set and targets (to share or keep)">Export this alert</button>
         <button class="btn" data-act="alerts-export" data-v="all" title="Downloads every alert, with the styles, rule sets and targets they use">Export all</button>
-        <button class="btn" data-act="io-import" title="Adds alerts (and their styles, rule sets, popups) from an export file; you choose what to do with a name already in use">Import</button>
+        <button class="btn" data-act="io-import" title="Adds alerts (and their styles, rule sets, popups) from an export, as a file or pasted; you choose what to do with a name already in use">Import</button>
         <button class="btn ${saved ? "saved" : "accent"}" data-act="alerts-save" id="asavebtn" ${ae ? "" : "disabled"}>${saved ? "Saved" : "Save"}</button>
         </div>
       </div>
@@ -825,9 +825,27 @@ class EasyAlertPopupsPanel extends HTMLElement {
   }
 
   async _importFile() {
+    this._fi = { step: "source", text: "" }; // open a file, or paste what was exported
+    this._render();
+  }
+
+  async _importFrom(how) {
+    const fi = this._fi;
+    let data;
     try {
-      const data = await this._readFile();
+      if (how === "file") data = await this._readFile();
+      else {
+        const t = String(fi?.text || "").trim();
+        if (!t) { this._toast("Paste what was exported first.", true); return; }
+        try { data = JSON.parse(t); } catch (_) { this._toast("That isn't an export: paste the whole file's text, from { to }.", true); return; }
+      }
       if (!data) return;
+      await this._importPlan(data);
+    } catch (err) { this._toast(err?.message || String(err), true); }
+  }
+
+  async _importPlan(data) {
+    try {
       const r = await this._ws({ type: `${DOMAIN}/admin/file_plan`, data });
       if (!r.items.length) { this._toast("There's nothing in that file to import (targets come back only with a backup).", true); return; }
       this._fi = { data, items: r.items, choices: Object.fromEntries(r.items.map((i) => [`${i.kind}:${i.key}`, i.exists ? "copy" : "add"])) };
@@ -836,6 +854,17 @@ class EasyAlertPopupsPanel extends HTMLElement {
   }
 
   _renderFileImport() {
+    if (this._fi.step === "source") return `
+      <div class="toolbar"><button class="btn" data-act="fi-close">${ICON.back} Back</button></div>
+      <div class="hc fold"><h2 class="fold-title">Import</h2>
+        <div class="fold-intro">Alerts, styles, popups and rule sets from an export (Export on any tab), as a file or pasted.
+          Nothing changes until you've chosen what to add.</div>
+        ${SROW("From a file", "An export file (.json) on this device.", `<button class="btn" data-act="fi-file">Open a file…</button>`)}
+        <div class="srow wide"><div class="sinfo"><div class="stitle">Paste it</div><div class="sdesc">The export's text, from { to }: from a
+          message, a forum post or another Home Assistant.</div></div>
+          <div class="sctl"><textarea data-fipaste rows="10" spellcheck="false" placeholder='{ "easy_alerts_export": 1, "alerts": [ … ] }'>${esc(this._fi.text || "")}</textarea>
+          <div class="row-btns"><button class="btn primary" data-act="fi-paste">Continue</button></div></div></div>
+      </div>`;
     const fi = this._fi, KIND = { alerts: "Alerts", styles: "Styles", popups: "Popups", rule_sets: "Rule sets" };
     const by = {};
     for (const i of fi.items) (by[i.kind] ||= []).push(i);
@@ -850,7 +879,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
     return `
       <div class="toolbar"><button class="btn" data-act="fi-close">${ICON.back} Back</button><div class="grow"></div>
         <button class="btn accent" data-act="fi-apply" ${n ? "" : "disabled"}>Import ${n}</button></div>
-      <h3>Import from a file</h3>
+      <h3>Import</h3>
       <div class="muted">From ${esc(fi.data.exported || "a file")}${fi.data.version ? ` (version ${esc(fi.data.version)})` : ""}. Nothing changes until you press Import.
         A copy gets a new name; alerts follow their rule set's, style's and popup's new names. Imported alerts aren't in any
         target yet: add them on the Targets tab.</div>
@@ -1591,7 +1620,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         <div class="muted">Popups you define here are sent from any automation with <code>popup: &lt;name&gt;</code>.
           Anything else in the action overrides their settings.</div>
 <button class="btn" data-act="io-export" data-v="popups" title="Downloads every popup as a file (to share or keep)">Export</button>
-        <button class="btn" data-act="io-import" title="Adds popups from an export file; you choose what to do with a name already in use">Import</button>
+        <button class="btn" data-act="io-import" title="Adds popups from an export, as a file or pasted; you choose what to do with a name already in use">Import</button>
         <button class="btn primary" data-act="new">${ICON.plus} New popup</button>
       </div>
       ${pops.length ? `<div class="list">${pops.map(([name, p]) => `
@@ -2010,6 +2039,7 @@ data:
     if (act === "alerts-export") { this._exportAlerts(v === "one"); return; }
     if (act === "io-export") { this._exportKind(v); return; }
     if (act === "io-import") { this._importFile(); return; }
+    if (act === "fi-file" || act === "fi-paste") { await this._importFrom(act === "fi-file" ? "file" : "paste"); return; }
     if (act === "fi-close") { this._fi = null; this._render(); return; }
     if (act === "fi-apply") {
       try {
@@ -2106,6 +2136,7 @@ data:
   _onInput(ev) {
     const t = ev.target;
     if (t.dataset.nts === "search") { this._ntInput(t); return; }
+    if (t.dataset.fipaste != null && this._fi) { this._fi.text = t.value; return; }
     if (t.dataset.bf && this._be) {
       if (t.dataset.bf === "__name") this._be.name = t.value.trim().toLowerCase();
       else if (t.type !== "checkbox" && t.tagName !== "SELECT") this._be.b[t.dataset.bf] = t.value;

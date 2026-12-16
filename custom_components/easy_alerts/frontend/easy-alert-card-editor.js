@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.13.114
+// Version: v2026.12.16.115
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.13.114";
+const CARD_VERSION = "2026.12.16.115";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -8949,6 +8949,14 @@ class EasyAlertCardEditor extends LitElement {
           </div>
           <span class="filter-count-chevron">${open ? "▲" : "▼"}</span>
         </div>
+        ${this._renderTemplatesBody(open, toast)}
+      </div>`;
+  }
+
+  /** The presets' list (and the "added" note), under their header or in the page's Alert Presets box. */
+  _renderTemplatesBody(open, toast) {
+    const lang = this._lang || "en";
+    return html`
         ${toast ? html`<div class="rs-notice eac-tpl-toast"><ha-icon class="eac-mi" icon="mdi:check"></ha-icon> ${this._t("templates_added").replace("{name}", toast.name)}</div>` : ""}
         ${open ? html`<div class="eac-tpl-list">
           ${this._tplPreview && this._presets()[this._tplPreview] ? html`<div class="rs-notice"><ha-icon class="eac-mi" icon="mdi:magnify"></ha-icon> ${this._t("templates_previewing")
@@ -8986,8 +8994,7 @@ class EasyAlertCardEditor extends LitElement {
                 </div>` : ""}
               </div>`;
           })}
-        </div>` : ""}
-      </div>`;
+        </div>` : ""}`;
   }
 
   /** History: what this browser stores, what the card's 📋 panel shows, and a viewer. */
@@ -9053,17 +9060,54 @@ class EasyAlertCardEditor extends LitElement {
     `;
   }
 
+  /** A top-level box on the Easy Alerts & Popups page's Alerts tab: a › chevron, an accent title and a line saying
+   *  what's in it; the title folds it. */
+  _libBox(cls, icon, title, sub, open, toggle, body) {
+    return html`<section class="eac-libbox ${cls} ${open ? "is-open" : ""}">
+      <div class="eac-libbox-h" role="button" tabindex="0" aria-expanded="${open}" @click="${toggle}"
+        @keydown="${(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}">
+        <span class="eac-libbox-chev"></span><ha-icon class="eac-mi" icon="${icon}"></ha-icon>
+        <span class="eac-libbox-t">${title}</span><span class="eac-libbox-s">${sub}</span></div>
+      ${open ? html`<div class="eac-libbox-b">${body}</div>` : ""}</section>`;
+  }
+
+  /** The page's Alerts tab: Alert Presets in a box of its own, above the Configured Alerts box. */
+  _renderLibAlertsTab(alerts) {
+    this._bannerNames(); // redraw when the styles arrive or change (each row's icon)
+    const tplOpen = !!this._templatesOpen, listOpen = !this._libListShut;
+    const toast = this._templateToast && Date.now() - this._templateToast.at < 6000 ? this._templateToast : null;
+    const notice = (k, fn) => html`<div class="rs-notice">${k} <a href="#" class="rs-link" @click="${(e) => { e.preventDefault(); fn(); this.requestUpdate(); }}">${this._t("notify_close")}</a></div>`;
+    return html`
+      ${this._libBox("eac-libbox--tpl", "mdi:shape-plus-outline", this._t("templates_title"), this._t("templates_sub"), tplOpen, () => {
+        this._templatesOpen = !tplOpen; if (tplOpen && this._tplPreview) this._toggleTemplatePreview(this._tplPreview); this._markTemplateHintSeen(); this.requestUpdate(); },
+        this._renderTemplatesBody(true, toast))}
+      ${!tplOpen && toast ? this._renderTemplatesBody(false, toast) : ""}
+      ${this._libBox("eac-libbox--list", "mdi:format-list-bulleted", this._t("alerts_list"), `${alerts.length} ${alerts.length === 1 ? "item" : "items"}`, listOpen,
+        () => { this._libListShut = listOpen; this.requestUpdate(); }, html`
+        <div class="add-alert-grid">
+          ${[["entity", "add_btn_entity", "mode_entity_help"], ["rs_entity", "add_btn_rs_entity", "mode_rs_entity_help"], ["rs_notify", "add_btn_rs_notify", "mode_rs_notify_help"]].map(([m, k, h]) => html`
+            <button class="rs-btn rs-btn--add" title="${this._t(h)}" @click="${() => this._addAlert(m)}">${this._modeIcon(m)}<span>${this._t(k)}</span></button>`)}
+        </div>
+        ${this._migratedCount ? notice(this._t("migration_notice").replace("{n}", this._migratedCount), () => { this._migratedCount = 0; }) : ""}
+        ${this._priorityMigrated ? notice(`↕ ${this._t("priority_migration_notice")}`, () => { this._priorityMigrated = false; }) : ""}
+        ${this._lookMigrated ? notice(this._t("look_migration_notice").replace("{n}", this._lookMigrated.moved).replace("{m}", this._lookMigrated.made), () => { this._lookMigrated = null; }) : ""}
+        ${alerts.length === 0 ? html`<div class="empty-alerts">${this._t("no_alerts")}</div>`
+          : this._libOrder(alerts).map((index) => this._renderAlertItem(alerts[index], index))}`)}
+    `;
+  }
+
   _renderAlertsTab() {
     const alerts = this._config.alerts || [];
     if (this.libraryMode === "alerts") this._bannerNames(); // redraw when the styles arrive or change (each row's icon)
 
+    if (this.libraryMode === "alerts") return this._renderLibAlertsTab(alerts);
     return html`
       ${this._renderSectionHeader("tab_alerts")}
       <div class="add-alert-grid">
         ${[["entity", "add_btn_entity", "mode_entity_help"], ["rs_entity", "add_btn_rs_entity", "mode_rs_entity_help"], ["rs_notify", "add_btn_rs_notify", "mode_rs_notify_help"]].map(([m, k, h]) => html`
           <button class="rs-btn rs-btn--add" title="${this._t(h)}" @click="${() => this._addAlert(m)}">${this._modeIcon(m)}<span>${this._t(k)}</span></button>`)}
       </div>
-      ${this._renderTemplatesPanel()}
+      ${this.libraryMode === "alerts" ? "" : this._renderTemplatesPanel()}
       ${this._migratedCount ? html`<div class="rs-notice"><ha-icon class="eac-mi" icon="mdi:puzzle-outline"></ha-icon> ${this._t("migration_notice").replace("{n}", this._migratedCount)}
         <a href="#" class="rs-link" @click="${(e) => { e.preventDefault(); this._migratedCount = 0; this.requestUpdate(); }}">${this._t("notify_close")}</a></div>` : ""}
       ${this._lookMigrated ? html`<div class="rs-notice"><ha-icon class="eac-mi" icon="mdi:palette-outline"></ha-icon> ${this._t("look_migration_notice").replace("{n}", this._lookMigrated.moved).replace("{m}", this._lookMigrated.made)}
@@ -13685,6 +13729,58 @@ class EasyAlertCardEditor extends LitElement {
       }
       .eac-theme-icon ha-icon {
         --mdc-icon-size: 22px;
+      }
+      .eac-libbox {
+        border: 1px solid var(--divider-color, #e0e0e0);
+        border-radius: 12px;
+        margin-bottom: 12px;
+        background: var(--card-background-color, transparent);
+      }
+      .eac-libbox.is-open {
+        border-color: var(--primary-color, #03a9f4);
+      }
+      .eac-libbox-h {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 14px;
+        cursor: pointer;
+        user-select: none;
+        flex-wrap: wrap;
+      }
+      .eac-libbox-chev {
+        width: 7px;
+        height: 7px;
+        flex: none;
+        margin: 0 4px;
+        border-right: 2px solid var(--primary-color, #03a9f4);
+        border-bottom: 2px solid var(--primary-color, #03a9f4);
+        transform: rotate(-45deg);
+        transition: transform 0.2s ease;
+      }
+      .eac-libbox.is-open .eac-libbox-chev {
+        transform: rotate(45deg);
+      }
+      .eac-libbox-h ha-icon {
+        --mdc-icon-size: 20px;
+        color: var(--primary-color, #03a9f4);
+      }
+      .eac-libbox-t {
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--primary-color, #03a9f4);
+      }
+      .eac-libbox-s {
+        font-size: 13px;
+        color: var(--secondary-text-color, #888);
+      }
+      .eac-libbox-b {
+        padding: 0 12px 12px;
+      }
+      .eac-libbox--tpl .eac-libbox-b .eac-tpl-list {
+        border-top: 0;
       }
       .eac-tpl-panel {
         margin-bottom: 12px;
