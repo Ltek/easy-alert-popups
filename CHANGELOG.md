@@ -1,5 +1,25 @@
 # Changelog
 
+## v2026.12.13.55
+
+- **Notifications tab (new): one place for every notification in the house.**
+  - **Sent:** every notification Home Assistant sends, of every kind: phone and other notify calls, the bell, speech
+    (`tts`, announcements), Easy Alerts' popups, banners and pushes (marked as its own), alerts that started, test
+    sends. Each shows who it went to, which automation or script sent it, and what became of it. Filter by kind,
+    time, recipient or source, or search. Kept across restarts: 30 days, up to 5,000 (Settings → Notification history;
+    message text can be left out).
+  - **Sources:** every notification each automation and script can send, found inside Home Assistant: UI, YAML and
+    blueprint ones (their real actions, with the inputs filled in), at any depth (`choose`, `if`, `repeat`,
+    `parallel`), and which scripts each one uses. Each shows when it last sent, how often in 7 days, or "Never sent in
+    30 days". Show the titles and messages with their current values, **Test send** one (filled in now, confirmed
+    first), or **Open** it in Home Assistant's editor.
+  - The summary at the top: how many there are, sent today, never sent, and sent from somewhere unknown (Node-RED,
+    an integration, Developer tools). Tap any recipient to see everything for it.
+- **Targets:** a chip says how many automation notifications reach each target's phones; tap it to see them.
+- **Activity** keeps what's waiting, snoozed and shown on each screen; its two sent lists moved to Notifications.
+- **Fix:** a popup's phone push (`easy_alerts.show` with `phones`) counted as a notification for rule sets; it's
+  Easy Alerts' own now, as alerts' pushes already were.
+
 ## v2026.12.13.54
 
 - **New designs, from Anashost's HA-Animated-cards:**

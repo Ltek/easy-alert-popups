@@ -42,6 +42,8 @@ class Matcher:
         self.results: dict[str, list[str] | None] = {}
         self.notifications: dict[str, dict[str, Any]] = {}  # the matched ones, as sent to the screens
         self.notify = NotifyTracker(hass, self._soon)
+        if getattr(hub, "notify_history", None) is not None:
+            self.notify.sink = hub.notify_history.add
         self._unsubs: list[CALLBACK_TYPE] = []
         self._later: CALLBACK_TYPE | None = None
         self._expire: CALLBACK_TYPE | None = None
@@ -54,6 +56,9 @@ class Matcher:
         self._unsubs.append(self.hass.bus.async_listen(EVENT_STATE_CHANGED, self._on_state))
         self._unsubs.append(async_track_time_interval(self.hass, self._every_minute, timedelta(minutes=1)))
         self.notify.start()
+        if getattr(self.hub, "inventory", None) is not None:
+            self.hub.inventory.start()
+            self.hass.async_create_task(self.hub.inventory.async_refresh_files())
         self.check()
         self._started = True
 
@@ -63,6 +68,8 @@ class Matcher:
             u()
         self._unsubs.clear()
         self.notify.stop()
+        if getattr(self.hub, "inventory", None) is not None:
+            self.hub.inventory.stop()
         for t in (self._later, self._expire):
             if t:
                 t()
@@ -238,6 +245,13 @@ class Matcher:
         for kk in [kk for kk in trig if kk not in live]:
             trig.pop(kk, None)  # no longer active: its snapshot goes (as the card did)
         if added:
+            for h in added:
+                a = self.hub.alerts.get(h["alert"]) or {}
+                self.hub.notify_history.add({"kind": "alert", "alert": h["alert"], "title": a.get("name") or h["alert"],
+                                             "message": h.get("message"), "entity": h.get("entity"),
+                                             "to": [f"target {t}" for t, tc in self.hub.targets.items()
+                                                    if h["alert"] in self.hub.target_ids(tc)],
+                                             "by_us": "Easy Alerts & Popups", "t": h["ts"] / 1000})
             self.hub.history[:0] = added[::-1]
             self.hub.history[:] = _prune_history(self.hub.history, self.hub.settings)
             self.hub.send({"type": "history", "add": added[::-1]}, [], [])
@@ -333,8 +347,9 @@ class Matcher:
                 es = w.states.get(a["entity"])
                 name = (getattr(es, "attributes", {}) or {}).get("friendly_name") or a["entity"]
                 msg = (d.get(self._cat(a)) or d["_default"]).replace("{name}", str(name))
+            by = f"alert {a.get('name') or a.get('_id') or ''}".strip()
             for spk in speakers if msg else []:
-                ctx = self.notify.own_context(msg)
+                ctx = self.notify.own_context(msg, by)
                 if spk.get("notify_service"):
                     self.hass.async_create_task(self.hass.services.async_call(
                         "notify", str(spk["notify_service"]).removeprefix("notify."),
@@ -356,7 +371,7 @@ class Matcher:
                 if isinstance(a.get("push_notify_data"), dict):
                     data["data"] = _walk(a["push_notify_data"], lambda s: self._resolve(a, s, w) if "{" in s else s)
                 for ph in phones:
-                    ctx = self.notify.own_context(msg)
+                    ctx = self.notify.own_context(msg, f"alert {a.get('name') or a.get('_id') or ''}".strip())
                     self.hass.async_create_task(self.hass.services.async_call("notify", ph, data, context=ctx))
 
 class _Entry:

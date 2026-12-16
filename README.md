@@ -30,7 +30,9 @@ Moving from [AlertTicker Card](https://github.com/djdevil/AlertTicker-Card)? See
 - 🧠 **Checked by Home Assistant** — every alert is matched once, on the server, the same on every screen; announcements and phone pushes are sent once
 - 📲 **Phones too** — a lock-screen notification with a camera snapshot next to the popup, from the same action
 - 😴 **Kiosk Satellite** — stops the screensaver and turns the screen on before a popup
-- 📋 **Activity** — what was sent, closed, snoozed or acknowledged, where and by whom
+- 🔔 **Notifications** — every notification sent (phones, the bell, speech, popups, banners), kept 30 days, and every one
+  your automations and scripts can send: when each last sent, which never do, and what came from somewhere else
+- 📋 **Activity** — what's waiting, snoozed and shown on each screen now
 - 🖼️ **Easy Alert Card included** — shows its screen's alerts inside a view; registered and kept up to date by the integration
 - 📥 **Import from dashboards** — turns your existing Easy Alert Cards into alerts and targets, with a dry run, backups and undo
 
@@ -178,7 +180,8 @@ Rendered from a demo house with made-up names (see [Development](#development)).
 | **Import from dashboards** | Existing cards become alerts and targets: dry run, backups, undo |
 | **Devices** | Name each device once, from any computer; per-device banner settings |
 | **Camera shapes** | Learned once and shared with every device |
-| **Activity** | Sends, closes, snoozes and acknowledgements, and what's waiting to be acknowledged |
+| **Notifications** | Every notification sent, of every kind, joined to the automation or script call that sent it |
+| **Activity** | What's waiting to be acknowledged, what's snoozed, and the banners each screen showed |
 
 ---
 
@@ -195,7 +198,8 @@ Easy Alerts & Popups → **Configure** (⚙). Admins only.
 | **Targets** | Who sees which alerts, and how their cards look, with a card preview; **Import from dashboards** |
 | **Rule Sets** | The library every alert shares, and which alerts use each |
 | **Devices** | Every device that has connected: what it calls itself, its login, its card version, whether it's open now. Name it, **Test** it, set its banner timing, or **Forget** it |
-| **Activity** | What's snoozed (with **Unsnooze**), what's waiting to be acknowledged, and recent sends and closes |
+| **Notifications** | **Sent**: every notification sent (phones, the bell, speech, popups, banners, alerts started, test sends), who it went to and which automation or script sent it, filtered by kind, time, recipient or source, kept across restarts (30 days, up to 5,000; Settings). **Sources**: every notification each automation and script can send, YAML and blueprint ones too, nested at any depth, with when it last sent and how often; **Test send** and **Open** in Home Assistant's editor. Tap a recipient to see everything for it |
+| **Activity** | What's snoozed (with **Unsnooze**), what's waiting to be acknowledged, and the banners each screen showed |
 | **Settings** | The page in the sidebar or not, the defaults for every popup, banners until acknowledged, and which copy of Easy Alert Card is in use |
 
 ---
@@ -649,12 +653,12 @@ Home Assistant.
   turn off **Don't show these alerts' banners on this view** in the card's editor to have both.
 
 **One alert shows several banners (notification rule sets)**
-- Activity tab → **Notifications Home Assistant saw** lists every notify call and bell notification, which automation
-  sent it and what became of it. One run of an automation that sends different words to each phone, or a phone push
+- Notifications tab → **Sent** lists every notify call and bell notification, which automation sent it and what became
+  of it (merged, a copy, new). One run of an automation that sends different words to each phone, or a phone push
   and a bell notification, is several notifications. Turn on **One alert per automation run** in the alert's
   notification rule set to show it once.
-- **Banners shown on screens** lists each banner a screen showed and why. Both lists are kept until Home Assistant
-  restarts.
+- Activity tab → **Banners shown on screens** lists each banner a screen showed and why (kept until Home Assistant
+  restarts).
 - **Download diagnostics** (Activity or Settings tab, or the integration's ⋮ menu) gives one file with your setup,
   what Home Assistant sees and both lists: attach it to an issue (it holds your logins' and devices' names).
 

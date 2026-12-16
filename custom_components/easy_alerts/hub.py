@@ -115,10 +115,18 @@ class Hub:
     settings: dict[str, Any] = field(default_factory=dict)  # sidebar, defaults {duration, snooze, priority}
     activity: deque = field(default_factory=lambda: deque(maxlen=ACTIVITY_KEPT))  # popup history, newest first (saved)
     banner_log: deque = field(default_factory=lambda: deque(maxlen=300))  # banners screens showed, newest first (not saved)
+    notify_history: Any = None  # notify_history.NotifyHistory: every notification sent, kept (the Notifications tab)
+    inventory: Any = None  # notify_inventory.Inventory: every notification the automations and scripts can send
     _next: int = 0
     _store: Store | None = None
 
     async def async_load(self) -> None:
+        from .notify_history import NotifyHistory  # noqa: PLC0415
+        from .notify_inventory import Inventory, match  # noqa: PLC0415
+
+        self.inventory = Inventory(self.hass)
+        self.notify_history = NotifyHistory(self.hass, lambda: self.settings)
+        self.notify_history.matcher = lambda e: match(self.inventory.sources(), e)
         self._store = Store(self.hass, STORE_VERSION, STORE_KEY)
         data = await self._store.async_load()
         if data is None:  # first start under the new name: take Easy Alert Popups' saved data (once)
@@ -193,6 +201,7 @@ class Hub:
             self._migrate_v31()
         if not data.get("v34"):  # imported alerts were put in a group named after their target: picked directly now
             self._migrate_v34()
+        await self.notify_history.async_load(seed=[e for e in self.activity if isinstance(e, dict)])
         sy = data.get("sync") or {}
         self.sync = {"snooze": {k: v for k, v in (sy.get("snooze") or {}).items() if float(v) > now * 1000},
                      "dismiss": dict(sy.get("dismiss") or {}),
@@ -368,7 +377,7 @@ class Hub:
     def set_settings(self, changes: dict[str, Any]) -> None:
         if "sidebar" in changes:
             self.settings["sidebar"] = bool(changes["sidebar"])
-        for k in ("ack_cycle", "ack_cue"):
+        for k in ("ack_cycle", "ack_cue", "history_days", "history_max", "history_text"):
             if k in changes:
                 if changes[k] in (None, ""):
                     self.settings.pop(k, None)
@@ -379,10 +388,18 @@ class Hub:
         self._save(1)
 
     @callback
-    def log(self, **entry: Any) -> None:
-        """Remember a send or a close for the admin page's Activity (newest first there)."""
-        self.activity.appendleft({"t": int(time.time()), **{k: v for k, v in entry.items() if v not in (None, "", [])}})
+    def log(self, sent_by: list[str] | None = None, **entry: Any) -> None:
+        """Remember a send or a close: the popups' activity (kept), and the notification history."""
+        e = {"t": int(time.time()), **{k: v for k, v in entry.items() if v not in (None, "", [])}}
+        self.activity.appendleft(e)
         self._save(30)
+        if self.notify_history is not None:
+            h = {**e, "t": round(time.time(), 1)}
+            if sent_by:
+                h["sent_by"] = sent_by
+            if h.get("kind") == "show":
+                h["to"] = [*(h.get("targets") or []), *(f"notify.{p}" for p in h.get("phones") or [])] or ["every screen"]
+            self.notify_history.add(h)
 
     @callback
     def clear_activity(self) -> None:
@@ -1018,6 +1035,8 @@ class Hub:
                 "matches": dict(m.results) if m else None,
                 "notifications_now": m.notify.entries() if m else None,
                 "notification_log": list(m.notify.log) if m else [], "banner_log": list(self.banner_log),
+                "notification_history": self.notify_history.items[:200] if self.notify_history else [],
+                "notification_sources": len(self.inventory.sources()) if self.inventory else 0,
                 "activity": list(self.activity)[:100], "history": list(self.history)[:50], "latched": list(self.latched),
                 "snoozed": {k: len(v) for k, v in self.sync.items()}}
 

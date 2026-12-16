@@ -58,7 +58,10 @@ class NotifyTracker:
         self._pending_persistent: list[dict[str, Any]] = []
         self._ctx: dict[str, dict[str, Any]] = {}
         self._own: set[str] = set()  # context ids of this integration's own sends
-        self._own_text: list[tuple[str, float]] = []  # and their messages (a notify group passes them on in new contexts)
+        self._own_text: list[tuple[str, float, str]] = []  # and their messages (a notify group passes them on in new contexts)
+        self._own_by: dict[str, str] = {}  # own context id → what sent it ("alert Leak", "popup doorbell", "test send")
+        self.sink: Callable[[dict[str, Any]], Any] | None = None  # the kept history (notify_history.add)
+        self._replaying = False
         self._seq = 0
         self._own_ids: set[str] = set()  # persistent notifications the integration itself made
         self._unsubs: list[CALLBACK_TYPE] = []
@@ -84,26 +87,50 @@ class NotifyTracker:
             u()
         self._unsubs.clear()
 
-    def own_context(self, message: str | None = None) -> Context:
+    def own_context(self, message: str | None = None, by: str | None = None) -> Context:
         """A context for the integration's own notify / TTS calls: those (and copies of their message for 15 s) are
-        never notifications."""
+        never notifications. `by` says what sent it, for the history."""
         c = Context()
         self._own.add(c.id)
         if len(self._own) > 200:
             self._own.pop()
+        label = by or "Easy Alerts & Popups"
+        self._own_by[c.id] = label
+        while len(self._own_by) > 200:
+            self._own_by.pop(next(iter(self._own_by)))
         if message:
             now = time.time()
-            self._own_text = [(m, t) for m, t in self._own_text if now - t < 15] + [(str(message), now)]
+            self._own_text = [x for x in self._own_text if now - x[1] < 15] + [(str(message), now, label)]
         return c
 
     def _own_message(self, message: str) -> bool:
         now = time.time()
-        return any(m == message and now - t < 15 for m, t in self._own_text)
+        return any(m == message and now - t < 15 for m, t, _b in self._own_text)
 
-    def _log(self, ctx: Context | None, **e: Any) -> None:
+    def _own_label(self, ctx: Context | None, message: Any = None) -> str:
+        if ctx:
+            for k in (ctx.id, ctx.parent_id):
+                if k and k in self._own_by:
+                    return self._own_by[k]
+        now = time.time()
+        return next((b for m, t, b in self._own_text if m == _s(message) and now - t < 15), "Easy Alerts & Popups")
+
+    def _log(self, ctx: Context | None, *, command: bool = False, **e: Any) -> None:
         cid, pid = (ctx.id, ctx.parent_id) if ctx else (None, None)
-        self.log.appendleft({"t": round(time.time(), 1), "run": (cid or "")[-8:], "sent_by": self._senders(cid, pid),
-                             **{k: v for k, v in e.items() if v not in (None, "", [])}})
+        entry = {"t": round(time.time(), 1), "run": (cid or "")[-8:], "sent_by": self._senders(cid, pid),
+                 **{k: v for k, v in e.items() if v not in (None, "", [])}}
+        self.log.appendleft(entry)
+        if self.sink and not command and not self._replaying:
+            h = {k: v for k, v in entry.items() if k != "id"}
+            if e.get("id"):
+                h["notification"] = e["id"]
+            if str(e.get("result") or "").startswith("ignored: sent by Easy Alerts"):
+                h["by_us"] = self._own_label(ctx, e.get("message"))
+                h["result"] = "sent by Easy Alerts & Popups"
+            try:
+                self.sink(h)
+            except Exception:  # noqa: BLE001 - the history is a record; the notification still counts
+                _LOGGER.exception("Easy Alerts & Popups: couldn't add to the notification history")
 
     # ── Events ────────────────────────────────────────────────────────────────────────────────────────────
     def _note_context(self, ctx: Context | None, entity_id: str | None) -> None:
@@ -137,6 +164,7 @@ class NotifyTracker:
     @callback
     def _on_persistent(self, update_type: Any, notifications: dict[str, Any]) -> None:
         kind = str(getattr(update_type, "value", update_type))
+        self._replaying = kind == "current"  # what's in the bell at start: not new sends
         if kind == "current":
             self._persistent = {}
         for nid, n in (notifications or {}).items():
@@ -163,6 +191,7 @@ class NotifyTracker:
                               "separately unless the rule set has 'One alert per automation run'") if run else "new (the bell)")
             self._persistent[nid] = {"title": _s(n.get("title")), "message": _s(n.get("message")), "ctx": ctx,
                                      "created_at": created.isoformat() if hasattr(created, "isoformat") else (created or _iso(time.time()))}
+        self._replaying = False
         self._on_change()
 
     @callback
@@ -184,11 +213,18 @@ class NotifyTracker:
                 self._pending_persistent.append({"ctx": ctx, "nid": _s(data["notification_id"]) if data.get("notification_id") else None,
                                                  "message": _s(data.get("message")), "at": time.time()})
             return
+        if dom in ("tts", "media_player"):
+            self._on_speech(ctx, dom, svc, data, d.get("target") or {})
+            return
         if dom != "notify":
             return
+        speech = isinstance(data.get("data"), dict) and _s(data["data"].get("type")).lower() in ("tts", "announce")
         if self._mine(ctx, data.get("message")):
-            self._log(ctx, kind="notify", to=[f"notify.{svc}"], title=_s(data.get("title")), message=_s(data.get("message")),
-                      result="ignored: sent by Easy Alerts & Popups itself")
+            self._log(ctx, kind="speech" if speech else "notify", to=[f"notify.{svc}"], title=_s(data.get("title")),
+                      message=_s(data.get("message")), result="ignored: sent by Easy Alerts & Popups itself")
+            return
+        if speech:  # an announcement through a notify action (Alexa Media, …): spoken, not a notification
+            self._log(ctx, kind="speech", to=[f"notify.{svc}"], message=_s(data.get("message")), result="spoken")
             return
         if svc == "persistent_notification":
             self._pending_persistent.append({"ctx": ctx, "nid": None, "message": _s(data.get("message")), "at": time.time()})
@@ -204,7 +240,7 @@ class NotifyTracker:
         now = ev.time_fired.timestamp() if ev.time_fired else time.time()
         tag = _s((data.get("data") or {}).get("tag")) if isinstance(data.get("data"), dict) and (data.get("data") or {}).get("tag") is not None else ""
         if is_companion_command(message):
-            self._log(ctx, kind="notify", to=dest, message=message, tag=tag, result="a phone command, not a notification")
+            self._log(ctx, command=True, kind="notify", to=dest, message=message, tag=tag, result="a phone command, not a notification")
             if message.strip() == "clear_notification" and tag:
                 keep = []
                 for n in self._items:
@@ -257,6 +293,23 @@ class NotifyTracker:
         self._prune()
         self._on_change()
 
+    def _on_speech(self, ctx: Context | None, dom: str, svc: str, data: dict, target: dict) -> None:
+        """A spoken notification (tts.*, an announcement): kept in the log and history; never a notification."""
+        def ids(v: Any) -> list[str]:
+            return [str(x) for x in (v if isinstance(v, list) else [v]) if x]
+
+        if dom == "tts" and (svc in ("speak", "say") or svc.endswith("_say")):
+            to, msg = ids(data.get("media_player_entity_id") or target.get("entity_id") or data.get("entity_id")), data.get("message")
+        elif dom == "media_player" and svc == "play_media" and (data.get("announce") or (data.get("extra") or {}).get("announce")
+                                                                 if isinstance(data.get("extra") or {}, dict) else False):
+            to, msg = ids(target.get("entity_id") or data.get("entity_id")), data.get("media_content_id")
+        else:
+            return
+        own = self._mine(ctx, msg)
+        self._log(ctx, kind="speech", to=to, message=_s(msg),
+                  result="ignored: sent by Easy Alerts & Popups itself" if own else "spoken")
+
+    @callback
     def _prune(self) -> bool:
         now = time.time()
         before = len(self._items)

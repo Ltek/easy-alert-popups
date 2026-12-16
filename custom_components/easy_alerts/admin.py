@@ -25,7 +25,8 @@ _POPUP_KEYS = ("view", "card", "title", "message", "theme", "priority", "duratio
 def async_register(hass: HomeAssistant) -> None:
     for cmd in (ws_state, ws_popup_save, ws_popup_delete, ws_unsnooze, ws_settings, ws_yaml, ws_activity_clear,
                 ws_alerts_save, ws_target_save, ws_target_delete, ws_library_save, ws_device_ack, ws_banner_save, ws_banner_delete, ws_style_save, ws_style_delete, ws_import_scan, ws_import_apply, ws_import_backups, ws_import_restore,
-                ws_backup, ws_restore, ws_file_plan, ws_file_import, ws_diagnostics, ws_logs_clear):
+                ws_backup, ws_restore, ws_file_plan, ws_file_import, ws_diagnostics, ws_logs_clear,
+                ws_notify_sources, ws_notify_history, ws_notify_history_clear, ws_notify_render, ws_notify_test):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -66,7 +67,9 @@ def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         "banner_log": list(hub.banner_log),
         "snoozes": hub.snooze_list(),
         "settings": {"sidebar": hub.sidebar, "defaults": hub.defaults(),
-                     "ack_cycle": hub.settings.get("ack_cycle"), "ack_cue": hub.settings.get("ack_cue")},
+                     "ack_cycle": hub.settings.get("ack_cycle"), "ack_cue": hub.settings.get("ack_cue"),
+                     "history_days": hub.notify_history.days, "history_max": hub.notify_history.max_items,
+                     "history_text": hub.notify_history.keep_text},
     })
 
 
@@ -138,6 +141,9 @@ def ws_unsnooze(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
         vol.Optional("sidebar"): bool,
         vol.Optional("ack_cycle"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=1, max=60))),
         vol.Optional("ack_cue"): vol.Any(None, vol.In(["glow_pulse", "glow", "pulse", "off"])),
+        vol.Optional("history_days"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1, max=365))),
+        vol.Optional("history_max"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=100, max=50000))),
+        vol.Optional("history_text"): bool,
         vol.Optional("defaults"): vol.Schema({
             vol.Optional("duration"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=86400))),
             vol.Optional("snooze"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=1440))),
@@ -150,7 +156,8 @@ def ws_unsnooze(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
 async def ws_settings(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     hub = _hub(hass)
     sidebar_before = hub.sidebar
-    hub.set_settings({k: msg[k] for k in ("sidebar", "defaults", "ack_cycle", "ack_cue") if k in msg})
+    hub.set_settings({k: msg[k] for k in ("sidebar", "defaults", "ack_cycle", "ack_cue", "history_days", "history_max",
+                                          "history_text") if k in msg})
     if "ack_cycle" in msg or "ack_cue" in msg:
         hub.push_ack_settings()
     if hub.sidebar != sidebar_before:
@@ -505,3 +512,146 @@ def ws_logs_clear(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
     if hub.matcher:
         hub.matcher.notify.log.clear()
     connection.send_result(msg["id"])
+
+
+# ── Notifications tab ─────────────────────────────────────────────────────────────────────────────────────
+def _public_call(c: dict[str, Any], st: dict[str, Any] | None) -> dict[str, Any]:
+    out = {k: v for k, v in c.items() if not k.startswith("_")}
+    out["stats"] = st or {"last": 0, "d1": 0, "d7": 0, "d30": 0}
+    return out
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/notify_sources"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_notify_sources(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Every automation and script that can send a notification, each call with when it last sent and how often;
+    the senders that aren't any of them; and the counts for the summary."""
+    import time  # noqa: PLC0415
+
+    hub = _hub(hass)
+    await hub.inventory.async_refresh_files()
+    srcs = hub.inventory.sources()
+    stats = hub.notify_history.stats()
+    month = time.time() - 30 * 86400
+    shown = [s for s in srcs if s["calls"] or s["via"]]
+    out, calls, never = [], 0, 0
+    for s in shown:
+        cs = [_public_call(c, stats.get((s["entity_id"], c["path"]))) for c in s["calls"]]
+        for c in cs:
+            calls += 1
+            c["never"] = c["enabled"] and s["on"] and c["stats"]["last"] < month
+            never += bool(c["never"])
+        out.append({k: v for k, v in s.items() if k not in ("calls", "scripts")} | {"calls": cs})
+    unknown: dict[str, dict[str, Any]] = {}
+    for e in hub.notify_history.items:
+        if e.get("kind") in ("notify", "persistent", "speech") and not e.get("source") and not e.get("by_us"):
+            for to in e.get("to") or ["the bell"]:
+                u = unknown.setdefault(to, {"to": to, "count": 0, "last": 0})
+                u["count"] += 1
+                u["last"] = max(u["last"], e.get("t") or 0)
+    connection.send_result(msg["id"], {
+        "sources": out, "unknown": sorted(unknown.values(), key=lambda u: -u["last"]), "read_at": hub.inventory.read_at,
+        "summary": {**hub.notify_history.summary(), "sources": len(shown), "calls": calls, "never": never}})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/admin/notify_history",
+    vol.Optional("kinds"): [str], vol.Optional("recipient"): vol.Any(str, [str], None), vol.Optional("source"): vol.Any(str, None),
+    vol.Optional("unknown", default=False): bool, vol.Optional("since"): vol.Any(None, vol.Coerce(float)),
+    vol.Optional("search"): vol.Any(str, None), vol.Optional("sends_only", default=False): bool,
+    vol.Optional("offset", default=0): vol.All(int, vol.Range(min=0)),
+    vol.Optional("limit", default=50): vol.All(int, vol.Range(min=1, max=500)),
+})
+@websocket_api.require_admin
+@callback
+def ws_notify_history(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    h = _hub(hass).notify_history
+    connection.send_result(msg["id"], h.query(**{k: msg.get(k) for k in (
+        "kinds", "recipient", "source", "unknown", "since", "search", "sends_only", "offset", "limit") if k in msg}))
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/notify_history_clear"})
+@websocket_api.require_admin
+@callback
+def ws_notify_history_clear(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    hub = _hub(hass)
+    hub.notify_history.clear()
+    hub.clear_activity()
+    if hub.matcher:
+        hub.matcher.notify.log.clear()
+    connection.send_result(msg["id"])
+
+
+def _render(hass: HomeAssistant, value: Any) -> tuple[Any, list[str]]:
+    """Templates in a value, rendered now (strings, lists, dicts). What can't be (it needs its run's trigger or
+    variables) is left as written, and said."""
+    from homeassistant.helpers.template import Template  # noqa: PLC0415
+
+    errors: list[str] = []
+
+    def one(v: Any) -> Any:
+        if isinstance(v, str):
+            if "{{" not in v and "{%" not in v:
+                return v
+            try:
+                return Template(v, hass).async_render(parse_result=False, strict=True)
+            except Exception as err:  # noqa: BLE001 - shown, not raised
+                errors.append(f"{v[:60]}: {err}")
+                return v
+        if isinstance(v, list):
+            return [one(x) for x in v]
+        if isinstance(v, dict):
+            return {k: one(x) for k, x in v.items()}
+        return v
+
+    return one(value), errors
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/admin/notify_render", vol.Required("texts"): [str]})
+@websocket_api.require_admin
+@callback
+def ws_notify_render(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Titles and messages with their current values (None: it needs its automation's run)."""
+    out = []
+    for t in msg["texts"][:500]:
+        v, errs = _render(hass, t)
+        out.append(None if errs else v)
+    connection.send_result(msg["id"], {"texts": out})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/admin/notify_test", vol.Required("entity_id"): str, vol.Required("path"): str,
+    vol.Optional("confirm", default=False): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_notify_test(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Test send one call: without confirm, what would be sent (templates rendered now); with it, sent for real."""
+    hub = _hub(hass)
+    call = hub.inventory.find(msg["entity_id"], msg["path"])
+    if not call:
+        connection.send_error(msg["id"], "not_found", "That notification isn't in the automation or script any more.")
+        return
+    action = str(call["action"])
+    if "{{" in action or "{%" in action or "." not in action:
+        connection.send_error(msg["id"], "templated", "Its action is a template, so it can only be sent by its automation.")
+        return
+    raw = call.get("_raw") or {}
+    data, errs = _render(hass, raw.get("data") or {})
+    target, errs2 = _render(hass, raw.get("target") or {})
+    preview = {"action": action, "data": data, "target": target, "errors": errs + errs2}
+    if not msg["confirm"]:
+        connection.send_result(msg["id"], {"preview": preview})
+        return
+    dom, svc = action.split(".", 1)
+    if not hass.services.has_service(dom, svc):
+        connection.send_error(msg["id"], "no_action", f"There is no action {action}.")
+        return
+    ctx = hub.matcher.notify.own_context(str(data.get("message") or ""), "test send") if hub.matcher else None
+    try:
+        await hass.services.async_call(dom, svc, data, target=target or None, blocking=True, context=ctx)
+    except Exception as err:  # noqa: BLE001 - said on the page
+        connection.send_error(msg["id"], "failed", f"{action} failed: {err}")
+        return
+    connection.send_result(msg["id"], {"preview": preview, "sent": True})

@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.13.54
+// Version: v2026.12.13.55
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -23,6 +23,8 @@ const SROW = (title, desc, ctl, wide = false) => `<div class="srow ${wide ? "wid
 const SWITCH = (attrs, on, label) => `<label class="tgl" title="${label}"><input type="checkbox" ${attrs} ${on ? "checked" : ""} aria-label="${label}"><span></span></label>`;
 /** A property chip on a list row (as the Alert Presets'): an icon and a short text. tone: "off" (greyed) or a priority. */
 const CHIP = (icon, text, tone = "") => `<span class="pchip ${tone}">${PRIO_DOT[tone] ? `<i class="pdot" style="background:${PRIO_DOT[tone]}"></i>` : icon ? `<ha-icon icon="${icon}"></ha-icon>` : ""}${esc(text)}</span>`;
+/** A chip that does something when tapped (filters, opens): the same look as CHIP. */
+const CHIPB = (act, v, icon, text, tone = "", title = "") => `<button class="pchip link ${tone}" data-act="${act}" data-v="${esc(v)}"${title ? ` title="${esc(title)}"` : ""}>${icon ? `<ha-icon icon="${icon}"></ha-icon>` : ""}${esc(text)}</button>`;
 const PRIO_DOT = { critical: "var(--error-color, #f44336)", warning: "var(--warning-color, #ff9800)", info: "var(--info-color, #2196f3)", low: "var(--disabled-color, #9e9e9e)" };
 /** An icon button, the same everywhere on the page (as on the Alerts tab: 24 px icons, 12 px apart in .iacts). */
 const IB = (act, v, icon, title, cls = "") => `<button class="ibtn ${cls}" data-act="${act}"${v != null ? ` data-v="${String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))}"` : ""} title="${title}" aria-label="${title}"><ha-icon icon="${icon}"></ha-icon></button>`;
@@ -204,8 +206,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
     if (!this._main) return;
     // Keep the cursor where it was: the field being typed in is drawn again, so focus it again
     const a = this._noRefocus ? null : this._root.activeElement;
-    const keep = a && (a.dataset?.f || a.dataset?.q || a.dataset?.dev || a.dataset?.def)
-      ? { sel: a.dataset.f ? `[data-f="${a.dataset.f}"]` : a.dataset.q ? `[data-q="${a.dataset.q}"]` : a.dataset.dev ? `[data-dev="${a.dataset.dev}"]` : `[data-def="${a.dataset.def}"]`,
+    const keep = a && (a.dataset?.f || a.dataset?.q || a.dataset?.dev || a.dataset?.def || a.dataset?.nts === "search")
+      ? { sel: a.dataset.f ? `[data-f="${a.dataset.f}"]` : a.dataset.q ? `[data-q="${a.dataset.q}"]` : a.dataset.dev ? `[data-dev="${a.dataset.dev}"]` : a.dataset.nts ? `[data-nts="search"]` : `[data-def="${a.dataset.def}"]`,
           start: a.selectionStart, end: a.selectionEnd } : null;
     this._renderNow();
     if (keep) {
@@ -220,7 +222,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
       <a class="issue" href="https://github.com/Ltek/easy-alert-popups/issues" target="_blank" rel="noopener">🐛 Report an issue</a>
       ${this._state?.version ? `<span class="ver">v${esc(this._state.version)}</span>` : ""}</div>`;
     const st = this._state;
-    const tabs = [["popups", "Popups"], ["banners", "Styles"], ["alerts", "Alerts"], ["targets", "Targets"], ["rulesets", "Rule Sets"], ["devices", "Devices"], ["activity", "Activity"], ["settings", "Settings"]];
+    const tabs = [["popups", "Popups"], ["banners", "Styles"], ["alerts", "Alerts"], ["targets", "Targets"], ["rulesets", "Rule Sets"], ["devices", "Devices"], ["notifications", "Notifications"], ["activity", "Activity"], ["settings", "Settings"]];
     this._main.innerHTML = `
       <div class="top">
         <div class="lead">${this._narrow ? `<button class="icon menu" data-act="menu" title="Menu">${ICON.menu}</button>` : ""}
@@ -236,6 +238,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         : this._tab === "alerts" ? this._renderAlerts()
         : this._tab === "targets" ? (this._te ? this._renderTargetEditor() : this._imp ? this._renderImport() : this._renderTargets())
         : this._tab === "devices" ? this._renderDevices()
+        : this._tab === "notifications" ? this._renderNotifications()
         : this._tab === "activity" ? this._renderActivity() : this._renderSettings()}${foot}</div>`;
     if (this._edit) this._renderPreview();
     if (this._tab === "banners") { this._drawBanners(); this._stylePreview(); }
@@ -868,6 +871,279 @@ class EasyAlertPopupsPanel extends HTMLElement {
     w.push(...(t.users || []), ...(t.devices || []).map((d) => this._devName(d)), ...(t.cards || []).map((c) => `card ${c}`));
     return w.join(", ") || "nobody yet";
   }
+  // ── Notifications tab: every notification sent (Sent) and every one the automations and scripts can send (Sources) ──
+  _ntState() {
+    return (this._nt ||= { view: "sent", f: { kinds: "", since: 7 * 86400, search: "", recipient: null, rlabel: "", source: null, unknown: false },
+      hist: null, src: null, live: false, rend: {}, never: false, sq: "", err: null });
+  }
+
+  async _ntLoad(which = "both") {
+    const n = this._ntState();
+    if (n.loading) return;
+    n.loading = true; n.err = null;
+    try {
+      const jobs = [];
+      if (which !== "hist") jobs.push(this._ws({ type: `${DOMAIN}/admin/notify_sources` }).then((r) => { n.src = r; }));
+      if (which !== "src") jobs.push(this._ntHist(false));
+      await Promise.all(jobs);
+      if (n.live) await this._ntRenderTexts();
+    } catch (err) { n.err = err?.message || String(err); }
+    n.loading = false;
+    this._render();
+  }
+
+  async _ntHist(more) {
+    const n = this._ntState(), f = n.f;
+    const KINDS = { phone: ["notify"], bell: ["persistent"], speech: ["speech"], popups: ["show"], alerts: ["alert"], own: ["own"],
+      tests: ["test"], closed: ["close", "closed", "snooze", "snoozed"], setup: ["migration", "import", "restore"] };
+    const r = await this._ws({ type: `${DOMAIN}/admin/notify_history`, offset: more ? n.hist.items.length : 0, limit: 50,
+      sends_only: !f.kinds, unknown: !!f.unknown, ...(f.kinds ? { kinds: KINDS[f.kinds] } : {}),
+      ...(f.since ? { since: Date.now() / 1000 - f.since } : {}), ...(f.search ? { search: f.search } : {}),
+      ...(f.recipient ? { recipient: f.recipient } : {}), ...(f.source ? { source: f.source } : {}) });
+    n.hist = more && n.hist ? { ...r, items: [...n.hist.items, ...r.items] } : r;
+  }
+
+  async _ntRenderTexts() {
+    const n = this._ntState();
+    const texts = [...new Set((n.src?.sources || []).flatMap((s) => s.calls.flatMap((c) => [c.title, c.message]))
+      .filter((t) => t && (t.includes("{{") || t.includes("{%")) && !(t in n.rend)))];
+    if (!texts.length) return;
+    const r = await this._ws({ type: `${DOMAIN}/admin/notify_render`, texts });
+    texts.forEach((t, i) => { n.rend[t] = r.texts[i]; });
+  }
+
+  _rcpName(x) {
+    x = String(x || "");
+    if (x.startsWith("notify.mobile_app_")) return x.slice(18).replace(/_/g, " ");
+    if (x.startsWith("notify.")) return x.slice(7).replace(/_/g, " ");
+    if (x.startsWith("target ") || x === "the bell" || x === "every screen") return x;
+    return this._hass?.states?.[x]?.attributes?.friendly_name || this._devName(x) || x;
+  }
+
+  _rcpIcon(x) {
+    x = String(x || "");
+    return x.startsWith("notify.mobile_app_") ? "mdi:cellphone" : x.startsWith("notify.") ? "mdi:message-outline"
+      : x.startsWith("media_player.") ? "mdi:speaker" : x === "the bell" ? "mdi:bell-outline" : x.startsWith("target ") ? "mdi:target"
+      : x === "every screen" ? "mdi:monitor-multiple" : "mdi:monitor-cellphone";
+  }
+
+  /** Recipient chips: each one filters both views to it; a phone also names the Easy Alerts targets that use it. */
+  _rcpChips(list) {
+    const out = [];
+    for (const x of list || []) {
+      out.push(CHIPB("nt-rcp", x, this._rcpIcon(x), this._rcpName(x), "", `Everything for ${x}`));
+      if (String(x).startsWith("notify.")) {
+        const ph = String(x).slice(7);
+        for (const [tn, t] of Object.entries(this._state?.targets || {})) if ((t.phones || []).includes(ph)) out.push(CHIP("mdi:target", `target ${tn}`));
+      }
+    }
+    return out.join("");
+  }
+
+  _srcName(eid) {
+    const s = (this._nt?.src?.sources || []).find((x) => x.entity_id === eid);
+    return s?.name || this._hass?.states?.[eid]?.attributes?.friendly_name || eid;
+  }
+
+  _ntType(e) {
+    const k = e.kind, to = e.to || [];
+    if (e.by_us === "test send") return ["mdi:flask-outline", "Test send"];
+    if (k === "notify") return to.length && to.every((x) => String(x).startsWith("notify.mobile_app_")) ? ["mdi:cellphone-message", "Phone"] : ["mdi:message-outline", "Notify"];
+    return ({ persistent: ["mdi:bell-outline", "Bell"], speech: ["mdi:account-voice", "Speech"], alert: ["mdi:alert-circle-outline", "Alert started"],
+      show: e.what === "popup" || e.view ? ["mdi:card-outline", "Popup"] : ["mdi:message-alert-outline", "Banner"],
+      close: ["mdi:stop-circle-outline", "Closed by an action"], closed: ["mdi:close-circle-outline", e.how === "acknowledged" ? "Acknowledged" : "Closed"],
+      snooze: ["mdi:sleep", "Snoozed"], snoozed: ["mdi:sleep", "Not sent: snoozed"] })[k] || ["mdi:cog-outline", "Setup"];
+  }
+
+  _renderNotifications() {
+    const n = this._ntState(), sm = n.src?.summary;
+    const seg = (v, l) => `<button class="${n.view === v ? "on" : ""}" data-act="nt-view" data-v="${v}">${l}</button>`;
+    const strip = sm ? `<div class="pchips ntsum">
+        ${CHIPB("nt-go", "sources", "mdi:file-tree-outline", `${sm.calls} notification${sm.calls === 1 ? "" : "s"} in ${sm.sources} automation${sm.sources === 1 ? "" : "s"} and scripts`)}
+        ${CHIPB("nt-go", "today", "mdi:send-check-outline", `${sm.sent_today} sent today`)}
+        ${CHIPB("nt-go", "never", "mdi:timer-sand-empty", `${sm.never} never sent in 30 days`, sm.never ? "" : "off")}
+        ${CHIPB("nt-go", "unknown", "mdi:help-circle-outline", `${sm.unknown} from unknown sources`, sm.unknown ? "" : "off")}</div>` : "";
+    const f = n.f, active = [
+      f.recipient ? CHIPB("nt-unf", "recipient", "mdi:close", `To ${f.rlabel || this._rcpName(f.recipient)}`) : "",
+      f.source ? CHIPB("nt-unf", "source", "mdi:close", `From ${this._srcName(f.source)}`) : "",
+      f.unknown ? CHIPB("nt-unf", "unknown", "mdi:close", "Unknown source only") : "",
+      n.view === "sources" && n.never ? CHIPB("nt-unf", "never", "mdi:close", "Never sent in 30 days") : ""].join("");
+    return `<div class="hc fold"><h2 class="fold-title">Notifications</h2>
+      <div class="fold-intro">Every notification Home Assistant sends (phones, the bell, speech, Easy Alerts' popups and banners), and every
+        one your automations and scripts can send, joined: when each last sent, which never do, and what was sent from somewhere else.</div>
+      ${strip}
+      <div class="row-head ntbar"><div class="seg">${seg("sent", "Sent")}${seg("sources", "Sources")}</div>
+        <input class="ntq" data-nts="search" placeholder="${n.view === "sent" ? "Search titles, messages, senders" : "Search names and messages"}" value="${esc(n.view === "sent" ? f.search : n.sq)}">
+        ${IB("nt-refresh", null, "mdi:refresh", "Refresh")}</div>
+      ${active ? `<div class="pchips">${active}</div>` : ""}
+      ${n.err ? `<div class="msg err">${esc(n.err)}</div>` : ""}
+      ${n.view === "sent" ? this._renderSent() : this._renderSources()}</div>`;
+  }
+
+  _renderSent() {
+    const n = this._ntState(), f = n.f, h = n.hist;
+    const opt = (v, l, cur) => `<option value="${v}" ${String(cur) === String(v) ? "selected" : ""}>${l}</option>`;
+    const bar = `<div class="ntfil">
+      <select data-nts="kinds">${[["", "Every send"], ["phone", "Phones and notify"], ["bell", "The bell"], ["speech", "Speech"],
+        ["popups", "Popups and banners"], ["alerts", "Alerts started"], ["own", "Sent by Easy Alerts"], ["tests", "Test sends"],
+        ["closed", "Closed and snoozed"], ["setup", "Setup changes"]].map(([v, l]) => opt(v, l, f.kinds)).join("")}</select>
+      <select data-nts="since">${[[86400, "Last 24 hours"], [7 * 86400, "Last 7 days"], [30 * 86400, "Last 30 days"], [0, "Everything kept"]].map(([v, l]) => opt(v, l, f.since)).join("")}</select>
+      <span class="muted">${h ? `${h.total} of ${h.kept} kept (the last ${h.days} days, up to ${h.max})` : ""}</span>
+      ${h?.kept ? `<button class="btn small" data-act="nt-clear">Clear history</button>` : ""}</div>`;
+    if (!h) return bar + `<div class="muted pad">Loading…</div>`;
+    const from = (e) => {
+      if (e.by_us) return e.by_us === "test send" ? "A test send from this page" : `Sent by Easy Alerts & Popups (${e.by_us})`;
+      if (e.source) return `From ${this._srcName(e.source.entity_id)}`;
+      if ((e.sent_by || []).length) return `From ${e.sent_by.map((x) => this._srcName(x)).join(", ")}`;
+      if (["notify", "persistent", "speech"].includes(e.kind)) return "From an unknown source: not an automation or script (Node-RED, an integration, Developer tools…)";
+      return e.kind === "show" ? "From an action call outside an automation or script" : "";
+    };
+    const text = (e) => e.kind === "show" || ["close", "closed", "snooze", "snoozed"].includes(e.kind)
+      ? `${e.popup_id ? `<b>${esc(e.popup_id)}</b>` : ""}${e.title ? ` “${esc(e.title)}”` : ""}${e.message ? ` ${esc(e.message)}` : ""}`
+      : `${e.title ? `<b>${esc(e.title)}</b>${e.message ? ": " : ""}` : ""}${esc(e.message ?? (h.text ? "" : "(message text not kept)"))}`;
+    const plain = (r) => !r || /^(new|spoken|sent by Easy Alerts)/.test(r);
+    const rows = h.items.map((e) => {
+      const [ic, label] = this._ntType(e);
+      return `<div class="item"><div class="ico"><ha-icon icon="${ic}"></ha-icon></div><div class="grow">
+        <div class="name">${text(e) || esc(label)}</div>
+        ${from(e) ? `<div class="muted">${esc(from(e))}</div>` : ""}
+        <div class="pchips">${CHIP(ic, label, e.by_us ? "" : "")}
+          ${this._rcpChips(e.to)}
+          ${e.source ? CHIPB("nt-src", e.source.entity_id, "mdi:file-tree-outline", this._srcName(e.source.entity_id), "", "Its automation or script, in Sources") : ""}
+          ${e.screens != null ? CHIP("mdi:monitor", `${e.screens} screen${e.screens === 1 ? "" : "s"}`, e.screens ? "" : "off") : ""}
+          ${plain(e.result) ? "" : CHIP("mdi:information-outline", String(e.result).split(/[:(;]/)[0].trim())}
+          ${CHIP("mdi:clock-outline", ago(e.t))}</div>
+        ${plain(e.result) || !e.result ? "" : `<div class="muted small">${esc(e.result)}</div>`}
+        ${e.reason ? `<div class="muted small">${esc(e.reason)}</div>` : ""}</div></div>`;
+    }).join("");
+    return bar + (rows ? `<div class="list">${rows}</div>${h.items.length < h.total ? `<button class="btn" data-act="nt-more">Show more (${h.total - h.items.length} left)</button>` : ""}`
+      : `<div class="empty">Nothing ${f.kinds || f.recipient || f.source || f.unknown || f.search ? "matches these filters" : "sent in this time"} yet.</div>`);
+  }
+
+  _renderSources() {
+    const n = this._ntState(), d = n.src;
+    if (!d) return `<div class="muted pad">Loading…</div>`;
+    const q = n.sq.trim().toLowerCase(), f = n.f;
+    const txt = (t) => {
+      if (!t) return "";
+      if (!n.live || !(t.includes("{{") || t.includes("{%"))) return esc(t);
+      const r = n.rend[t];
+      return r == null ? `${esc(t)} <span class="pchip off">needs its run</span>` : esc(r);
+    };
+    const fits = (s, c) => (!n.never || c.never) && (!f.recipient || [].concat(f.recipient).some((x) => c.to.includes(x)))
+      && (!q || `${s.name} ${s.entity_id} ${c.title} ${c.message} ${c.to.join(" ")}`.toLowerCase().includes(q));
+    const groups = d.sources.map((s) => ({ s, calls: s.calls.filter((c) => fits(s, c)) }))
+      .filter((g) => g.calls.length || (!n.never && !f.recipient && !q && g.s.via.length))
+      .sort((a, b) => a.s.name.localeCompare(b.s.name));
+    const kindChip = (s) => s.kind === "blueprint" ? CHIP("mdi:file-document-outline", "Blueprint") : s.kind === "ui" ? CHIP("mdi:pencil-ruler", "Made in the UI") : CHIP("mdi:code-braces", "YAML", "off");
+    const call = (s, c) => {
+      const st = c.stats || {};
+      return `<div class="item"><div class="ico"><ha-icon icon="${this._ntType({ kind: c.type === "phone" || c.type === "notify" ? "notify" : c.type === "easy_alerts" ? "show" : c.type, to: c.to })[0]}"></ha-icon></div><div class="grow">
+        <div class="name">${c.title ? `<b>${txt(c.title)}</b>${c.message ? ": " : ""}` : ""}${txt(c.message) || `<span class="muted">(no message)</span>`}</div>
+        <div class="muted">${esc(c.action)}</div>
+        <div class="pchips">${this._rcpChips(c.to)}
+          ${c.templated ? CHIP("mdi:code-braces", "Recipient from a template") : ""}
+          ${!c.enabled ? CHIP("mdi:power-off", "Switched off", "off")
+            : c.never ? CHIP("mdi:timer-sand-empty", "Never sent in 30 days", "off")
+            : st.last ? CHIPB("nt-src", s.entity_id, "mdi:clock-outline", `Last sent ${ago(st.last)}`, "", "Its sends, in Sent") : ""}
+          ${st.d7 ? CHIP("mdi:counter", `${st.d7} in 7 days`) : ""}</div></div>
+        <div class="iacts">${IB("nt-test", `${s.entity_id}|${c.path}`, "mdi:send-outline", "Test send: send it now, for real")}</div></div>`;
+    };
+    const body = groups.map(({ s, calls }) => `<section class="ntsrc">
+      <div class="item ntsh"><div class="ico"><ha-icon icon="${s.domain === "script" ? "mdi:script-text-outline" : "mdi:robot-outline"}"></ha-icon></div>
+        <div class="grow"><div class="name">${esc(s.name)}</div>
+          <div class="muted">${esc(s.entity_id)}${s.used_by?.length ? ` · used by ${esc(s.used_by.map((x) => this._srcName(x)).join(", "))}` : ""}${s.via?.length ? ` · also notifies through ${esc(s.via.map((x) => this._srcName(x)).join(", "))}` : ""}</div>
+          <div class="pchips">${CHIP(s.domain === "script" ? "mdi:script-text-outline" : "mdi:robot-outline", s.domain === "script" ? "Script" : "Automation")}
+            ${kindChip(s)}${s.domain === "automation" ? CHIP("mdi:power", s.on ? "On" : "Off", s.on ? "" : "off") : ""}
+            ${CHIPB("nt-src", s.entity_id, "mdi:history", "Its sends")}</div></div>
+        <div class="iacts">${IB("nt-open", s.entity_id, "mdi:open-in-new", "Open in Home Assistant's editor")}</div></div>
+      ${calls.length ? `<div class="list ntcalls">${calls.map((c) => call(s, c)).join("")}</div>` : ""}</section>`).join("");
+    const unk = (d.unknown || []).filter((u) => !f.recipient || [].concat(f.recipient).includes(u.to));
+    return `<div class="ntfil">${SWITCH('data-nts="live"', n.live, "Current values")}<span>Show titles and messages with their current values</span>
+        <span class="muted">${d.read_at ? `Read ${esc(ago(d.read_at))}; read again when automations or scripts reload.` : ""}</span></div>
+      ${body || `<div class="empty">${n.never ? "Every notification has been sent in the last 30 days." : "No automation or script sends a notification."}</div>`}
+      ${unk.length && !n.never ? `<h3>Sent from somewhere else</h3><div class="muted">Sent, but not by any automation or script (Node-RED, an integration, Developer tools…).</div>
+        <div class="list">${unk.map((u) => `<div class="item"><div class="ico"><ha-icon icon="${this._rcpIcon(u.to)}"></ha-icon></div><div class="grow">
+          <div class="name">${esc(this._rcpName(u.to))}</div><div class="pchips">${CHIP("mdi:counter", `${u.count} sent`)}${CHIP("mdi:clock-outline", `last ${ago(u.last)}`)}
+          ${CHIPB("nt-unk", u.to, "mdi:history", "Show them")}</div></div></div>`).join("")}</div>` : ""}`;
+  }
+
+  async _ntClick(act, v) {
+    const n = this._ntState();
+    if (act === "nt-view") { n.view = v; this._render(); return; }
+    if (act === "nt-target") { // from the Targets tab: what reaches that target's phones
+      const t = this._state?.targets?.[v];
+      this._tab = "notifications"; n.view = "sources"; n.never = false;
+      Object.assign(n.f, { recipient: (t?.phones || []).map((x) => `notify.${x}`), rlabel: `target ${v}'s phones`, source: null, unknown: false });
+      await this._ntLoad(); return;
+    }
+    if (act === "nt-refresh") { n.rend = {}; await this._ntLoad(); return; }
+    if (act === "nt-go") {
+      if (v === "sources") { n.view = "sources"; n.never = false; }
+      if (v === "never") { n.view = "sources"; n.never = true; }
+      if (v === "today") { n.view = "sent"; Object.assign(n.f, { since: 86400, kinds: "", unknown: false, source: null, recipient: null }); await this._ntLoad("hist"); return; }
+      if (v === "unknown") { n.view = "sent"; Object.assign(n.f, { unknown: true, since: 0, kinds: "", source: null }); await this._ntLoad("hist"); return; }
+      this._render(); return;
+    }
+    if (act === "nt-rcp" || act === "nt-unk") {
+      Object.assign(n.f, { recipient: v, rlabel: "", ...(act === "nt-unk" ? { unknown: true, since: 0, source: null } : {}) });
+      if (act === "nt-unk") n.view = "sent";
+      await this._ntLoad("hist"); return;
+    }
+    if (act === "nt-src") { n.view = "sent"; Object.assign(n.f, { source: v, unknown: false, since: 30 * 86400 }); await this._ntLoad("hist"); return; }
+    if (act === "nt-unf") { if (v === "never") n.never = false; else n.f[v] = v === "unknown" ? false : null; await this._ntLoad("hist"); return; }
+    if (act === "nt-more") { try { await this._ntHist(true); } catch (err) { this._toast(err?.message || String(err), true); } this._render(); return; }
+    if (act === "nt-clear") {
+      if (!confirm("Clear the whole notification history (and the popups' history)? It can't be undone.")) return;
+      try { await this._ws({ type: `${DOMAIN}/admin/notify_history_clear` }); await this._ntLoad(); this._toast("History cleared."); }
+      catch (err) { this._toast(err?.message || String(err), true); }
+      return;
+    }
+    if (act === "nt-open") {
+      const s = (n.src?.sources || []).find((x) => x.entity_id === v);
+      const url = !s ? null : s.domain === "script" ? `/config/script/edit/${encodeURIComponent(s.entity_id.split(".")[1])}`
+        : s.id ? `/config/automation/edit/${encodeURIComponent(s.id)}` : null;
+      if (!url) { this._toast("It has no id (it's in a YAML file), so Home Assistant's editor can't open it.", true); return; }
+      history.pushState(null, "", url); window.dispatchEvent(new CustomEvent("location-changed")); return;
+    }
+    if (act === "nt-test") {
+      const i = v.indexOf("|"), eid = v.slice(0, i), path = v.slice(i + 1);
+      try {
+        const { preview: p } = await this._ws({ type: `${DOMAIN}/admin/notify_test`, entity_id: eid, path });
+        const to = [].concat(p.target?.entity_id || [], p.data?.media_player_entity_id || []).join(", ");
+        const lines = [`Send this now, for real, from ${this._srcName(eid)}?`, "", `${p.action}${to ? ` → ${to}` : ""}`,
+          ...(p.data?.title ? [`Title: ${p.data.title}`] : []), `Message: ${p.data?.message ?? p.data?.media_content_id ?? ""}`,
+          ...(p.errors?.length ? ["", "Can't be filled in now (it needs its automation's run), so sent as written:", ...p.errors] : [])];
+        if (!confirm(lines.join("\n"))) return;
+        await this._ws({ type: `${DOMAIN}/admin/notify_test`, entity_id: eid, path, confirm: true });
+        this._toast("Sent. It's in Sent, marked as a test.");
+        await this._ntLoad("hist");
+      } catch (err) { this._toast(err?.message || String(err), true); }
+    }
+  }
+
+  async _ntChange(t) {
+    const n = this._ntState(), k = t.dataset.nts;
+    if (k === "live") { n.live = t.checked; if (n.live) { try { await this._ntRenderTexts(); } catch (err) { this._toast(err?.message || String(err), true); } } this._render(); return; }
+    if (k === "kinds" || k === "since") { n.f[k] = k === "since" ? Number(t.value) : t.value; await this._ntLoad("hist"); }
+  }
+
+  _ntInput(t) {
+    const n = this._ntState();
+    if (n.view === "sources") { n.sq = t.value; this._render(); return; }
+    n.f.search = t.value;
+    clearTimeout(this._ntTimer);
+    this._ntTimer = setTimeout(() => this._ntLoad("hist"), 300);
+  }
+
+  /** How many of the automations' and scripts' notifications reach a target's phones (Targets tab). */
+  _ntReach(t) {
+    const src = this._nt?.src;
+    if (!src || !(t.phones || []).length) return 0;
+    const want = new Set(t.phones.map((p) => `notify.${p}`));
+    return src.sources.reduce((a, s) => a + s.calls.filter((c) => c.to.some((x) => want.has(x))).length, 0);
+  }
+
   _renderTargets() {
     const tg = Object.entries(this._state.targets || {}).sort(([a], [b]) => a.localeCompare(b));
     return `<div class="hc fold"><h2 class="fold-title">Targets</h2>
@@ -887,7 +1163,8 @@ class EasyAlertPopupsPanel extends HTMLElement {
               ${(t.groups || []).map((g) => CHIP("mdi:folder-outline", g)).join("")}
               ${CHIP(t.banners === false ? "mdi:card-outline" : "mdi:message-alert-outline", t.banners === false ? "only in cards" : "banners and popups")}
               ${(t.phones || []).length ? CHIP("mdi:cellphone-message", `${t.phones.length} phone${t.phones.length === 1 ? "" : "s"}`) : ""}
-              ${(t.speakers || []).length ? CHIP("mdi:speaker", `${t.speakers.length} speaker${t.speakers.length === 1 ? "" : "s"}`) : ""}</div></div>
+              ${(t.speakers || []).length ? CHIP("mdi:speaker", `${t.speakers.length} speaker${t.speakers.length === 1 ? "" : "s"}`) : ""}
+              ${this._ntReach(t) ? CHIPB("nt-target", name, "mdi:bell-ring-outline", `${this._ntReach(t)} automation notification${this._ntReach(t) === 1 ? "" : "s"} reach its phones`, "", "Show them on the Notifications tab") : ""}</div></div>
           <div class="iacts">${IB("tgt-edit", name, "mdi:pencil-outline", "Edit")}</div>
         </div>`).join("")}</div>`
         : `<div class="empty">No targets yet, so no screen shows any alert. <button class="btn primary" data-act="tgt-new">${ICON.plus} New target</button></div>`}</div>`;
@@ -1334,7 +1611,8 @@ data:
       return esc(JSON.stringify(a));
     };
     const ak = [...(this._state.acks || [])].sort((x, y) => ({ critical: 4, warning: 3, info: 2, low: 1 }[y.priority] || 2) - ({ critical: 4, warning: 3, info: 2, low: 1 }[x.priority] || 2) || (y.t || 0) - (x.t || 0));
-    return `<div class="hc fold"><h2 class="fold-title">Activity</h2><div class="fold-intro">What is waiting, snoozed, sent and shown, the latest first.</div>
+    return `<div class="hc fold"><h2 class="fold-title">Activity</h2><div class="fold-intro">What is waiting, snoozed and shown on each screen now, the latest first. What was sent, and by
+        what, is on the <button class="linkbtn" data-act="tab" data-v="notifications">Notifications</button> tab.</div>
       <h3>Waiting to be acknowledged</h3>
       ${ak.length ? `<div class="list">${ak.map((m) => `<div class="item"><div class="grow"><div class="name">${esc(m.message || m.title || m.popup_id)}
           ${m.priority ? `<span class="badge ${esc(m.priority)}">${esc(m.priority)}</span>` : ""}</div>
@@ -1346,16 +1624,7 @@ data:
         <div class="muted">${s.kind === "popup" ? "Popup" : "Card alert"} · ${esc(until(s.until))}</div></div>
         <button class="btn small" data-act="unsnooze" data-kind="${s.kind}" data-v="${esc(s.key)}">Unsnooze</button></div>`).join("")}</div>`
         : `<div class="muted">Nothing is snoozed.</div>`}
-      <h3>Notifications Home Assistant saw <button class="btn small" data-act="reload">Refresh</button>${(st0.notify_log || []).length || (st0.banner_log || []).length ? ` <button class="btn small" data-act="logs-clear">Clear logs</button>` : ""} <button class="btn small" data-act="diag" title="Everything below, your setup and what Home Assistant sees now, as one file">Download diagnostics</button></h3>
-      <div class="muted">Every notify call and bell notification (the last 200, since Home Assistant started), which
-        automation sent it, and what became of it: merged, kept as a copy, or a new notification (each new one can be a
-        banner). Several from one run? Turn on “One alert per automation run” in the alert's notification rule set.</div>
-      ${(st0.notify_log || []).length ? `<div class="list">${st0.notify_log.map((n) => `<div class="item"><div class="ico"><ha-icon icon="${n.kind === "persistent" ? "mdi:bell-outline" : "mdi:cellphone-message"}"></ha-icon></div><div class="grow">
-        <div class="name">${esc(n.title ? `${n.title}: ` : "")}${esc(n.message || "")}</div>
-        <div class="muted">${esc([(n.to || []).join(", ") || (n.kind === "persistent" ? "the bell" : ""), (n.sent_by || []).join(", ") || "sender unknown", n.run ? `run …${n.run}` : "", n.tag ? `tag ${n.tag}` : "", n.id || ""].filter(Boolean).join(" · "))}</div>
-        <div class="muted">→ ${esc(n.result || "")}</div></div><div class="muted nowrap">${esc(ago(Math.round(n.t)))}</div></div>`).join("")}</div>`
-        : `<div class="muted">None since Home Assistant started.</div>`}
-      <h3>Banners shown on screens</h3>
+      <h3>Banners shown on screens <button class="btn small" data-act="reload">Refresh</button>${(st0.banner_log || []).length ? ` <button class="btn small" data-act="logs-clear">Clear log</button>` : ""} <button class="btn small" data-act="diag" title="Your setup, the logs and what Home Assistant sees now, as one file">Download diagnostics</button></h3>
       <div class="muted">Each alert banner a screen showed (the last 300, since Home Assistant started): the screen, the alert, what it
         matched and why. Two lines for one notification on one screen is a bug: please send the diagnostics.</div>
       ${(st0.banner_log || []).length ? `<div class="list">${st0.banner_log.map((b) => `<div class="item"><div class="ico"><ha-icon icon="mdi:message-alert-outline"></ha-icon></div><div class="grow">
@@ -1363,10 +1632,7 @@ data:
         <div class="muted">${esc([b.device || "unnamed device", b.user, b.entity, b.source === "targets" ? "" : b.source, b.view].filter(Boolean).join(" · "))}</div>
         ${b.why ? `<div class="muted">→ ${esc(b.why)}</div>` : ""}</div><div class="muted nowrap">${esc(ago(Math.round(b.t)))}</div></div>`).join("")}</div>`
         : `<div class="muted">None since Home Assistant started.</div>`}
-      <h3>History <button class="btn small" data-act="reload">Refresh</button>${act.length ? ` <button class="btn small" data-act="clear-history">Clear</button>` : ""}</h3>
-      <div class="muted">Every popup and banner sent, closed and snoozed (the last ${HISTORY_KEPT}), kept across restarts.</div>
-      ${act.length ? `<div class="list">${act.map((a) => `<div class="item"><div class="ico"><ha-icon icon="${icon[a.kind] || "mdi:circle-small"}"></ha-icon></div><div class="grow">${line(a)}</div><div class="muted nowrap">${esc(ago(a.t))}</div></div>`).join("")}</div>`
-        : `<div class="muted">Nothing yet.</div>`}</div>`;
+</div>`;
   }
 
   _renderSettings() {
@@ -1399,6 +1665,12 @@ data:
         <label class="field"><span>Critical cue</span><select data-ack="ack_cue">${CUE_OPTS.map(([v, l]) => `<option value="${v}" ${(st.settings?.ack_cue || "glow_pulse") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       </div>
       <button class="btn primary" data-act="save-ack">Save</button>
+      <h3>Notification history</h3>
+      <div class="muted">What the Notifications tab keeps (across restarts): every notification sent, of every kind.</div>
+      ${SROW("Keep for", "Days; older ones are removed.", `<input class="small-in tiny" type="number" min="1" max="365" data-hist="history_days" value="${esc(st.settings?.history_days ?? 30)}">`)}
+      ${SROW("At most", "Entries; the oldest go first.", `<input class="small-in" type="number" min="100" max="50000" step="100" data-hist="history_max" value="${esc(st.settings?.history_max ?? 5000)}">`)}
+      ${SROW("Keep the message text", "Off: only titles are kept.", SWITCH('data-hist="history_text"', st.settings?.history_text !== false, "Keep the message text"))}
+      <button class="btn primary" data-act="save-hist">Save</button>
       <h3>Easy Alert Card</h3>
       <div>${st.card_source === "bundled" ? "The copy included in this integration is in use." : "A separately installed copy (the same or newer) is in use."}</div>
       ${st.stale_card ? `<div class="msg err">A separately installed Easy Alert Card (${esc(st.stale_card.theirs)}) is older, so the included one is used. Remove it in HACS, or update it. <a href="/config/repairs" target="_top">Repairs</a></div>` : ""}
@@ -1538,8 +1810,9 @@ data:
     if (act === "tab") {
       if ((this._te?.dirty || this._be?.dirty || this._ae?.dirty) && !confirm("Leave without saving?")) return;
       if (this._le?.dirty && !confirm("Leave without saving?")) return;
-      this._tab = v; this._edit = null; this._te = null; this._ae = null; this._be = null; this._imp = null; this._le = null; this._render(); if (v !== "popups") this._reload(); return;
+      this._tab = v; this._edit = null; this._te = null; this._ae = null; this._be = null; this._imp = null; this._le = null; this._render(); if (v !== "popups") this._reload(); if (v === "notifications" || v === "targets") this._ntLoad(v === "targets" ? "src" : "both"); return;
     }
+    if (act.startsWith("nt-")) { await this._ntClick(act, v); return; }
     if (act === "ban-new") { this._openBanner("", null); return; }
     if (act === "sty-preset") {
       const d = this._designs().find((x) => x.id === v.replace(/^d:/, "")) || {};
@@ -1635,6 +1908,12 @@ data:
       await this._ws({ type: `${DOMAIN}/admin/activity_clear` }); this._reload(); this._toast("History cleared."); return;
     }
     if (act === "unsnooze") { await this._ws({ type: `${DOMAIN}/admin/unsnooze`, kind: b.dataset.kind, key: v }); this._reload(); return; }
+    if (act === "save-hist") {
+      const out = {};
+      for (const el of this._root.querySelectorAll("[data-hist]")) out[el.dataset.hist] = el.type === "checkbox" ? el.checked : Number(el.value);
+      try { await this._ws({ type: `${DOMAIN}/admin/settings`, ...out }); await this._reload(); this._toast("Saved."); } catch (err) { this._toast(err?.message || String(err), true); }
+      return;
+    }
     if (act === "save-ack") {
       const out = {};
       for (const el of this._root.querySelectorAll("[data-ack]")) out[el.dataset.ack] = el.value === "" ? null : (el.dataset.ack === "ack_cycle" ? Number(el.value) : el.value);
@@ -1655,6 +1934,7 @@ data:
 
   _onInput(ev) {
     const t = ev.target;
+    if (t.dataset.nts === "search") { this._ntInput(t); return; }
     if (t.dataset.bf && this._be) {
       if (t.dataset.bf === "__name") this._be.name = t.value.trim().toLowerCase();
       else if (t.type !== "checkbox" && t.tagName !== "SELECT") this._be.b[t.dataset.bf] = t.value;
@@ -1699,6 +1979,7 @@ data:
 
   async _onChange(ev) {
     const t = ev.target;
+    if (t.dataset.nts && t.dataset.nts !== "search") { await this._ntChange(t); return; }
     if (t.dataset.to && this._te) {
       const tt = this._te.t, k = t.dataset.to, v = t.dataset.v;
       tt.speakers ||= []; tt.phones ||= [];
@@ -1969,6 +2250,29 @@ const STYLE = `
   .pchip.off { background: color-mix(in srgb, var(--secondary-text-color, #888) 14%, transparent); color: var(--secondary-text-color); }
   .pchip .pdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
   .pchip.critical, .pchip.warning, .pchip.info, .pchip.low { text-transform: capitalize; }
+  button.pchip.link { border: 0; font: inherit; font-size: 13px; cursor: pointer; }
+  button.pchip.link:hover { filter: brightness(1.15); text-decoration: underline; }
+  .linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--primary-color, #03a9f4); cursor: pointer; text-decoration: underline; }
+  .ntsum { margin: 4px 0 14px; }
+  .ntbar { align-items: center; gap: 12px; flex-wrap: wrap; }
+  .ntq { flex: 1; min-width: 180px; max-width: 420px; padding: 8px 12px; border-radius: 8px; font: inherit;
+    border: 1px solid var(--divider-color, rgba(127,127,127,.3)); background: var(--card-background-color, transparent); color: var(--primary-text-color); }
+  .seg { display: inline-flex; border: 1px solid var(--divider-color, rgba(127,127,127,.3)); border-radius: 18px; overflow: hidden; }
+  .seg button { border: 0; background: none; padding: 7px 16px; font: inherit; font-size: 14px; color: var(--primary-text-color); cursor: pointer; }
+  .seg button.on { background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
+  .ntfil { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0; }
+  .ntfil select { padding: 6px 10px; border-radius: 8px; font: inherit; border: 1px solid var(--divider-color, rgba(127,127,127,.3));
+    background: var(--card-background-color, transparent); color: var(--primary-text-color); }
+  .ntsrc { border: 1px solid var(--divider-color, rgba(127,127,127,.25)); border-radius: 12px; margin: 10px 0; overflow: hidden; }
+  .ntsrc > .ntsh { border: 0; background: color-mix(in srgb, var(--primary-color, #03a9f4) 6%, transparent); }
+  .ntsrc > .ntcalls { margin: 0; border-radius: 0; }
+  .ntsrc > .ntcalls > .item { border-left: 0; border-right: 0; border-bottom: 0; border-radius: 0; padding-left: 28px; }
+  .muted.small { font-size: 13px; }
+  .v2 .hc.fold > .pchips, .v2 .hc.fold > .ntfil, .v2 .hc.fold > .ntsrc, .v2 .hc.fold > .msg, .v2 .hc.fold > button.btn,
+  .v2 .hc.fold > h3 { margin-left: 16px; margin-right: 16px; }
+  .v2 .hc.fold > button.btn { margin-bottom: 16px; }
+  .ntfil select { width: auto !important; }
+  @media (max-width: 600px) { .ntq { max-width: none; } .ntsrc > .ntcalls > .item { padding-left: 12px; } }
   .v2 .item .name, .v2 .bfoot .name { font-size: 16px; font-weight: 500; }
   .v2 .item .grow > .muted { font-size: 14px; margin-top: 2px; }
   /* A card that folds (Styles: My styles, Preset styles) */

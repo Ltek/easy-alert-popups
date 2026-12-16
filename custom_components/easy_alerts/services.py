@@ -166,8 +166,11 @@ async def _notify_phones(hass: HomeAssistant, d: dict[str, Any], phones: list[st
             _LOGGER.warning("Easy Alerts & Popups: phone %s: no action notify.%s", p, service)
             continue
         try:
+            hub = hass.data.get(DOMAIN)
+            ctx = hub.matcher.notify.own_context(d.get("message") or title, f"popup {d.get('id') or ''}".strip()) \
+                if hub is not None and hub.matcher else None
             await hass.services.async_call("notify", service, {"title": title, "message": d.get("message") or title,
-                                                               "data": data}, blocking=False)
+                                                               "data": data}, blocking=False, context=ctx)
             sent.append(service)
         except Exception as err:  # noqa: BLE001 - the other phones and the screens still get it
             _LOGGER.warning("Easy Alerts & Popups: phone %s: %s", p, err)
@@ -175,6 +178,13 @@ async def _notify_phones(hass: HomeAssistant, d: dict[str, Any], phones: list[st
 
 
 _NOBODY = "\x00nobody"
+
+
+def _senders(hub: Hub, call: ServiceCall) -> list[str]:
+    """The automations and scripts the action's run went through (for the notification history)."""
+    if not hub.matcher or not call.context:
+        return []
+    return hub.matcher.notify._senders(call.context.id, call.context.parent_id)  # noqa: SLF001
 
 
 def _who(hub: Any, d: dict[str, Any]) -> tuple[list[str], list[str]]:
@@ -232,7 +242,7 @@ def async_register(hass: HomeAssistant) -> None:
         key = snooze_key(d)
         until = hub.snoozed_until(key) if key else 0
         if until:
-            hub.log(kind="snoozed", popup_id=d.get("id"), view=d.get("view"), title=d.get("title"))
+            hub.log(kind="snoozed", popup_id=d.get("id"), view=d.get("view"), title=d.get("title"), sent_by=_senders(hub, call))
             return {"screens": 0, "snoozed_until": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(until)),
                     "reason": "Snoozed from the popup's Snooze button."}
         pid = d.get("id") or uuid.uuid4().hex[:12]
@@ -259,7 +269,8 @@ def async_register(hass: HomeAssistant) -> None:
             res["phones"] = await _notify_phones(hass, {**d, "id": pid}, phones)
         if not sent:
             res["reason"] = "Its targets name no logins or devices." if users == [_NOBODY] else hub.why_none(users, devices)
-        hub.log(kind="show", popup_id=pid, view=d.get("view"), title=d.get("title") or d.get("message"),
+        hub.log(kind="show", popup_id=pid, view=d.get("view"), title=d.get("title") or d.get("message"), sent_by=_senders(hub, call),
+                message=d.get("message") if d.get("title") else None, what="popup" if popup else "banner",
                 screens=sent, targets=[x for x in [*users, *devices] if x != _NOBODY], phones=res.get("phones"), reason=res.get("reason"))
         return res
 
@@ -271,7 +282,8 @@ def async_register(hass: HomeAssistant) -> None:
             if _hub(hass).ack_clear(call.data["id"]):  # a banner waiting to be acknowledged: gone everywhere
                 users, devices = [], []
         sent = _hub(hass).send(msg, users, devices)
-        _hub(hass).log(kind="close", popup_id=call.data.get("id"), screens=sent, targets=[*users, *devices])
+        _hub(hass).log(kind="close", popup_id=call.data.get("id"), screens=sent, targets=[*users, *devices],
+                       sent_by=_senders(_hub(hass), call))
         res: dict[str, Any] = {"screens": sent}
         if not sent:
             res["reason"] = "Its targets name no logins or devices." if users == [_NOBODY] else _hub(hass).why_none(users, devices)
