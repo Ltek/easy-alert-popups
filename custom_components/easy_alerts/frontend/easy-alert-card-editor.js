@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.16.117
+// Version: v2026.12.16.118
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.16.117";
+const CARD_VERSION = "2026.12.16.118";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2155,6 +2155,11 @@ const ET = {
     announce_section: "Sound, speech and push",
     style_above: "Its look: the Style at the top of this alert.",
     alert_preview_here: "Preview: show it on this screen (its banner, or the popup it opens)",
+    show_as_chip_popup: "Popup",
+    show_as_chip_banner: "Banner",
+    popup_edit_view: "Edit the popup's view",
+    popup_open_view: "Open it",
+    popup_no_view: "This popup's cards are set in the popup itself (Popups tab), not in a dashboard view.",
     style_library: "Styles →",
     style_help: "Its whole look, in the card and as a banner, and how its banner behaves.",
     style_in_card_help: "A popup shows its view; this is the alert's look in a card.",
@@ -8579,6 +8584,18 @@ class EasyAlertCardEditor extends LitElement {
   static get LOOK_KEYS() { return { overlay_position: "position", overlay_edge_offset: "margin", overlay_banner_width: "width", overlay_scale: "scale", overlay_duration: "duration", overlay_dismissible: "dismissible" }; }
   /** The card still has its own look and no library banner: show those settings, with a way to move them. */
   _ownLook(cfg) { return !this.profileMode && !cfg.overlay_banner && Object.keys(EasyAlertCardEditor.LOOK_KEYS).some((k) => cfg[k] != null); }
+  /** For an alert shown as a popup made of a dashboard view: open that view (in a new tab) to change its cards. */
+  _popupViewLink(a) {
+    if (!a?.popup) return "";
+    const p = this._popupConf(a.popup);
+    const view = String(p?.view || "").replace(/^\/+/, "");
+    if (!view) return p ? html`<div class="helper-text">${this._t("popup_no_view")}</div>` : "";
+    return html`<div class="eac-pvlinks">
+      <a class="rs-btn" href="/${view}?edit=1" target="_blank" rel="noopener"><ha-icon class="eac-mi" icon="mdi:pencil-outline"></ha-icon><span>${this._t("popup_edit_view")}</span></a>
+      <a class="rs-btn" href="/${view}" target="_blank" rel="noopener"><ha-icon class="eac-mi" icon="mdi:open-in-new"></ha-icon><span>${this._t("popup_open_view")}</span></a>
+      <span class="helper-text">/${view}</span></div>`;
+  }
+  _popupConf(n) { return globalThis.__easyAlertShared?.popup?.(n) || null; }
   _popupNames() { this._bannerNames(); return globalThis.__easyAlertShared?.popups?.() || []; }
   /** An alert's "Show as": not shown, the card's banner, one of the banner styles, or one of the popups. */
   _showAs(a) { return a.overlay === false ? "none" : a.popup ? `popup:${a.popup}` : a.banner ? `banner:${a.banner}` : ""; }
@@ -9397,6 +9414,7 @@ class EasyAlertCardEditor extends LitElement {
                   <label class="native-select-label">${this._t("show_as")}</label>
                   ${this._showAsSelect(alert, index)}
                 </div>
+                ${this._popupViewLink(alert)}
                 <div class="helper-text">${this._t("show_as_help")}</div>
                 ${this._styleSelect(alert, index)}
                 ` : html`
@@ -10437,7 +10455,8 @@ class EasyAlertCardEditor extends LitElement {
     return html`<div class="rs-chips rs-chips--summary">
       <span class="rs-chip rs-chip--static">${this._libDot(alert)}${this._t(`priority_${pr}`)}</span>
       ${c("mdi:palette-outline", alert.style ? (sh?.styles?.().includes(alert.style) ? alert.style : p?.name || alert.style) + (p ? ` · ${p.kind}` : "") : this._t("style_default"))}
-      ${alert.popup ? c("mdi:window-maximize", alert.popup) : alert.overlay === false ? c("mdi:eye-off-outline", this._t("show_as_none"), "rs-chip--off") : ""}
+      ${alert.overlay === false ? c("mdi:eye-off-outline", this._t("show_as_none"), "rs-chip--off")
+        : alert.popup ? c("mdi:card-outline", `${this._t("show_as_chip_popup")} · ${alert.popup}`) : c("mdi:message-alert-outline", this._t("show_as_chip_banner"))}
       ${(alert.groups || []).map((g) => c("mdi:folder-outline", g))}
       ${alert.group ? c("mdi:view-carousel-outline", this._t("alert_meta_summary")) : ""}
       ${alert.persistent ? c("mdi:pin-outline", this._t("alert_chip_persistent")) : ""}
@@ -13736,6 +13755,16 @@ class EasyAlertCardEditor extends LitElement {
       }
       .eac-theme-icon ha-icon {
         --mdc-icon-size: 22px;
+      }
+      .eac-pvlinks {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 6px 0 2px;
+      }
+      .eac-pvlinks a.rs-btn {
+        text-decoration: none;
       }
       .eac-libbox {
         border: 1px solid var(--divider-color, #e0e0e0);

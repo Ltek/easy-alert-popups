@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.16.63
+
+- **Alerts tab: each row says how the alert shows**, as a chip: **Popup · <name>** or **Banner** (or **Not shown**).
+- **Alert editor: Edit the popup's view.** For an alert shown as a popup built from a dashboard view, **Edit the popup's
+  view** opens that view in the dashboard editor in a new tab, and **Open it** shows it. A popup made of cards says
+  they're set on the Popups tab.
+
 ## v2026.12.16.62
 
 - **Alerts tab: an alert shown as a popup no longer previews as a banner.** On screens it only ever opened its popup;

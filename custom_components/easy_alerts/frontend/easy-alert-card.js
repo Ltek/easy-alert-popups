@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.16.117
+// Version: v2026.12.16.118
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.16.117";
+const CARD_VERSION = "2026.12.16.118";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2543,6 +2543,7 @@ globalThis.__easyAlertShared = Object.freeze({
   clearHistory: (ids) => _ATC_OVERLAY.clearHistory(ids),
   banners: () => _ATC_OVERLAY.banners(),
   popups: () => _ATC_OVERLAY.popups(),
+  popup: (n) => _ATC_OVERLAY.popup(n),
   banner: (n) => _ATC_OVERLAY.banner(n),
   notifications: _ATC_NOTIFY,
   legacyFilterDef: _atcLegacyFilterDef,
@@ -5113,6 +5114,7 @@ const _ATC_OVERLAY = (() => {
     library: () => (_eapLib ? JSON.parse(JSON.stringify(_eapLib)) : null),
     libraryKnown: () => _eapLib !== null,
     popups: () => Object.keys(_eapNamed || {}).sort(),
+    popup: (n) => { const p = _eapNamed?.[String(n || "").trim().toLowerCase()]; return p ? JSON.parse(JSON.stringify(p)) : null; },
     banners: () => Object.keys(_eapBanners || {}).sort(),
     styles: () => Object.keys(_eapStyles).sort(),
     style: (n) => { const st = _styleGet(String(n || "").trim()); return st ? { ...st } : null; },
