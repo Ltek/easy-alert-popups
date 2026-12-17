@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.16.118
+// Version: v2026.12.17.119
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.16.118";
+const CARD_VERSION = "2026.12.17.119";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2315,10 +2315,11 @@ const ET = {
     secondary_entity_help: "Shows the live value of this entity as an extra line below the message. E.g. a sensor listing open zones or active alerts.",
     secondary_text: "Static secondary text (optional)",
     secondary_text_help: "Fixed text shown below the message. Supports {state}, {name}, {entity}. No sensor entity required.",
+    secondary_text_help_notify: "Text shown below the message. Use {title}, {message}, {sent_by} and {sent_to}, as in the message. Not needed for the notification's text: that's the switch below.",
     show_filter_name: "Show entity name",
     show_filter_state: "Show its state",
     show_filter_name_help: "This alert shows once for each matching entity. Show entity name puts that entity's name on a line under the message; Show its state adds its current state next to the name.",
-    show_notification_text_help: "Puts the notification's message on a line under the alert message.",
+    show_notification_text_help: "Puts the notification's message on a line under the alert message: with the message {title} (the default), a banner shows the notification's title, then its message.",
     appearance_section: "Appearance",
     icon_source: "Icon",
     icon_src_theme: "Theme icon (default)",
@@ -9477,7 +9478,7 @@ class EasyAlertCardEditor extends LitElement {
                     .value="${alert.secondary_text || ""}"
                     @change="${(e) => this._updateAlert(index, { secondary_text: e.target.value || undefined })}"
                   ></eac-input>
-                  <div class="helper-text">${this._t("secondary_text_help")}</div>
+                  <div class="helper-text">${this._t(this._getAlertMode(index, alert) === "rs_notify" ? "secondary_text_help_notify" : "secondary_text_help")}</div>
                 </div>
                 <div class="form-row">
                   <div class="native-select-wrap">

@@ -1,5 +1,15 @@
 # Changelog
 
+## v2026.12.17.64
+
+- **Fix: banners of notification alerts.** A banner showed `{title}` as written, with the notification's title again
+  under it. Now, as the card already did, `{title}`, `{message}`, `{sent_by}` and `{sent_to}` are filled in, and the
+  line under it is the notification's message (**Show the notification text under the message**). With the default
+  message `{title}`, a banner shows the notification's title, then its message (once, when there's no title).
+- **Secondary text** in a banner gets the same placeholders as the message (`{state}`, `{name}`, …, and for a
+  notification `{title}`, `{message}`, `{sent_by}`, `{sent_to}`); before, only a template was filled in. Rule-set
+  alerts' banners show it too.
+
 ## v2026.12.16.63
 
 - **Alerts tab: each row says how the alert shows**, as a chip: **Popup · <name>** or **Banner** (or **Not shown**).

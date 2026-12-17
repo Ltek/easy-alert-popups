@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.16.118
+// Version: v2026.12.17.119
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.16.118";
+const CARD_VERSION = "2026.12.17.119";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -4620,6 +4620,17 @@ const _ATC_OVERLAY = (() => {
   // Message for one entity matched by a many-entity alert (device class / filter / rule set):
   // {state} honours the alert's attribute; {name}/{entity}/{device}/{area} come from the
   // matched entity, like the card shows them (#241 upstream: {area} stayed literal).
+  /** A banner's text for one entity: its templates rendered, then {state} {name} {entity} {device} {area}, and for a
+   *  notification {title} {message} {sent_by} {sent_to} (never rendered as a template). */
+  function _ovText(hass, a, eid, raw) {
+    const r = _ovEntityRaw(hass, a, eid, raw);
+    const es = eid ? hass.states?.[eid] : null;
+    const tidy = (m) => _atcNotificationPlaceholders(String(m ?? ""), es).replace(/\s+/g, " ").trim();
+    if (!(r.includes("{{") || r.includes("{%"))) return Promise.resolve(tidy(r));
+    const quick = _evalTemplate(hass, r);
+    return quick !== null ? Promise.resolve(tidy(quick)) : _resolveMsgAsync(hass, { ...a, entity: eid, message: r }).then(tidy, () => tidy(r));
+  }
+
   function _ovEntityRaw(hass, a, eid, raw) {
     const es = hass.states?.[eid];
     const st = es ? _ovFmtState(hass, es, a.attribute || null) : "";
@@ -4981,16 +4992,12 @@ const _ATC_OVERLAY = (() => {
               _bannerReport(reg, id, a, eid, `a new match${fes.attributes?.notification_type ? ` (notification sent ${fes.attributes.created_at || ""}${fes.attributes.duplicate_of ? `, copy of ${fes.attributes.duplicate_of}` : ""}${(fes.attributes.run_earlier || []).length ? `, same run as ${fes.attributes.run_earlier.join(", ")}` : ""})` : ""}`);
               const fname  = fes.attributes?.friendly_name || eid;
               const fstate = _ovFmtState(hass, fes, a.attribute || null);
-              const rawFilter = _ovEntityRaw(hass, a, eid, a.message || "");
-              const needsWS = rawFilter.includes("{{") || rawFilter.includes("{%");
-              const quickFilter = needsWS ? _evalTemplate(hass, rawFilter) : null;
-              const filterMsgPromise = needsWS
-                ? (quickFilter !== null
-                    ? Promise.resolve(quickFilter.replace(/\s+/g, " ").trim() || fname)
-                    : _resolveMsgAsync(hass, { ...a, entity: eid, message: rawFilter }))
-                : Promise.resolve(rawFilter.replace(/\s+/g, " ").trim() || fname);
+              const filterMsgPromise = _ovText(hass, a, eid, a.message || "").then((m) => m || fname);
+              // the line under it (as the card's): a notification's message, or the matched entity's name (and state)
               let filterSecondary = "";
-              if (a.show_filter_name !== false) filterSecondary = a.show_filter_state ? `${fname}: ${fstate}` : fname;
+              if (a.show_filter_name !== false) filterSecondary = _ATC_NOTIFY.isNotification(eid, fes)
+                ? String(fes.attributes?.message || "") : a.show_filter_state ? `${fname}: ${fstate}` : fname;
+              const filterSecTextPromise = a.secondary_text ? _ovText(hass, a, eid, a.secondary_text) : Promise.resolve("");
               const cat     = _atcCat(a);
               const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "mdi:bell";
               const icon    = (rawIcon && /^[\w-]+:/.test(rawIcon))
@@ -5006,8 +5013,8 @@ const _ATC_OVERLAY = (() => {
               _currentWatcherAlert = { id, alertIdx: i, eid };
               firedFilter = true;
               if (reg.server && !_hereNow4Sound()) _atcPlaySound(a);
-              filterMsgPromise.then(resolvedMsg => {
-                const parts = filterSecondary ? [filterSecondary] : [];
+              Promise.all([filterMsgPromise, filterSecTextPromise]).then(([resolvedMsg, secText]) => {
+                const parts = [filterSecondary, secText].filter((x, k, l) => x && l.indexOf(x) === k && x !== resolvedMsg);
                 try { _paint(libIcon, libCat, libBadge, resolvedMsg || fname, paintCfg, paintTheme, parts.join("\n"), camUrl, cameraLive, hass, camState); } catch (_) {}
               });
             }
@@ -5043,19 +5050,7 @@ const _ATC_OVERLAY = (() => {
             const st = _ovFmtState(hass, es, a.secondary_attribute || null);
             return a.show_secondary_name ? `${es.attributes?.friendly_name || a.secondary_entity} ${st}` : st;
           })();
-          let secondaryTextPromise;
-          if (a.secondary_text) {
-            if (/\{\{/.test(a.secondary_text) || /\{%/.test(a.secondary_text)) {
-              const quick = _evalTemplate(hass, a.secondary_text);
-              secondaryTextPromise = quick !== null
-                ? Promise.resolve(quick.replace(/\s+/g, " ").trim())
-                : _resolveMsgAsync(hass, { ...a, message: a.secondary_text });
-            } else {
-              secondaryTextPromise = Promise.resolve(a.secondary_text.replace(/\s+/g, " ").trim());
-            }
-          } else {
-            secondaryTextPromise = Promise.resolve("");
-          }
+          const secondaryTextPromise = a.secondary_text ? _ovText(hass, a, a.entity, a.secondary_text) : Promise.resolve("");
           const cameraLive = !!a.camera_live;
           const camState   = (a.camera_entity && cameraLive) ? (hass.states[a.camera_entity] || null) : null;
           const camUrl     = (a.camera_entity && !cameraLive) ? (hass.states[a.camera_entity]?.attributes?.entity_picture || null) : null;
