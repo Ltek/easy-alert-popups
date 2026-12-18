@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.18.120
+// Version: v2026.12.18.121
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.18.120";
+const CARD_VERSION = "2026.12.18.121";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -4059,6 +4059,7 @@ const _ATC_OVERLAY = (() => {
   function _srvRegsSync() {
     const id = "srv:here";
     const ids = (_eapHere.banners || []).filter((i) => (_eapLib?.alerts || []).some((a) => a.id === i));
+    if (ids.length) _ovDropRestored();
     const old = _regs.get(id);
     if (!ids.length) {
       if (old) { _regs.delete(id); _prevS.delete(id); _bases.delete(id); _filterNotified.delete(id); _rotDone.delete(id); _ovClearChanges(id); }
@@ -4532,7 +4533,13 @@ const _ATC_OVERLAY = (() => {
       const fname = names[k];
       const msg = _resolveMsg(hass, { ...a, entity: eid, message: _ovEntityRaw(hass, a, eid, a.message || "") }) || fname;
       let secondary = "";
-      if (a.show_filter_name !== false) secondary = a.show_filter_state ? `${fname}: ${_ovFmtState(hass, fes, a.attribute || null)}` : fname;
+      if (a.show_filter_name !== false) secondary = _ATC_NOTIFY.isNotification(eid, fes) ? String(fes.attributes?.message || "")
+        : a.show_filter_state ? `${fname}: ${_ovFmtState(hass, fes, a.attribute || null)}` : fname;
+      if (a.secondary_text) {
+        const st = _atcNotificationPlaceholders(_ovEntityRaw(hass, a, eid, a.secondary_text), fes).replace(/\s+/g, " ").trim();
+        if (st && !/\{\{|\{%/.test(st)) secondary = [secondary, st].filter(Boolean).join("\n");
+      }
+      if (secondary === msg) secondary = ""; // (a notification with no title: its message once)
       if (k === shown.length - 1 && matches.length > shown.length) {
         secondary = [secondary, `+${matches.length - shown.length} ${tLang.more_label || "more"}`].filter(Boolean).join(" · ");
       }
@@ -4713,6 +4720,33 @@ const _ATC_OVERLAY = (() => {
   }
 
   /** Tells Easy Alerts & Popups this screen showed a banner (its Activity tab's Banners list and diagnostics). */
+  /** Saves the registrations of cards with their own alerts (#222), so their banners show on every view after a
+   *  reload. Cards of Easy Alerts & Popups' targets aren't saved: Home Assistant sends those. */
+  function _ovSaveRegs() {
+    try {
+      const out = [];
+      for (const [rid, r] of _regs) {
+        if (!r.config?.overlay_mode || r.server || r.config?.profile || r.config?.__srv) continue;
+        out.push({ id: rid, alerts: r.alerts, config: r.config, lang: r.lang, savedAt: r.restored ? r.savedAt : Date.now() });
+      }
+      if (!out.length) localStorage.removeItem("eac-overlay-regs");
+      else { const payload = JSON.stringify(out); if (payload.length < 500000) localStorage.setItem("eac-overlay-regs", payload); }
+    } catch (_) {}
+  }
+  /** A screen that gets banners from Easy Alerts & Popups' targets drops saved copies of cards not on it this time:
+   *  an old card (often one since turned into a target card) would otherwise keep showing its own banners, and
+   *  rotating them, on every view for 30 days. */
+  function _ovDropRestored() {
+    let n = 0;
+    for (const [rid, r] of [..._regs]) {
+      if (!r.restored || r.server) continue;
+      if (_rotation?.cardId === rid) _hide();
+      _regs.delete(rid); _prevS.delete(rid); _bases.delete(rid); _filterNotified.delete(rid); _rotDone.delete(rid); _ovClearChanges(rid); n++;
+    }
+    if (n) _ovSaveRegs();
+    return n;
+  }
+
   function _bannerReport(reg, id, a, eid, why) {
     try {
       _eapSend({ type: `${_eapPfx}/banner_log`, device_id: _deviceId(), alert: String(a?._srv?.i || a?.name || "").slice(0, 80),
@@ -5211,26 +5245,7 @@ const _ATC_OVERLAY = (() => {
         // Rewritten on every live registration (not only when the overlay is on), so a card
         // whose overlay was turned off — or whose old copy it replaces — drops out of
         // storage (#238 upstream: overlay kept firing after overlay_mode: false).
-        if (!restored) {
-          try {
-            const serialized = [];
-            for (const [rid, rreg] of _regs) {
-              if (!rreg.config?.overlay_mode || rreg.server || rreg.config?.profile || rreg.config?.__srv) continue;
-              serialized.push({
-                id: rid,
-                alerts: rreg.alerts,
-                config: rreg.config,
-                lang: rreg.lang,
-                savedAt: rreg.restored ? rreg.savedAt : Date.now(), // restored copies keep their age
-              });
-            }
-            if (!serialized.length) localStorage.removeItem("eac-overlay-regs");
-            else {
-              const payload = JSON.stringify(serialized);
-              if (payload.length < 500000) localStorage.setItem("eac-overlay-regs", payload);
-            }
-          } catch (_) {}
-        }
+        if (!restored) _ovSaveRegs();
       } catch (_) {}
     },
     detach(id, hidden = false) {

@@ -1,5 +1,14 @@
 # Changelog
 
+## v2026.12.18.66
+
+- **Fix: old cards' banners kept showing and rotating.** A browser keeps a copy of each card that has its own alerts,
+  so its banners show on every view after a reload (for 30 days). A card later turned into a target card never
+  claimed its old copy, which went on showing its own banners, rotating them every few seconds, on every view. A
+  screen that gets banners from targets now drops those copies.
+- **Fix: a notification's title shown twice** in rotating banners. As in single banners (since .64), the line under
+  the title is the notification's message, and the alert's secondary text is filled in too.
+
 ## v2026.12.18.65
 
 - **An alert's own label.** In the alert editor, above **Message to display**: **Label** (the small word above the
