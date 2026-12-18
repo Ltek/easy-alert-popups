@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.17.64
+// Version: v2026.12.18.65
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -779,9 +779,14 @@ class EasyAlertPopupsPanel extends HTMLElement {
     // the banner
     const st = a.style ? sh.style?.(a.style) : null;
     const es = states[ent], fname = es?.attributes?.friendly_name || ent || "";
-    const msg = String(a.message || a.name || "Alert").replace(/\{name\}/g, fname).replace(/\{entity\}/g, ent || "").replace(/\{state\}/g, es?.state ?? "");
+    // a notification's words are made up here: there's no notification to take them from
+    const msg = String(a.message || a.name || "Alert").replace(/\{name\}/g, fname).replace(/\{entity\}/g, ent || "").replace(/\{state\}/g, es?.state ?? "")
+      .replace(/\{title\}/g, "The notification's title").replace(/\{message\}/g, "The notification's message")
+      .replace(/\{sent_by\}/g, "An automation").replace(/\{sent_to\}/g, "A phone");
+    const own = String(a.badge_text ?? "").trim();
     const d = { ...(st ? sh.styleBanner(st) : {}), message: msg, priority: v.alert.priority, duration: 0,
-      ...(a.icon ? { icon: a.icon } : {}), ...(a.show_badge === false ? { badge: false } : a.badge_label ? { badge: a.badge_label } : {}) };
+      ...(a.icon ? { icon: a.icon } : {}),
+      ...(a.badge_hide || a.show_badge === false ? { badge: false } : own ? { badge: own } : a.badge_label ? { badge: a.badge_label } : {}) };
     const b = this._root.getElementById("ae-pv-b");
     if (b) { b.innerHTML = this._bannerSlot(d); this._drawBanners(); } // drawn as the Styles tab draws banners
     // the card

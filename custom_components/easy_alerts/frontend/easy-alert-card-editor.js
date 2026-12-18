@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.12.17.119
+// Version: v2026.12.18.120
 // Home Assistant's Lit, from an element it has defined (the card made sure ha-card is there before loading this).
 const LitElement = Object.getPrototypeOf(
   ["ha-panel-lovelace", "ha-card", "hui-masonry-view", "hui-view"].map((n) => customElements.get(n))
@@ -19,7 +19,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 });
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.12.17.119";
+const CARD_VERSION = "2026.12.18.120";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2315,6 +2315,10 @@ const ET = {
     secondary_entity_help: "Shows the live value of this entity as an extra line below the message. E.g. a sensor listing open zones or active alerts.",
     secondary_text: "Static secondary text (optional)",
     secondary_text_help: "Fixed text shown below the message. Supports {state}, {name}, {entity}. No sensor entity required.",
+    badge_text: "Label",
+    badge_text_ph: "The style's (e.g. INFORMATION)",
+    badge_hide: "No label",
+    badge_text_help: "The small word above the message. Empty: the style's label. For this alert only; its style is not changed.",
     secondary_text_help_notify: "Text shown below the message. Use {title}, {message}, {sent_by} and {sent_to}, as in the message. Not needed for the notification's text: that's the switch below.",
     show_filter_name: "Show entity name",
     show_filter_state: "Show its state",
@@ -9435,6 +9439,21 @@ class EasyAlertCardEditor extends LitElement {
 
                 <!-- ── 4. MESSAGGIO ──────────────────────────────────────── -->
 
+                <div class="eac-badge-row">
+                  <eac-input style="flex:1"
+                    .label="${this._t("badge_text")}"
+                    .value="${alert.badge_text || ""}"
+                    .placeholder="${alert.badge_hide ? "" : this._t("badge_text_ph")}"
+                    ?disabled="${!!alert.badge_hide}"
+                    @change="${(e) => this._updateAlert(index, { badge_text: e.target.value.trim() || undefined })}"
+                  ></eac-input>
+                  <div class="eac-ff">
+                    <ha-checkbox .checked="${!!alert.badge_hide}"
+                      @change="${(e) => this._updateAlert(index, { badge_hide: e.target.checked ? true : undefined })}"></ha-checkbox>
+                    <span class="eac-ff-label">${this._t("badge_hide")}</span></div>
+                </div>
+                <div class="helper-text">${this._t("badge_text_help")}</div>
+
                 <eac-input
                   .label="${this._t("alert_message")}"
                   .value="${alert.message || ""}"
@@ -13295,6 +13314,8 @@ class EasyAlertCardEditor extends LitElement {
         margin-left: 8px;
         margin-right: 8px;
       }
+      .eac-badge-row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+      .eac-badge-row > .eac-ff { padding-bottom: 6px; }
       .eac-check-row {
         display: flex;
         flex-wrap: wrap;

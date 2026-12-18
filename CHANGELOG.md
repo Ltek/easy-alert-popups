@@ -1,5 +1,15 @@
 # Changelog
 
+## v2026.12.18.65
+
+- **An alert's own label.** In the alert editor, above **Message to display**: **Label** (the small word above the
+  message, such as INFORMATION) and **No label**. Empty keeps the style's label. It's set on the alert only, so the
+  style and its other alerts don't change. Used by banners, the card and phone pushes (as their title, when no push
+  title is set).
+- The editor's banner preview fills in `{title}`, `{message}`, `{sent_by}` and `{sent_to}` with sample words, instead
+  of showing them as written.
+- A label set in a style is now shown as plain text in banners (it could hold HTML before).
+
 ## v2026.12.17.64
 
 - **Fix: banners of notification alerts.** A banner showed `{title}` as written, with the notification's title again

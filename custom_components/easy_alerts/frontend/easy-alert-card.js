@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * Part of Easy Alerts & Popups: https://github.com/Ltek/easy-alert-popups
  */
-// Version: v2026.12.17.119
+// Version: v2026.12.18.120
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.12.17.119";
+const CARD_VERSION = "2026.12.18.120";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2019,6 +2019,12 @@ function _atcThemeLook(config, id) {
   return config?.custom_themes?.[id] || config?.theme_styles?.[id] || null;
 }
 
+/** The alert's own label (badge_text, badge_hide: set on the alert, not its style) over its style's. */
+function _atcOwnBadge(a) {
+  if (!a || (!a.badge_hide && !String(a.badge_text ?? "").trim())) return a;
+  return a.badge_hide ? { ...a, show_badge: false } : { ...a, show_badge: true, badge_label: String(a.badge_text).trim() };
+}
+
 function _atcApplyThemeStyles(alerts, config) {
   if (!Array.isArray(alerts)) return alerts;
   const customs = config?.custom_themes || {}, styles = config?.theme_styles || {};
@@ -2026,11 +2032,11 @@ function _atcApplyThemeStyles(alerts, config) {
     if (!a) return a;
     const ct = customs[a.theme];
     const ts = ct || styles[a.theme];
-    if (!ts) return a;
+    if (!ts) return _atcOwnBadge(a);
     const out = { ...a };
     if (ct) { out.theme = ct.base || "emergency"; out._customTheme = a.theme; if (ct.__design) Object.assign(out, { _design: ct.__design, _animate: ct.__animate, _flow: ct.__flow }); }
     for (const k of _ATC_THEME_ALERT_KEYS) if (a[k] === undefined && ts[k] !== undefined) out[k] = ts[k];
-    return out;
+    return _atcOwnBadge(out);
   });
 }
 
@@ -2562,6 +2568,7 @@ globalThis.__easyAlertShared = Object.freeze({
   applyThemeStyles: _atcApplyThemeStyles,
   layoutFor: _atcLayoutFor,
   migrateLook: _atcMigrateLook,
+  ownBadge: _atcOwnBadge,
   configSig: _atcConfigSig,
   historyKey: _atcHistoryKey,
   isCompanionCommand: _atcIsCompanionCommand,
@@ -3968,7 +3975,7 @@ const _ATC_OVERLAY = (() => {
     try { put(document.querySelector("home-assistant")?.shadowRoot); } catch (_) {}
   }
   const _hexRgb = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || "")); return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)).join(",") : ""; };
-  const _badgeFor = (a, cat, tLang) => a?.show_badge === false ? "" : (a?.badge_label ||
+  const _badgeFor = (a, cat, tLang) => a?.show_badge === false ? "" : (_ovEsc(a?.badge_label || "") ||
     ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
   /** The look a library banner gives an alert's banner. Whatever the alert sets itself wins (its icon, badge, priority
    *  and words); the banner fills in the rest (its design, look, place, size, timing, and the icon and priority the
@@ -4510,7 +4517,7 @@ const _ATC_OVERLAY = (() => {
     const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "mdi:bell";
     const icon    = /^[\w-]+:/.test(rawIcon)
       ? `<ha-icon icon="${rawIcon}"${a.icon_color ? ` style="color:${a.icon_color}"` : ""}></ha-icon>` : rawIcon;
-    const badge   = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
+    const badge   = a.show_badge === false ? "" : (_ovEsc(a.badge_label || "") || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
     const L = _libLook(a, reg.config, icon, badge, cat, hass, tLang);
     const base = { icon: L.icon, cat: L.cat, badge: L.badge, cfg: L.cfg, theme: L.theme, cameraUrl: null, cameraLive: false, camHass: hass, camState: null };
     const names = matches.map(([eid, es]) => es?.attributes?.friendly_name || eid);
@@ -4902,7 +4909,7 @@ const _ATC_OVERLAY = (() => {
             const icon    = (rawIcon && /^[\w-]+:/.test(rawIcon))
               ? `<ha-icon icon="${rawIcon}"${a.icon_color ? ` style="color:${a.icon_color}"` : ""}></ha-icon>`
               : rawIcon;
-            const badge   = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
+            const badge   = a.show_badge === false ? "" : (_ovEsc(a.badge_label || "") || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
             const msg     = _resolveMsg(hass, a);
             const entityPart = (() => {
               if (!a.secondary_entity) return "";
@@ -5003,7 +5010,7 @@ const _ATC_OVERLAY = (() => {
               const icon    = (rawIcon && /^[\w-]+:/.test(rawIcon))
                 ? `<ha-icon icon="${rawIcon}"${a.icon_color ? ` style="color:${a.icon_color}"` : ""}></ha-icon>` : rawIcon;
               const tLang  = T[reg.lang] || T.en;
-              const badge  = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
+              const badge  = a.show_badge === false ? "" : (_ovEsc(a.badge_label || "") || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
               const cameraLive = !!a.camera_live;
               const camState   = (a.camera_entity && cameraLive) ? (hass.states[a.camera_entity] || null) : null;
               const camUrl     = (a.camera_entity && !cameraLive) ? (hass.states[a.camera_entity]?.attributes?.entity_picture || null) : null;
@@ -5041,7 +5048,7 @@ const _ATC_OVERLAY = (() => {
             ? `<ha-icon icon="${rawIcon}"${a.icon_color ? ` style="color:${a.icon_color}"` : ""}></ha-icon>`
             : rawIcon;
           const tLang  = T[reg.lang] || T.en;
-          const badge  = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
+          const badge  = a.show_badge === false ? "" : (_ovEsc(a.badge_label || "") || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
           const msgPromise = _resolveMsgAsync(hass, a);
           const entityPart = (() => {
             if (!a.secondary_entity) return "";
@@ -5128,7 +5135,7 @@ const _ATC_OVERLAY = (() => {
         const rawIcon = alert.icon || (THEME_META[alert.theme] || {}).icon || "mdi:bell";
         const icon = /^[\w-]+:/.test(rawIcon)
           ? `<ha-icon icon="${rawIcon}"${alert.icon_color ? ` style="color:${alert.icon_color}"` : ""}></ha-icon>` : rawIcon;
-        const badge = alert.show_badge === false ? "" : (alert.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
+        const badge = alert.show_badge === false ? "" : (_ovEsc(alert.badge_label || "") || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
         const msgP = (hass && alert.message) ? _resolveMsgAsync(hass, alert).catch(() => alert.message) : Promise.resolve(alert.message || "");
         const secP = (hass && alert.secondary_text) ? _resolveMsgAsync(hass, { ...alert, message: alert.secondary_text }).catch(() => "") : Promise.resolve("");
         return Promise.all([msgP, secP]).then(([m, sec]) => {
@@ -5154,6 +5161,7 @@ const _ATC_OVERLAY = (() => {
     // Register / update a card's config so the watcher can track it cross-view
     register(id, alerts, config, lang, element, savedAt) {
       try {
+        if (Array.isArray(alerts)) alerts = alerts.map(_atcOwnBadge); // (a card has done it; a direct caller may not)
         if (config?.__srv) { // a card showing Easy Alerts & Popups' alerts: their banners come from Home Assistant
           if (element) for (const [k, h] of _here) if (h.away && h.path === window.location?.pathname && h.key === String(config.__srv)) _here.delete(k);
           if (element) _here.set(id, { key: String(config.__srv), ids: new Set(config.__ids || []), el: element, path: window.location?.pathname,
@@ -5247,7 +5255,7 @@ const _ATC_OVERLAY = (() => {
       try { const r = _regs.get(id); if (r) r.config = config; } catch (_) {}
     },
     updateAlerts(id, alerts, lang) {
-      try { const r = _regs.get(id); if (r) { r.alerts = alerts || []; if (lang) r.lang = lang; } } catch (_) {}
+      try { const r = _regs.get(id); if (r) { r.alerts = (alerts || []).map(_atcOwnBadge); if (lang) r.lang = lang; } } catch (_) {}
     },
   };
 })();

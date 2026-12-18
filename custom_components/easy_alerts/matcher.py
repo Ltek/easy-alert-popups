@@ -362,7 +362,7 @@ class Matcher:
                         data["language"] = spk["language"]
                     self.hass.async_create_task(self.hass.services.async_call("tts", "speak", data, context=ctx))
         if phones:
-            title = self._resolve(a, a["push_notify_title"], w) if a.get("push_notify_title") else (a.get("badge_label") or a.get("name"))
+            title = self._resolve(a, a["push_notify_title"], w) if a.get("push_notify_title") else (a.get("badge_text") or a.get("badge_label") or a.get("name"))
             msg = self._resolve(a, a.get("push_notify_message") or a.get("message") or "", w)
             if msg:
                 data: dict[str, Any] = {"message": msg}
