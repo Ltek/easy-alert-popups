@@ -613,7 +613,7 @@ weather when nothing is wrong. Full guide: [docs/easy-alert-card.md](docs/easy-a
 | Event | Fired when |
 |---|---|
 | `easy_alerts_closed` | A popup or banner was closed: `popup_id`, `view`, `how` (`button`, `tap_outside`, `escape`, `timer`, `replaced`, `action`, `snooze`, `acknowledged`), the `user` and the `device` |
-| `easy_alerts_alert` | An alert from the Alerts tab started, cleared, was acknowledged or snoozed, for one entity: `state` (`started`, `cleared`, `acknowledged`, `snoozed`), `alert` (its id), `name`, `entity`, `key`. A start also has its words as its banner shows them (`label`, `message`, `secondary`), `priority`, `style`, `look`, `color` (the style's colour, if it has one), `popup`, `camera` (the first camera in that popup), `targets` and `notification` (true for a notification). Once per start, checked by Home Assistant, whether or not a screen is open; not while it's snoozed or acknowledged |
+| `easy_alerts_alert` | An alert from the Alerts tab started, cleared, was acknowledged or snoozed, for one entity: `state` (`started`, `cleared`, `acknowledged`, `snoozed`), `alert` (its id), `name`, `entity`, `key`. A start also has its words as its banner shows them (`label`, `message`, `secondary`), `priority`, `style`, `look`, `color` (the style's colour, if it has one), `style_def` (the style's whole look), `icon`, `label_hidden`, `popup`, `camera` (the first camera in that popup), `targets` and `notification` (true for a notification). Once per start, checked by Home Assistant, whether or not a screen is open; not while it's snoozed or acknowledged |
 
 To show alerts on Android TVs, see [Easy Alerts TV (Ltek)](https://github.com/Ltek/easy-alerts-tv), built on these.
 

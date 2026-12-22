@@ -339,6 +339,9 @@ class Matcher:
         label = "" if a.get("badge_hide") or st.get("badge") is False and not a.get("badge_text") else str(a.get("badge_text") or own).strip()
         return {"label": label, "message": msg, "secondary": "\n".join(lines), "priority": self._cat(a),
                 "color": str(st.get("color") or a.get("color") or ""), "camera": "",
+                # the whole look, as a screen draws its banner (a user style's settings, else its preset or theme)
+                "style_def": dict(st) if st else ({"look": self._look(a)} if self._look(a) else {}),
+                "icon": str(a.get("icon") or ""), "label_hidden": bool(a.get("badge_hide")),
                 "style": a.get("style") or "", "look": self._look(a), "popup": a.get("popup") or "",
                 "targets": [t for t, tc in self.hub.targets.items() if a.get("_id") in self.hub.target_ids(tc)],
                 "notification": note}

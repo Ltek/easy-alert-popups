@@ -132,6 +132,18 @@ async def test_a_popup_alert_carries_its_popups_camera_and_list_active(hass: Hom
     by = {e["alert"]: e for e in ev if e["state"] == "started"}
     assert by["a0"]["camera"] == "camera.front_live" and by["a0"]["popup"] == "front-entry"
     assert by["a1"]["camera"] == "" and by["a1"]["color"] == "#2196f3"
+    assert by["a0"]["style_def"] == {} and by["a0"]["label_hidden"] is False
+    hub.styles["blue"] = {"look": "d:toxic", "color": "#123456"}
+    hass.states.async_set("binary_sensor.co", "off")
+    _alerts(hub, [{"name": "CO", "entity": "binary_sensor.co", "state": "on", "message": "CO!", "style": "blue", "icon": "mdi:molecule-co", "badge_hide": True}])
+    await _tick(hass)
+    hass.states.async_set("binary_sensor.co", "on")
+    await _tick(hass)
+    e = [x for x in ev if x["state"] == "started"][-1]
+    assert (e["style_def"], e["icon"], e["label_hidden"], e["color"]) == ({"look": "d:toxic", "color": "#123456"}, "mdi:molecule-co", True, "#123456")
+    _alerts(hub, [{"name": "Ring", "entity": "binary_sensor.ring", "state": "on", "message": "Someone at the door", "popup": "front-entry"},
+                  {"name": "Leak", "entity": "binary_sensor.leak", "state": "on", "message": "Leak", "color": "#2196f3"}])
+    await _tick(hass)
     res = await hass.services.async_call(DOMAIN, "list_active", {}, blocking=True, return_response=True)
     act = {x["alert"]: x for x in res["active"]}
     assert set(act) == {"a0", "a1"} and act["a0"]["state"] == "active" and act["a0"]["camera"] == "camera.front_live"

@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.22.69
+
+- `easy_alerts_alert` also carries the style's whole look (`style_def`: a user style's settings, else its preset or
+  theme), the alert's `icon` and whether its label is hidden (`label_hidden`), so an add-on can draw the same banner
+  (Easy Alerts TV draws it on a TV).
+
 ## v2026.12.22.68
 
 - **New action `easy_alerts.list_active`:** every alert on now, for each entity, with what a start says. Add-ons use
