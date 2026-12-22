@@ -141,6 +141,11 @@ async def test_a_popup_alert_carries_its_popups_camera_and_list_active(hass: Hom
     await _tick(hass)
     e = [x for x in ev if x["state"] == "started"][-1]
     assert (e["style_def"], e["icon"], e["label_hidden"], e["color"]) == ({"look": "d:toxic", "color": "#123456"}, "mdi:molecule-co", True, "#123456")
+    assert e["accent"] == "#123456", "the style's colour first"
+    m = hub.matcher
+    assert m.accent({"style": "x"}, {"look": "d:doorbell"}) == "#f44336", "a design's colour"
+    assert m.accent({"theme": "fire"}, {}) == "#ff6d00", "a classic theme's"
+    assert m.accent({"style": "x"}, {"look": "d:humidity"}) == "", "a level design has none"
     _alerts(hub, [{"name": "Ring", "entity": "binary_sensor.ring", "state": "on", "message": "Someone at the door", "popup": "front-entry"},
                   {"name": "Leak", "entity": "binary_sensor.leak", "state": "on", "message": "Leak", "color": "#2196f3"}])
     await _tick(hass)

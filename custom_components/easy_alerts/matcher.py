@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 import json
+import re
 import logging
 import time
 from typing import Any
@@ -342,9 +343,22 @@ class Matcher:
                 # the whole look, as a screen draws its banner (a user style's settings, else its preset or theme)
                 "style_def": dict(st) if st else ({"look": self._look(a)} if self._look(a) else {}),
                 "icon": str(a.get("icon") or ""), "label_hidden": bool(a.get("badge_hide")),
+                "accent": self.accent(a, st),
                 "style": a.get("style") or "", "look": self._look(a), "popup": a.get("popup") or "",
                 "targets": [t for t, tc in self.hub.targets.items() if a.get("_id") in self.hub.target_ids(tc)],
                 "notification": note}
+
+    def accent(self, a: dict, st: dict) -> str:
+        """The alert's colour as its banner shows it (#rrggbb): its style's colour, else its design's, else its classic
+        theme's; "" when none (a level design takes its colour from the value)."""
+        from .design_meta import DESIGN_COLOR, THEME_COLOR  # noqa: PLC0415
+
+        c = str(st.get("color") or a.get("color") or "").strip()
+        if re.fullmatch(r"#[0-9a-fA-F]{6}", c):
+            return c.lower()
+        look = str(st.get("look") or self._look(a) or "")
+        d = str(st.get("design") or "") or (look[2:] if look.startswith("d:") else look if look in DESIGN_COLOR and look not in THEME_COLOR else "")
+        return DESIGN_COLOR.get(d) or ("" if d else THEME_COLOR.get(look, ""))
 
     def _fire(self, state: str, aid: str, a: dict, eid: str, more: dict[str, Any] | None = None) -> None:
         self.hass.bus.async_fire(EVENT_ALERT, {"state": state, "alert": aid, "name": a.get("name") or aid, "entity": eid,

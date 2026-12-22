@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.22.70
+
+- `easy_alerts_alert` also carries `accent`: the alert's colour as its banner shows it (its style's colour, else its
+  design's, else its classic theme's). Easy Alerts TV colours its popups and buttons with it.
+- `design_meta.py` lists each design's and classic theme's colour (made by `tools/designs/make_preview.py`).
+
 ## v2026.12.22.69
 
 - `easy_alerts_alert` also carries the style's whole look (`style_def`: a user style's settings, else its preset or

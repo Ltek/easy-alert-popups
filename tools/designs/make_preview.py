@@ -959,7 +959,12 @@ def write_meta() -> None:
     core = core[:a] + START + "\nconst _EAD_META = " + json.dumps(meta, ensure_ascii=False, separators=(",", ":")) + ";\n" + core[b:]
     CORE.write_text(core, encoding="utf-8")
     PY_META.write_text('"""The animated designs\' priorities (made by tools/designs/make_preview.py: edit that, not this)."""\n\n'
-                       "DESIGN_PRIORITY = " + json.dumps({k: v.get("p", "info") for k, v in meta.items()}, indent=0) + "\n", encoding="utf-8")
+                       "DESIGN_PRIORITY = " + json.dumps({k: v.get("p", "info") for k, v in meta.items()}, indent=0) + "\n\n"
+                       "# Each design's colour (#rrggbb; level designs take theirs from the value, so they have none), and each\n"
+                       "# classic theme's (THEME_META in the card): what add-ons tint with, such as Easy Alerts TV's buttons\n"
+                       "DESIGN_COLOR = " + json.dumps({k: "#" + "".join(f"{int(x):02x}" for x in v["c"].split(",")) for k, v in meta.items() if v.get("c")}, indent=0) + "\n"
+                       "THEME_COLOR = " + json.dumps(dict(re.findall(r'^  (\w+):\s*\{[^}]*?color: "(#[0-9a-fA-F]{6})"', core[core.index("const THEME_META = {"):core.index("\n};", core.index("const THEME_META = {"))], re.M)), indent=0) + "\n",
+                       encoding="utf-8")
 
 
 if __name__ == "__main__":
