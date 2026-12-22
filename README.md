@@ -606,13 +606,16 @@ weather when nothing is wrong. Full guide: [docs/easy-alert-card.md](docs/easy-a
 | `easy_alerts.close` | Close popups and banners: all, or by `id`, `users` or `devices` |
 | `easy_alerts.acknowledge` | Acknowledge an alert on every screen, as its banner's ✕ does (away until its entity changes): `alert` (its id or name), optionally `entity` |
 | `easy_alerts.snooze` | Snooze an alert on every screen: `alert`, optionally `entity`, `minutes` (default 60) |
+| `easy_alerts.list_active` | Returns every alert on now, for each entity, with what `easy_alerts_alert` says when it starts (not the snoozed or acknowledged ones) |
 
 **Events** (for automation triggers)
 
 | Event | Fired when |
 |---|---|
 | `easy_alerts_closed` | A popup or banner was closed: `popup_id`, `view`, `how` (`button`, `tap_outside`, `escape`, `timer`, `replaced`, `action`, `snooze`, `acknowledged`), the `user` and the `device` |
-| `easy_alerts_alert` | An alert from the Alerts tab started, cleared, was acknowledged or snoozed, for one entity: `state` (`started`, `cleared`, `acknowledged`, `snoozed`), `alert` (its id), `name`, `entity`, `key`. A start also has its words as its banner shows them (`label`, `message`, `secondary`), `priority`, `style`, `look`, `popup`, `targets` and `notification` (true for a notification). Once per start, checked by Home Assistant, whether or not a screen is open; not while it's snoozed or acknowledged |
+| `easy_alerts_alert` | An alert from the Alerts tab started, cleared, was acknowledged or snoozed, for one entity: `state` (`started`, `cleared`, `acknowledged`, `snoozed`), `alert` (its id), `name`, `entity`, `key`. A start also has its words as its banner shows them (`label`, `message`, `secondary`), `priority`, `style`, `look`, `color` (the style's colour, if it has one), `popup`, `camera` (the first camera in that popup), `targets` and `notification` (true for a notification). Once per start, checked by Home Assistant, whether or not a screen is open; not while it's snoozed or acknowledged |
+
+To show alerts on Android TVs, see [Easy Alerts TV (Ltek)](https://github.com/Ltek/easy-alerts-tv), built on these.
 
 The older names from Easy Alert Popups (`easy_alert_popups.show` / `.close`) still work.
 

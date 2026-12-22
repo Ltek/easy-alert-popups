@@ -222,6 +222,10 @@
           "description": "How long (default 60)."
         }
       }
+    },
+    "list_active": {
+      "name": "List the active alerts",
+      "description": "Every alert on now, for each entity, with what easy_alerts_alert says when it starts (its words, priority, style, colour, targets and its popup's camera). Not the snoozed or acknowledged ones."
     }
   },
   "options": {

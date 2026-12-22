@@ -135,6 +135,14 @@ class Matcher:
 
     # ── The check ─────────────────────────────────────────────────────────────────────────────────────────
     @callback
+    def world(self) -> tuple[engine.World, dict[str, Any]]:
+        """The states as the alerts see them, with the notifications (as entries), and those notifications."""
+        idx = engine.dest_index_from_hass(self.hass)
+        notes = self.notify.entries(lambda d: engine.destination_name(self.hass, idx, d)
+                                    if d.startswith("notify.") or d in ("persistent", "mobile_app")
+                                    else (getattr(self.hass.states.get(d), "attributes", {}) or {}).get("friendly_name", d))
+        return engine.world_from_hass(self.hass, {k: _Entry(v) for k, v in notes.items()}, idx), notes
+
     def check(self) -> None:
         """Check every alert; tell the screens what changed; send the new alerts' announcements and pushes."""
         lib = self.hub.alerts
@@ -144,11 +152,7 @@ class Matcher:
                 self.hub.send({"type": "matches", "matches": {}, "notifications": {}, "full": True}, [], [])
             return
         try:
-            idx = engine.dest_index_from_hass(self.hass)
-            notes = self.notify.entries(lambda d: engine.destination_name(self.hass, idx, d)
-                                        if d.startswith("notify.") or d in ("persistent", "mobile_app")
-                                        else (getattr(self.hass.states.get(d), "attributes", {}) or {}).get("friendly_name", d))
-            world = engine.world_from_hass(self.hass, {k: _Entry(v) for k, v in notes.items()}, idx)
+            world, notes = self.world()
         except Exception:  # noqa: BLE001 - the screens keep checking themselves
             _LOGGER.exception("Easy Alerts & Popups: couldn't read the states to check the alerts")
             return
@@ -276,7 +280,46 @@ class Matcher:
             for eid in [e for e in ids if e not in (old or [])]:
                 one = {**a, "entity": eid, "_id": aid}
                 if not self._muted(one, w):
-                    self._fire("started", aid, a, eid, self.started_data(one, w))
+                    data = self.started_data(one, w)
+                    if data["popup"]:  # its popup's camera first (a dashboard view is read)
+                        self.hass.async_create_task(self._fire_with_camera(aid, a, eid, data))
+                    else:
+                        self._fire("started", aid, a, eid, data)
+
+    async def popup_camera(self, name: str) -> str:
+        """The first camera in a popup from the library (its card, or its view's cards), or ""."""
+        from .services import _cameras, _view_cameras  # noqa: PLC0415
+
+        p = self.hub.named.get(name) or next((v for k, v in self.hub.named.items() if k.casefold() == name.casefold()), None)
+        if not isinstance(p, dict):
+            return ""
+        cams = _cameras(p["card"], []) if p.get("card") else await _view_cameras(self.hass, p["view"], p.get("section")) if p.get("view") else []
+        return cams[0] if cams else ""
+
+    async def _fire_with_camera(self, aid: str, a: dict, eid: str, data: dict[str, Any]) -> None:
+        try:
+            data["camera"] = await self.popup_camera(str(data["popup"]))
+        except Exception:  # noqa: BLE001 - only the camera is lost
+            data["camera"] = ""
+        self._fire("started", aid, a, eid, data)
+
+    async def active(self) -> list[dict[str, Any]]:
+        """Every alert on now, for each entity, with what a start says (for add-ons catching up after a restart)."""
+        w, _ = self.world()
+        out = []
+        for aid, ids in self.results.items():
+            a = self.hub.alerts.get(aid)
+            if not isinstance(a, dict) or a.get("enabled") is False:
+                continue
+            for eid in ids or []:
+                one = {**a, "entity": eid, "_id": aid}
+                if self._muted(one, w):
+                    continue
+                d = self.started_data(one, w)
+                d["camera"] = await self.popup_camera(d["popup"]) if d["popup"] else ""
+                out.append({"state": "active", "alert": aid, "name": a.get("name") or aid, "entity": eid,
+                            "key": self.key(one, eid), **d})
+        return out
 
     def started_data(self, a: dict, w: engine.World) -> dict[str, Any]:
         """What a started alert says, filled in for its entity (as its banner): label, message, the line under it."""
@@ -295,6 +338,7 @@ class Matcher:
         own = st.get("badge") if isinstance(st.get("badge"), str) else ""
         label = "" if a.get("badge_hide") or st.get("badge") is False and not a.get("badge_text") else str(a.get("badge_text") or own).strip()
         return {"label": label, "message": msg, "secondary": "\n".join(lines), "priority": self._cat(a),
+                "color": str(st.get("color") or a.get("color") or ""), "camera": "",
                 "style": a.get("style") or "", "look": self._look(a), "popup": a.get("popup") or "",
                 "targets": [t for t, tc in self.hub.targets.items() if a.get("_id") in self.hub.target_ids(tc)],
                 "notification": note}

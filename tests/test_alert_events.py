@@ -114,3 +114,27 @@ async def test_a_screens_snooze_fires_the_event_and_a_snoozed_start_does_not(has
     hass.states.async_set("light.k", "on")
     await _tick(hass)
     assert [x["state"] for x in ev] == ["started", "snoozed", "cleared"], "snoozed: it doesn't start again"
+
+
+async def test_a_popup_alert_carries_its_popups_camera_and_list_active(hass: HomeAssistant) -> None:
+    hub, _, ev = await _ready(hass)
+    hub.named["front-entry"] = {"card": {"type": "vertical-stack", "cards": [
+        {"type": "custom:easy-ring-styler-card", "live_entity": "camera.front_live"}]}}
+    hass.states.async_set("binary_sensor.ring", "off")
+    hass.states.async_set("binary_sensor.leak", "off")
+    _alerts(hub, [{"name": "Ring", "entity": "binary_sensor.ring", "state": "on", "message": "Someone at the door", "popup": "front-entry"},
+                  {"name": "Leak", "entity": "binary_sensor.leak", "state": "on", "message": "Leak", "color": "#2196f3"}])
+    await _tick(hass)
+    await _tick(hass)
+    hass.states.async_set("binary_sensor.ring", "on")
+    hass.states.async_set("binary_sensor.leak", "on")
+    await _tick(hass)
+    by = {e["alert"]: e for e in ev if e["state"] == "started"}
+    assert by["a0"]["camera"] == "camera.front_live" and by["a0"]["popup"] == "front-entry"
+    assert by["a1"]["camera"] == "" and by["a1"]["color"] == "#2196f3"
+    res = await hass.services.async_call(DOMAIN, "list_active", {}, blocking=True, return_response=True)
+    act = {x["alert"]: x for x in res["active"]}
+    assert set(act) == {"a0", "a1"} and act["a0"]["state"] == "active" and act["a0"]["camera"] == "camera.front_live"
+    await hass.services.async_call(DOMAIN, "snooze", {"alert": "a1"}, blocking=True)
+    res = await hass.services.async_call(DOMAIN, "list_active", {}, blocking=True, return_response=True)
+    assert [x["alert"] for x in res["active"]] == ["a0"], "a snoozed alert isn't listed"

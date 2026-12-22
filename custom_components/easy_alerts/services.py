@@ -161,7 +161,7 @@ def _cameras(node: Any, out: list[str]) -> list[str]:
         for n in node:
             _cameras(n, out)
     elif isinstance(node, dict):
-        for k in ("camera_image", "entity"):
+        for k in ("camera_image", "entity", "live_entity", "camera_entity"):
             v = node.get(k)
             if isinstance(v, str) and v.startswith("camera.") and v not in out:
                 out.append(v)
@@ -346,6 +346,11 @@ def async_register(hass: HomeAssistant) -> None:
         return {"entities": mute(hass, _hub(hass), call.data["alert"], call.data.get("entity"), "snooze",
                                  float(call.data.get("minutes") or 60))}
 
+    async def list_active(call: ServiceCall) -> ServiceResponse:
+        hub = _hub(hass)
+        return {"active": await hub.matcher.active() if hub.matcher else []}
+
+    hass.services.async_register(DOMAIN, "list_active", list_active, schema=vol.Schema({}), supports_response=SupportsResponse.ONLY)
     hass.services.async_register(DOMAIN, "acknowledge", acknowledge, schema=MUTE_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "snooze", snooze, schema=MUTE_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "show", show, schema=SHOW_SCHEMA, supports_response=SupportsResponse.OPTIONAL)

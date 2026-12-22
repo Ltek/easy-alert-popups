@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.22.68
+
+- **New action `easy_alerts.list_active`:** every alert on now, for each entity, with what a start says. Add-ons use
+  it to catch up after a restart.
+- `easy_alerts_alert` also carries the style's `color` and, for an alert that opens a popup, the first `camera` in it
+  (from its card or its dashboard view).
+- A phone push's picture is also found in Easy Ring Styler cards (`live_entity`) and cards with a `camera_entity`.
+
 ## v2026.12.22.67
 
 - **New event `easy_alerts_alert`:** fired when an alert starts or clears on an entity, and when it's acknowledged or

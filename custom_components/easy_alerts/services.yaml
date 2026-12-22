@@ -196,3 +196,4 @@ snooze:
           max: 10080
           unit_of_measurement: min
           mode: box
+list_active:
