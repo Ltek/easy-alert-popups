@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.22.71
+
+- **Add-on tabs:** a separate integration can add a tab to this page and its findings to the Status tab
+  (`hass.data["easy_alerts_addons"]`). Easy Alerts TV uses it: its settings are now the **TVs** tab, after Targets,
+  in this page's look, and its problems (a TV offline, a missing PiPup permission) show on Status. Without an add-on
+  nothing changes.
+
 ## v2026.12.22.70
 
 - `easy_alerts_alert` also carries `accent`: the alert's colour as its banner shows it (its style's colour, else its

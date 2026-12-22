@@ -1,7 +1,7 @@
 // Easy Alerts & Popups: the admin page (Settings → Devices & services → Easy Alerts & Popups → Configure, the sidebar
 // item, or /easy-alerts). Popups, devices, activity, settings. Plain JS, no build step; it draws its own
 // searchable pickers so it doesn't depend on Home Assistant's internal elements.
-// Version: v2026.12.22.70
+// Version: v2026.12.22.71
 
 const DOMAIN = "easy_alerts";
 // A target's card settings, one section each on the Targets tab (the card editor draws each part)
@@ -297,7 +297,9 @@ class EasyAlertPopupsPanel extends HTMLElement {
       <a class="issue" href="https://github.com/Ltek/easy-alert-popups/issues" target="_blank" rel="noopener">🐛 Report an issue</a>
       ${this._state?.version ? `<span class="ver">v${esc(this._state.version)}</span>` : ""}</div>`;
     const st = this._state;
-    const tabs = [["status", "Status"], ["popups", "Popups"], ["banners", "Styles"], ["alerts", "Alerts"], ["targets", "Targets"], ["rulesets", "Rule Sets"], ["devices", "Devices"], ["notifications", "Notifications"], ["activity", "Activity"], ["settings", "Settings"]];
+    const tabs = [["status", "Status"], ["popups", "Popups"], ["banners", "Styles"], ["alerts", "Alerts"], ["targets", "Targets"],
+      ...(st?.addons || []).map((a) => [a.tab, a.title]), // add-ons (Easy Alerts TV: TVs), after Targets
+      ["rulesets", "Rule Sets"], ["devices", "Devices"], ["notifications", "Notifications"], ["activity", "Activity"], ["settings", "Settings"]];
     this._main.innerHTML = `
       <div class="top">
         <div class="lead">${this._narrow ? `<button class="icon menu" data-act="menu" title="Menu">${ICON.menu}</button>` : ""}
@@ -316,6 +318,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
         : this._tab === "devices" ? this._renderDevices()
         : this._tab === "notifications" ? this._renderNotifications()
         : this._tab === "status" ? this._renderStatus()
+        : this._addonMeta() ? this._renderAddon()
         : this._tab === "activity" ? this._renderActivity() : this._renderSettings()}${foot}</div>`;
     { // the tabs scroll on a narrow screen: keep the open one in view (it's the way back from an editor)
       const tb = this._root.querySelector(".tabs"), on = tb?.querySelector(".tab.on");
@@ -351,6 +354,10 @@ class EasyAlertPopupsPanel extends HTMLElement {
     if (!body) return;
     const groups = [];
     for (const sec of body.querySelectorAll(".editor .form > section.grp, .editor .form > .hc > section.grp")) {
+      const h = sec.querySelector(":scope > h4");
+      if (h) groups.push([sec, h]);
+    }
+    if (this._addonMeta()) for (const sec of body.querySelectorAll(":scope > .hc.fold > section.grp")) { // an add-on's sections
       const h = sec.querySelector(":scope > h4");
       if (h) groups.push([sec, h]);
     }
@@ -1636,10 +1643,36 @@ class EasyAlertPopupsPanel extends HTMLElement {
     this._render();
   }
 
+  // ── Add-ons: a separate integration's tab (Easy Alerts TV's TVs), drawn by its own module with this page's
+  // helpers and classes, so it looks the same. The module exports createTab(ctx) → { render(), click(act, v, el),
+  // change(el), load(), css? }. Its buttons use data-act="ao:<what>", its fields data-ao.
+  _addonMeta(tab = this._tab) { return (this._state?.addons || []).find((a) => a.tab === tab) || null; }
+  _addonInst(tab = this._tab) { return this._addons?.[tab]?.inst || null; }
+  _renderAddon() {
+    const meta = this._addonMeta(), box = (this._addons ||= {})[meta.tab] ||= {};
+    if (box.inst) { try { return box.inst.render(); } catch (e) { return `<div class="hc fold"><h2 class="fold-title">${esc(meta.title)}</h2><div class="msg err">${esc(e?.message || e)}</div></div>`; } }
+    if (box.err) return `<div class="hc fold"><h2 class="fold-title">${esc(meta.title)}</h2><div class="msg err">${esc(meta.title)} couldn't load: ${esc(box.err)}. Restart Home Assistant after updating it.</div></div>`;
+    if (!box.loading) {
+      box.loading = import(meta.module).then((m) => {
+        const page = this, h = { SROW, SWITCH, CHIP, CHIPB, IB, esc, ago };
+        box.inst = m.createTab({
+          get hass() { return page._hass; }, get narrow() { return !!page._narrow; },
+          active: () => page.isConnected && page._tab === meta.tab, ws: (msg) => page._ws(msg), h,
+          render: () => { if (page._tab === meta.tab) page._render(); }, toast: (t, bad) => page._toast(t, !!bad),
+        });
+        if (box.inst.css && !this._root.getElementById(`ao-css-${meta.tab}`)) {
+          const st = document.createElement("style"); st.id = `ao-css-${meta.tab}`; st.textContent = box.inst.css; this._root.appendChild(st);
+        }
+        box.inst.load?.();
+      }).catch((e) => { box.err = e?.message || String(e); }).finally(() => this._render());
+    }
+    return `<div class="hc fold"><h2 class="fold-title">${esc(meta.title)}</h2><div class="muted pad">Loading…</div></div>`;
+  }
+
   _renderStatus() {
     const s = this._st;
     const KIND = { alert: ["mdi:alert-outline", "Alert"], target: ["mdi:target", "Target"], popup: ["mdi:card-outline", "Popup"],
-      automation: ["mdi:robot-outline", "Automation or script"] };
+      automation: ["mdi:robot-outline", "Automation or script"], addon: ["mdi:puzzle-outline", "Add-on"] };
     const row = (f) => `<div class="item"><div class="ico"><ha-icon icon="${f.level === "problem" ? "mdi:alert-circle-outline" : "mdi:information-outline"}"></ha-icon></div>
       <div class="grow"><div class="name">${esc(f.name)}</div><div class="muted">${esc(f.text)}</div>
         <div class="pchips">${CHIP(KIND[f.kind]?.[0] || "", KIND[f.kind]?.[1] || f.kind)}${CHIP("", f.level === "problem" ? "Problem" : "Gap", f.level === "problem" ? "critical" : "warning")}</div></div>
@@ -1664,6 +1697,7 @@ class EasyAlertPopupsPanel extends HTMLElement {
   async _stOpen(v) {
     const i = v.indexOf("|"), kind = v.slice(0, i), key = v.slice(i + 1);
     const go = (tab) => { this._tab = tab; this._edit = null; this._te = null; this._ae = null; this._be = null; this._ring = null; };
+    if (kind === "addon") { go(this._state?.addons?.find((a) => key.startsWith(`${a.id}|`) || key === a.id)?.tab || "status"); this._render(); this._addonInst()?.load?.(); return; }
     if (kind === "popup") { go("popups"); this._newEdit(key, this._state.popups?.[key] || {}); return; }
     if (kind === "target") { go("targets"); this._render(); this._openTarget(key, this._state.targets?.[key]); return; }
     if (kind === "automation") { go("notifications"); this._ntState().view = "sources"; this._ntState().sq = this._srcName(key) === key ? key : this._srcName(key); await this._ntLoad(); return; }
@@ -2056,6 +2090,7 @@ data:
     const b = ev.target.closest("[data-act]");
     if (!b) return;
     const act = b.dataset.act, v = b.dataset.v;
+    if (act?.startsWith("ao:")) { try { await this._addonInst()?.click(act.slice(3), v, b); } catch (e) { this._toast(e?.message || String(e), true); } return; }
     if (act === "menu") { this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })); return; }
     if (act === "fold") { const o = (this._shutFolds ||= new Set()); if (o.has(v)) o.delete(v); else o.add(v); b.closest(".hc.fold")?.classList.toggle("shut", o.has(v)); return; }
     if (act === "sub") { // open / close a section (kept across redraws)
@@ -2066,7 +2101,7 @@ data:
     if (act === "tab") {
       if ((this._te?.dirty || this._be?.dirty || this._ae?.dirty || this._edit?.dirty) && !confirm("Leave without saving?")) return;
       if (this._le?.dirty && !confirm("Leave without saving?")) return;
-      this._tab = v; this._edit = null; this._te = null; this._ae = null; this._be = null; this._imp = null; this._le = null; this._ring = null; this._fi = null; this._pv = null; this._render(); if (v !== "popups") this._reload(); if (v === "notifications" || v === "targets") this._ntLoad(v === "targets" ? "src" : "both"); if (v === "status") { this._st = null; this._stLoad(); } return;
+      this._tab = v; this._edit = null; this._te = null; this._ae = null; this._be = null; this._imp = null; this._le = null; this._ring = null; this._fi = null; this._pv = null; this._render(); if (v !== "popups") this._reload(); if (v === "notifications" || v === "targets") this._ntLoad(v === "targets" ? "src" : "both"); if (v === "status") { this._st = null; this._stLoad(); } this._addonInst(v)?.load?.(); return;
     }
     if (act.startsWith("nt-")) { await this._ntClick(act, v); return; }
     if (act === "st-refresh") { this._st = null; this._render(); await this._stLoad(); return; }
@@ -2252,6 +2287,7 @@ data:
 
   async _onChange(ev) {
     const t = ev.target;
+    if (t.dataset.ao != null) { try { await this._addonInst()?.change(t); } catch (e) { this._toast(e?.message || String(e), true); } return; }
     if (t.dataset.nts && t.dataset.nts !== "search") { await this._ntChange(t); return; }
     if (t.dataset.ring && this._ring) { if (t.dataset.ring === "pick") this._ring.pick = Number(t.value); else this._ring.alert = t.checked; this._render(); return; }
     if (t.dataset.to && this._te) {

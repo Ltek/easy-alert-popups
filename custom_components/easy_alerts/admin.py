@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 
-from .const import DOMAIN, ISSUE_STALE_CARD, VERSION
+from .const import ADDONS, DOMAIN, ISSUE_STALE_CARD, VERSION
 from .hub import Hub
 
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_\-]{0,40}$")
@@ -67,6 +67,8 @@ def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         "banner_log": list(hub.banner_log),
         "snoozes": hub.snooze_list(),
         "status": _status_counts(hass, hub),
+        "addons": [{"id": k, "tab": str(v.get("tab") or k), "title": str(v.get("title") or k), "icon": str(v.get("icon") or ""),
+                    "module": str(v.get("module") or "")} for k, v in (hass.data.get(ADDONS) or {}).items() if v.get("module")],
         "settings": {"sidebar": hub.sidebar, "defaults": hub.defaults(),
                      "ack_cycle": hub.settings.get("ack_cycle"), "ack_cue": hub.settings.get("ack_cue"),
                      "history_days": hub.notify_history.days, "history_max": hub.notify_history.max_items,

@@ -107,6 +107,16 @@ def check(hass: HomeAssistant, hub: Any) -> list[dict[str, Any]]:
                 add("problem", "popup", pn, pn, f"Goes to the target “{tn}”, which doesn't exist.", "popups")
         if pn not in used_popups:
             add("gap", "popup", pn, pn, "No alert, automation or script opens it.", "popups")
+    # ── Add-ons (Easy Alerts TV, …): their own findings, on their tab
+    from .const import ADDONS  # noqa: PLC0415
+
+    for aid, ad in (hass.data.get(ADDONS) or {}).items():
+        try:
+            for f in (ad.get("status") or (lambda _h: []))(hass) or []:
+                add(f.get("level") or "problem", "addon", f"{aid}|{f.get('key') or f.get('name') or ''}", str(f.get("name") or ad.get("title") or aid),
+                    str(f.get("text") or ""), str(ad.get("tab") or aid))
+        except Exception:  # noqa: BLE001 - an add-on's check failing doesn't stop the rest
+            add("problem", "addon", aid, str(ad.get("title") or aid), "Its check failed: see Home Assistant's log.", str(ad.get("tab") or aid))
     out.sort(key=lambda x: (x["level"] != "problem", x["kind"], x["name"].casefold()))
     return out
 

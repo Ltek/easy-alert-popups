@@ -10,7 +10,7 @@ OLD_DOMAIN: Final = "easy_alert_popups"
 OLD_STORE_KEY: Final = f"{OLD_DOMAIN}.devices"
 ISSUE_OLD_ACTION: Final = "old_action_name"
 ISSUE_MIGRATED: Final = "migrated_from_easy_alert_popups"
-VERSION: Final = "2026.12.22.70"
+VERSION: Final = "2026.12.22.71"
 
 # The bundled card and the small loader on every page
 CARD_FILE: Final = "easy-alert-card.js"
@@ -47,6 +47,11 @@ OLD_EVENT_CLOSED: Final = f"{OLD_DOMAIN}_closed"  # fired too, for automations w
 # as Easy Alerts TV). data: state (started, cleared, acknowledged, snoozed), alert, name, entity, key, and for started
 # label, message, secondary, priority, style, look, popup, targets, notification.
 EVENT_ALERT: Final = f"{DOMAIN}_alert"
+# Add-ons (separate integrations such as Easy Alerts TV) put themselves here: hass.data[ADDONS][<id>] =
+# {"tab": "tvs", "title": "TVs", "module": "<url of an ES module exporting createTab(ctx)>",
+#  "status": callable(hass) -> [{"level": "problem"|"gap", "name", "text"}]}. The page shows each as a tab, and the
+# Status tab lists their findings. Easy Alerts imports nothing from them.
+ADDONS: Final = f"{DOMAIN}_addons"
 
 # The separately installed Easy Alert Card, if any (HACS): its version is compared with the bundled one
 WWW_DIR: Final = DOMAIN   # <config>/www/easy_alerts: a copy served at /local from HA's start

@@ -91,3 +91,24 @@ async def test_status_export(hass: HomeAssistant, hass_ws_client) -> None:
                                       "path": "sequence.0", "action": "easy_alerts.show", "popup": "doorbell",
                                       "title": "Door", "to": ["every screen"], "enabled": True}]
     assert "mobile_app_s23" in r["notify_services"]
+
+
+async def test_an_addons_tab_and_findings(hass, hass_ws_client) -> None:
+    """An add-on (Easy Alerts TV) adds a tab to the page and its findings to the Status tab."""
+    from custom_components.easy_alerts.const import ADDONS, DOMAIN  # noqa: PLC0415
+
+    from .test_init import _setup  # noqa: PLC0415
+
+    await _setup(hass)
+    hass.data[ADDONS] = {"tv": {"tab": "tvs", "title": "TVs", "module": "/x/tab.js",
+                                "status": lambda h: [{"level": "problem", "name": "Easy Alerts TV", "text": "Den: offline."}]},
+                         "bad": {"title": "Bad", "status": lambda h: 1 / 0}}
+    c = await hass_ws_client(hass)
+    await c.send_json_auto_id({"type": f"{DOMAIN}/admin/state"})
+    r = (await c.receive_json())["result"]
+    assert r["addons"] == [{"id": "tv", "tab": "tvs", "title": "TVs", "icon": "", "module": "/x/tab.js"}], "only one with a module is a tab"
+    await c.send_json_auto_id({"type": f"{DOMAIN}/admin/status"})
+    found = (await c.receive_json())["result"]["found"]
+    tv = [f for f in found if f["kind"] == "addon"]
+    assert {(f["name"], f["tab"]) for f in tv} == {("Easy Alerts TV", "tvs"), ("Bad", "bad")}
+    assert any(f["text"] == "Den: offline." for f in tv) and any("check failed" in f["text"] for f in tv)
