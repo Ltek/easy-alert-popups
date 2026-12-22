@@ -190,6 +190,38 @@
           "description": "Only close this popup (its id from show). Empty: whatever popup is open."
         }
       }
+    },
+    "acknowledge": {
+      "name": "Acknowledge an alert",
+      "description": "Acknowledges an alert on every screen, as its banner's ✕ does: it stays away until its entity changes. Fires easy_alerts_alert with state acknowledged.",
+      "fields": {
+        "alert": {
+          "name": "Alert",
+          "description": "The alert's id or name, as on the Alerts tab."
+        },
+        "entity": {
+          "name": "Entity",
+          "description": "Only for this entity. Empty: every entity it's on for now."
+        }
+      }
+    },
+    "snooze": {
+      "name": "Snooze an alert",
+      "description": "Snoozes an alert on every screen for a number of minutes. Fires easy_alerts_alert with state snoozed.",
+      "fields": {
+        "alert": {
+          "name": "Alert",
+          "description": "The alert's id or name, as on the Alerts tab."
+        },
+        "entity": {
+          "name": "Entity",
+          "description": "Only for this entity. Empty: every entity it's on for now."
+        },
+        "minutes": {
+          "name": "Minutes",
+          "description": "How long (default 60)."
+        }
+      }
     }
   },
   "options": {

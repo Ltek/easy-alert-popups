@@ -82,6 +82,56 @@ SHOW_SCHEMA = vol.Schema(
     }
 )
 CLOSE_SCHEMA = vol.Schema({vol.Optional("id"): vol.All(cv.string, vol.Length(max=64)), **_TARGETS})
+MUTE_SCHEMA = vol.Schema({vol.Required("alert"): cv.string, vol.Optional("entity"): cv.string,
+                          vol.Optional("minutes"): vol.All(vol.Coerce(float), vol.Range(min=1, max=10080))})
+
+
+def _js_iso(dt: Any) -> str:
+    """A time as a browser's Home Assistant states show it (Date.toISOString): what screens compare a dismissal with."""
+    from datetime import UTC  # noqa: PLC0415
+
+    u = dt.astimezone(UTC)
+    return u.strftime("%Y-%m-%dT%H:%M:%S.") + f"{u.microsecond // 1000:03d}Z"
+
+
+def mute(hass: HomeAssistant, hub: Hub, alert: str, entity: str | None, action: str, minutes: float = 60) -> list[str]:
+    """Acknowledge (dismissed until its entity changes) or snooze an alert, on every screen. Returns the entities."""
+    aid = alert if alert in hub.alerts else next((k for k, a in hub.alerts.items()
+                                                 if str(a.get("name") or "").casefold() == alert.strip().casefold()), None)
+    if aid is None:
+        raise ServiceValidationError(f'No alert "{alert}". Use its id or its name, as on the Alerts tab.')
+    m = hub.matcher
+    active = list((m.results.get(aid) or []) if m else [])
+    ids = [entity] if entity else active
+    if entity and entity not in active:
+        raise ServiceValidationError(f'The alert "{alert}" is not on for {entity}.')
+    from .matcher import Matcher  # noqa: PLC0415
+
+    done = []
+    for eid in ids:
+        a = {**hub.alerts[aid], "entity": eid}
+        key = Matcher.key(a, eid)
+        if action == "snooze":
+            data: dict[str, Any] = {"action": "snooze", "key": key, "expiry": (time.time() + minutes * 60) * 1000}
+        else:
+            if eid.startswith("notification."):
+                lsc = str(((m.notifications if m else {}).get(eid) or {}).get("last_changed") or "")
+            else:
+                st = hass.states.get(eid)
+                lsc = _js_iso(st.last_changed) if st else ""
+            if key in hub.latched:  # a persistent alert: unlatched too
+                if hub.apply_sync({"action": "persistent_dismiss", "key": key}):
+                    hub.send({"type": "sync", "data": {"action": "persistent_dismiss", "key": key}}, [], [])
+            if not lsc:
+                continue
+            data = {"action": "dismiss", "key": key, "lsc": lsc}
+            hub.ack_clear(f"alert:{key}"[:120])  # its banner waiting to be acknowledged: gone everywhere
+        if hub.apply_sync(data):
+            hub.send({"type": "sync", "data": data}, [], [])
+            done.append(eid)
+    hub.log(kind="snooze" if action == "snooze" else "acknowledged", title=hub.alerts[aid].get("name") or aid,
+            message=", ".join(done) or None, **({"minutes": minutes} if action == "snooze" else {}))
+    return done
 
 _SHOW_FIELDS = ("view", "card", "title", "message", "theme", "icon", "badge", "priority", "duration", "position",
                 "width", "height", "dismissible", "wake", "hide_title", "margin", "modal", "section", "image", "tap", "scale",
@@ -289,6 +339,15 @@ def async_register(hass: HomeAssistant) -> None:
             res["reason"] = "Its targets name no logins or devices." if users == [_NOBODY] else _hub(hass).why_none(users, devices)
         return res
 
+    async def acknowledge(call: ServiceCall) -> ServiceResponse:
+        return {"entities": mute(hass, _hub(hass), call.data["alert"], call.data.get("entity"), "acknowledge")}
+
+    async def snooze(call: ServiceCall) -> ServiceResponse:
+        return {"entities": mute(hass, _hub(hass), call.data["alert"], call.data.get("entity"), "snooze",
+                                 float(call.data.get("minutes") or 60))}
+
+    hass.services.async_register(DOMAIN, "acknowledge", acknowledge, schema=MUTE_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
+    hass.services.async_register(DOMAIN, "snooze", snooze, schema=MUTE_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "show", show, schema=SHOW_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "close", close, schema=CLOSE_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
 

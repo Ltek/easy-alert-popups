@@ -170,3 +170,29 @@ close:
       selector:
         text:
           multiple: true
+acknowledge:
+  fields:
+    alert:
+      required: true
+      selector:
+        text:
+    entity:
+      selector:
+        entity:
+snooze:
+  fields:
+    alert:
+      required: true
+      selector:
+        text:
+    entity:
+      selector:
+        entity:
+    minutes:
+      default: 60
+      selector:
+        number:
+          min: 1
+          max: 10080
+          unit_of_measurement: min
+          mode: box

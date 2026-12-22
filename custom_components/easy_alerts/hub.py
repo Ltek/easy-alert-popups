@@ -1127,6 +1127,8 @@ class Hub:
                 sh.pop(next(iter(sh)))
         else:
             return False
+        if action in ("snooze", "dismiss", "persistent_dismiss") and self.matcher:
+            self.matcher.muted_now(key, "snoozed" if action == "snooze" else "acknowledged")
         for k in [k for k, v in sn.items() if float(v) <= now_ms]:
             sn.pop(k, None)
         while len(dm) > 1000:

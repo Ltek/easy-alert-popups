@@ -10,7 +10,7 @@ OLD_DOMAIN: Final = "easy_alert_popups"
 OLD_STORE_KEY: Final = f"{OLD_DOMAIN}.devices"
 ISSUE_OLD_ACTION: Final = "old_action_name"
 ISSUE_MIGRATED: Final = "migrated_from_easy_alert_popups"
-VERSION: Final = "2026.12.18.66"
+VERSION: Final = "2026.12.22.67"
 
 # The bundled card and the small loader on every page
 CARD_FILE: Final = "easy-alert-card.js"
@@ -43,6 +43,10 @@ WS_SNOOZE: Final = f"{DOMAIN}/snooze"
 # Fired when a popup is closed on a screen
 EVENT_CLOSED: Final = f"{DOMAIN}_closed"
 OLD_EVENT_CLOSED: Final = f"{OLD_DOMAIN}_closed"  # fired too, for automations written before the rename
+# Fired when an alert starts or clears on an entity, or is acknowledged or snoozed (for automations and add-ons such
+# as Easy Alerts TV). data: state (started, cleared, acknowledged, snoozed), alert, name, entity, key, and for started
+# label, message, secondary, priority, style, look, popup, targets, notification.
+EVENT_ALERT: Final = f"{DOMAIN}_alert"
 
 # The separately installed Easy Alert Card, if any (HACS): its version is compared with the bundled one
 WWW_DIR: Final = DOMAIN   # <config>/www/easy_alerts: a copy served at /local from HA's start

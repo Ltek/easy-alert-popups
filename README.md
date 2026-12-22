@@ -604,12 +604,15 @@ weather when nothing is wrong. Full guide: [docs/easy-alert-card.md](docs/easy-a
 |---|---|
 | `easy_alerts.show` | Show a popup or banner (the fields in [Popups](#fields)); returns the screens it reached, the `id`, the `phones` notified and, when none, the `reason` |
 | `easy_alerts.close` | Close popups and banners: all, or by `id`, `users` or `devices` |
+| `easy_alerts.acknowledge` | Acknowledge an alert on every screen, as its banner's ✕ does (away until its entity changes): `alert` (its id or name), optionally `entity` |
+| `easy_alerts.snooze` | Snooze an alert on every screen: `alert`, optionally `entity`, `minutes` (default 60) |
 
 **Events** (for automation triggers)
 
 | Event | Fired when |
 |---|---|
 | `easy_alerts_closed` | A popup or banner was closed: `popup_id`, `view`, `how` (`button`, `tap_outside`, `escape`, `timer`, `replaced`, `action`, `snooze`, `acknowledged`), the `user` and the `device` |
+| `easy_alerts_alert` | An alert from the Alerts tab started, cleared, was acknowledged or snoozed, for one entity: `state` (`started`, `cleared`, `acknowledged`, `snoozed`), `alert` (its id), `name`, `entity`, `key`. A start also has its words as its banner shows them (`label`, `message`, `secondary`), `priority`, `style`, `look`, `popup`, `targets` and `notification` (true for a notification). Once per start, checked by Home Assistant, whether or not a screen is open; not while it's snoozed or acknowledged |
 
 The older names from Easy Alert Popups (`easy_alert_popups.show` / `.close`) still work.
 

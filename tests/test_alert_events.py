@@ -1,0 +1,116 @@
+"""easy_alerts_alert (an alert started, cleared, acknowledged, snoozed) and the acknowledge / snooze actions:
+what add-ons such as Easy Alerts TV build on."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
+import pytest
+
+from custom_components.easy_alerts.const import DOMAIN, EVENT_ALERT
+from custom_components.easy_alerts.hub import Hub, Screen
+
+from .test_init import _alerts, _setup, _tick
+
+
+async def _ready(hass: HomeAssistant) -> tuple[Hub, list[dict[str, Any]], list[dict[str, Any]]]:
+    await _setup(hass)
+    hub: Hub = hass.data[DOMAIN]
+    got: list[dict[str, Any]] = []
+    hub.add(Screen("u", "Kitchen", "d", "tab", got.append))
+    ev: list[dict[str, Any]] = []
+    hass.bus.async_listen(EVENT_ALERT, lambda e: ev.append(dict(e.data)))
+    return hub, got, ev
+
+
+async def test_started_and_cleared_with_the_banner_words(hass: HomeAssistant) -> None:
+    hub, _, ev = await _ready(hass)
+    hass.states.async_set("binary_sensor.sink_leak", "off", {"friendly_name": "Sink leak"})
+    _alerts(hub, [{"name": "Leak", "entity": "binary_sensor.sink_leak", "state": "on", "message": "{name}: water!",
+                   "badge_text": "Leak", "priority": "critical", "secondary_text": "Check under the sink"}])
+    await _tick(hass)
+    await _tick(hass)
+    assert ev == [], "nothing at the start"
+    hass.states.async_set("binary_sensor.sink_leak", "on", {"friendly_name": "Sink leak"})
+    await _tick(hass)
+    assert len(ev) == 1
+    e = ev[0]
+    assert (e["state"], e["alert"], e["name"], e["entity"]) == ("started", "a0", "Leak", "binary_sensor.sink_leak")
+    assert (e["label"], e["message"], e["secondary"], e["priority"]) == ("Leak", "Sink leak: water!", "Check under the sink", "critical")
+    assert e["targets"] == ["all"] and e["notification"] is False and e["key"].startswith("binary_sensor.sink_leak||")
+    await _tick(hass)
+    assert len(ev) == 1, "once per start"
+    hass.states.async_set("binary_sensor.sink_leak", "off", {"friendly_name": "Sink leak"})
+    await _tick(hass)
+    assert [x["state"] for x in ev] == ["started", "cleared"] and ev[1]["entity"] == "binary_sensor.sink_leak"
+
+
+async def test_a_notification_says_its_title_then_its_message(hass: HomeAssistant) -> None:
+    hub, _, ev = await _ready(hass)
+    hass.services.async_register("notify", "mobile_app_s23", lambda c: None)
+    _alerts(hub, [{"name": "All", "rule_set": "all", "message": "{title}", "badge_hide": True, "badge_text": "x"}],
+            [{"id": "all", "watch": "notifications", "groups": []}])
+    await _tick(hass)
+    await _tick(hass)
+    ctx = Context()
+    hass.bus.async_fire("automation_triggered", {"entity_id": "automation.bypass"}, context=ctx)
+    await hass.services.async_call("notify", "mobile_app_s23", {"title": "Bypasses - All Off", "message": "All bypasses are now off."},
+                                   blocking=True, context=ctx)
+    await _tick(hass)
+    e = [x for x in ev if x["state"] == "started"][-1]
+    assert (e["message"], e["secondary"], e["label"], e["notification"]) == ("Bypasses - All Off", "All bypasses are now off.", "", True)
+    hass.bus.async_fire("automation_triggered", {"entity_id": "automation.x"}, context=(c2 := Context()))
+    await hass.services.async_call("notify", "mobile_app_s23", {"message": "Only a message"}, blocking=True, context=c2)
+    await _tick(hass)
+    e = [x for x in ev if x["state"] == "started"][-1]
+    assert (e["message"], e["secondary"]) == ("Only a message", ""), "no title: the message once"
+
+
+async def test_acknowledge_and_snooze_actions_reach_every_screen_and_fire_the_event(hass: HomeAssistant) -> None:
+    hub, got, ev = await _ready(hass)
+    hass.states.async_set("binary_sensor.door", "off")
+    _alerts(hub, [{"name": "Front door", "entity": "binary_sensor.door", "state": "on", "message": "Door open"}])
+    await _tick(hass)
+    await _tick(hass)
+    hass.states.async_set("binary_sensor.door", "on")
+    await _tick(hass)
+    res = await hass.services.async_call(DOMAIN, "acknowledge", {"alert": "front door"}, blocking=True, return_response=True)
+    assert res == {"entities": ["binary_sensor.door"]}
+    await hass.async_block_till_done()
+    sync = [x for x in got if x["type"] == "sync"][-1]["data"]
+    assert sync["action"] == "dismiss" and sync["key"] == 'binary_sensor.door||||=||"on"' and sync["lsc"].endswith("Z")
+    assert ev[-1]["state"] == "acknowledged" and ev[-1]["alert"] == "a0"
+    from custom_components.easy_alerts.matcher import _iso_eq  # noqa: PLC0415
+
+    assert _iso_eq(hub.sync["dismiss"][sync["key"]], hass.states.get("binary_sensor.door").last_changed), "muted here too"
+    res = await hass.services.async_call(DOMAIN, "snooze", {"alert": "a0", "minutes": 30}, blocking=True, return_response=True)
+    await hass.async_block_till_done()
+    assert res == {"entities": ["binary_sensor.door"]} and ev[-1]["state"] == "snoozed"
+    assert [x for x in got if x["type"] == "sync"][-1]["data"]["action"] == "snooze"
+    with pytest.raises(ServiceValidationError, match="No alert"):
+        await hass.services.async_call(DOMAIN, "snooze", {"alert": "nope"}, blocking=True)
+    with pytest.raises(ServiceValidationError, match="is not on"):
+        await hass.services.async_call(DOMAIN, "acknowledge", {"alert": "a0", "entity": "light.x"}, blocking=True)
+
+
+async def test_a_screens_snooze_fires_the_event_and_a_snoozed_start_does_not(hass: HomeAssistant) -> None:
+    hub, _, ev = await _ready(hass)
+    hass.states.async_set("light.k", "off")
+    _alerts(hub, [{"name": "K", "entity": "light.k", "state": "on", "message": "K"}])
+    await _tick(hass)
+    await _tick(hass)
+    hass.states.async_set("light.k", "on")
+    await _tick(hass)
+    import time  # noqa: PLC0415
+
+    key = ev[-1]["key"]
+    assert hub.apply_sync({"action": "snooze", "key": key, "expiry": (time.time() + 600) * 1000})
+    await hass.async_block_till_done()
+    assert ev[-1]["state"] == "snoozed"
+    hass.states.async_set("light.k", "off")
+    await _tick(hass)
+    hass.states.async_set("light.k", "on")
+    await _tick(hass)
+    assert [x["state"] for x in ev] == ["started", "snoozed", "cleared"], "snoozed: it doesn't start again"

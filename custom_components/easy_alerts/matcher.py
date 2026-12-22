@@ -24,6 +24,7 @@ from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 
 from . import engine
+from .const import EVENT_ALERT
 from .notify_tracker import NotifyTracker
 
 _LOGGER = logging.getLogger(__name__)
@@ -168,6 +169,7 @@ class Matcher:
         if self._started:
             self._fire_actions(world, new)
             self._record(world, new)
+            self._events(world, new)
         used = {e for v in new.values() if v for e in v if e.startswith("notification.")}
         notifs = {k: v for k, v in notes.items() if k in used}
         changed = {k: v for k, v in new.items() if k not in self.results or self.results.get(k) != v}
@@ -259,6 +261,62 @@ class Matcher:
             self.hub.send({"type": "triggers", "triggers": trig}, [], [])
         if added or trig != trig_before:
             self.hub._save(5)  # noqa: SLF001
+
+    # ── easy_alerts_alert: an alert starts or clears on an entity ────────────────────────────────────────────
+    def _events(self, w: engine.World, new: dict[str, list[str] | None]) -> None:
+        for aid in {*new, *self.results}:
+            ids, old = new.get(aid), self.results.get(aid)
+            a = self.hub.alerts.get(aid)
+            if ids is None or not isinstance(a, dict) or (aid in self.results and old is None):
+                continue  # a screen checks it itself, or the last check couldn't tell: nothing is new
+            for eid in [e for e in old or [] if e not in ids]:
+                self._fire("cleared", aid, a, eid)
+            if a.get("enabled") is False:
+                continue
+            for eid in [e for e in ids if e not in (old or [])]:
+                one = {**a, "entity": eid, "_id": aid}
+                if not self._muted(one, w):
+                    self._fire("started", aid, a, eid, self.started_data(one, w))
+
+    def started_data(self, a: dict, w: engine.World) -> dict[str, Any]:
+        """What a started alert says, filled in for its entity (as its banner): label, message, the line under it."""
+        eid = a["entity"]
+        es = w.states.get(eid) or (w.notifications or {}).get(eid)
+        at = getattr(es, "attributes", {}) or {}
+        note = engine.is_notification(eid, es) if es is not None else False
+        msg = " ".join(self._resolve(a, a.get("message") or "", w).split()) or str(at.get("friendly_name") or eid)
+        lines: list[str] = []
+        if a.get("show_filter_name") is not False and (note or a.get("entity_filter") or a.get("rule_set") or a.get("device_class")):
+            lines.append(str(at.get("message") or "") if note else str(at.get("friendly_name") or eid))
+        if a.get("secondary_text"):
+            lines.append(" ".join(self._resolve(a, a["secondary_text"], w).split()))
+        lines = [x for i, x in enumerate(lines) if x and x != msg and x not in lines[:i]]
+        st = self.hub.styles.get(a.get("style") or "") or {}
+        own = st.get("badge") if isinstance(st.get("badge"), str) else ""
+        label = "" if a.get("badge_hide") or st.get("badge") is False and not a.get("badge_text") else str(a.get("badge_text") or own).strip()
+        return {"label": label, "message": msg, "secondary": "\n".join(lines), "priority": self._cat(a),
+                "style": a.get("style") or "", "look": self._look(a), "popup": a.get("popup") or "",
+                "targets": [t for t, tc in self.hub.targets.items() if a.get("_id") in self.hub.target_ids(tc)],
+                "notification": note}
+
+    def _fire(self, state: str, aid: str, a: dict, eid: str, more: dict[str, Any] | None = None) -> None:
+        self.hass.bus.async_fire(EVENT_ALERT, {"state": state, "alert": aid, "name": a.get("name") or aid, "entity": eid,
+                                               "key": self.key({**a, "entity": eid}, eid), **(more or {})})
+
+    def active_for(self, key: str) -> list[tuple[str, str]]:
+        """The (alert, entity) pairs active now with this snooze key."""
+        out = []
+        for aid, ids in self.results.items():
+            a = self.hub.alerts.get(aid)
+            for eid in ids or []:
+                if isinstance(a, dict) and self.key({**a, "entity": eid}, eid) == key:
+                    out.append((aid, eid))
+        return out
+
+    def muted_now(self, key: str, state: str) -> None:
+        """A snooze or dismissal on any screen (or by an action): easy_alerts_alert for each alert it mutes."""
+        for aid, eid in self.active_for(key):
+            self._fire(state, aid, self.hub.alerts[aid], eid)
 
     @callback
     def dismiss_notification(self, entity_id: str) -> None:

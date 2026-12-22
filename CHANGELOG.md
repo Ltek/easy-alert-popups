@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.22.67
+
+- **New event `easy_alerts_alert`:** fired when an alert starts or clears on an entity, and when it's acknowledged or
+  snoozed (on any screen or by an action). A start carries its words as its banner shows them (label, message, the
+  line under it), its priority, style and targets. For automations, and for add-ons such as Easy Alerts TV.
+- **New actions `easy_alerts.acknowledge` and `easy_alerts.snooze`:** do what a banner's ✕ and Snooze do, on every
+  screen, by the alert's id or name (and optionally one entity).
+
 ## v2026.12.18.66
 
 - **Fix: old cards' banners kept showing and rotating.** A browser keeps a copy of each card that has its own alerts,
